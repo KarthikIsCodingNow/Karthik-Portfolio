@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import { DbClient } from '../db/client.js';
 import { z } from 'zod';
 
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
@@ -150,23 +150,19 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   borderWidthPx: 2,
 };
 
-export function getSiteCustomization(
-  db: DatabaseSync,
+export async function getSiteCustomization(
+  db: DbClient,
   ownerId?: number
-): SiteCustomization {
-  const row = (
+): Promise<SiteCustomization> {
+  const row =
     ownerId !== undefined
-      ? db
-          .prepare(
-            'SELECT config_json FROM site_customization WHERE owner_id = ? LIMIT 1'
-          )
-          .get(ownerId)
-      : db
-          .prepare(
-            'SELECT config_json FROM site_customization ORDER BY id ASC LIMIT 1'
-          )
-          .get()
-  ) as { config_json: string } | undefined;
+      ? await db.queryOne<{ config_json: string }>(
+          'SELECT config_json FROM site_customization WHERE owner_id = ? LIMIT 1',
+          [ownerId]
+        )
+      : await db.queryOne<{ config_json: string }>(
+          'SELECT config_json FROM site_customization ORDER BY id ASC LIMIT 1'
+        );
 
   if (!row) {
     return { ...DEFAULT_CUSTOMIZATION };
@@ -185,25 +181,29 @@ export function getSiteCustomization(
   return { ...DEFAULT_CUSTOMIZATION };
 }
 
-export function saveSiteCustomization(
-  db: DatabaseSync,
+export async function saveSiteCustomization(
+  db: DbClient,
   ownerId: number,
   config: SiteCustomization
-): void {
+): Promise<void> {
   const json = JSON.stringify(config);
-  const existing = db
-    .prepare('SELECT id FROM site_customization WHERE owner_id = ? LIMIT 1')
-    .get(ownerId) as { id: number } | undefined;
+  const now = new Date().toISOString();
+  const existing = await db.queryOne<{ id: number }>(
+    'SELECT id FROM site_customization WHERE owner_id = ? LIMIT 1',
+    [ownerId]
+  );
 
   if (existing) {
-    db.prepare(
+    await db.execute(
       `UPDATE site_customization
-       SET config_json = ?, updated_at = datetime('now')
-       WHERE owner_id = ?`
-    ).run(json, ownerId);
+       SET config_json = ?, updated_at = ?
+       WHERE owner_id = ?`,
+      [json, now, ownerId]
+    );
   } else {
-    db.prepare(
-      `INSERT INTO site_customization (owner_id, config_json) VALUES (?, ?)`
-    ).run(ownerId, json);
+    await db.execute(
+      `INSERT INTO site_customization (owner_id, config_json, updated_at) VALUES (?, ?, ?)`,
+      [ownerId, json, now]
+    );
   }
 }

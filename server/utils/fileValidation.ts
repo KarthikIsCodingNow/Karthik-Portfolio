@@ -64,7 +64,7 @@ export function validateUploadedFile(
     throw new Error('Uploaded file is empty.');
   }
   if (file.buffer.length > maxBytes) {
-    throw new Error('Uploaded file exceeds maximum allowed size of 5 MB.');
+    throw new Error('Uploaded file exceeds maximum allowed size of 4 MB.');
   }
 
   const originalExt = path.extname(file.originalname || '').toLowerCase();

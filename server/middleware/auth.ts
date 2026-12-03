@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { DatabaseSync } from 'node:sqlite';
+import { DbClient } from '../db/client.js';
 import { sha256Hex } from '../utils/crypto.js';
 
 export interface AuthenticatedUser {
@@ -38,12 +38,12 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
   return cookies;
 }
 
-export function buildRequireAuth(db: DatabaseSync) {
-  return function requireAuth(
+export function buildRequireAuth(db: DbClient) {
+  return async function requireAuth(
     req: Request,
     res: Response,
     next: NextFunction
-  ): void {
+  ): Promise<void> {
     const cookies = parseCookies(req.headers.cookie);
     const rawToken = cookies[SESSION_COOKIE_NAME];
 
@@ -53,26 +53,23 @@ export function buildRequireAuth(db: DatabaseSync) {
     }
 
     const tokenHash = sha256Hex(rawToken);
-    const sessionRow = db
-      .prepare(
-        `SELECT s.id AS session_id, s.csrf_token, s.expires_at,
-                u.id AS user_id, u.email, u.role, u.locked_until
-         FROM sessions s
-         JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = ?
-         LIMIT 1`
-      )
-      .get(tokenHash) as
-      | {
-          session_id: number;
-          csrf_token: string;
-          expires_at: string;
-          user_id: number;
-          email: string;
-          role: string;
-          locked_until: string | null;
-        }
-      | undefined;
+    const sessionRow = await db.queryOne<{
+      session_id: number;
+      csrf_token: string;
+      expires_at: string;
+      user_id: number;
+      email: string;
+      role: string;
+      locked_until: string | null;
+    }>(
+      `SELECT s.id AS session_id, s.csrf_token, s.expires_at,
+              u.id AS user_id, u.email, u.role, u.locked_until
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ?
+       LIMIT 1`,
+      [tokenHash]
+    );
 
     if (!sessionRow) {
       res.status(401).json({ error: 'Authentication required' });
@@ -80,7 +77,9 @@ export function buildRequireAuth(db: DatabaseSync) {
     }
 
     if (new Date(sessionRow.expires_at).getTime() <= Date.now()) {
-      db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionRow.session_id);
+      await db.execute('DELETE FROM sessions WHERE id = ?', [
+        sessionRow.session_id,
+      ]);
       res.status(401).json({ error: 'Session expired' });
       return;
     }

@@ -1209,7 +1209,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </div>
             <div className="vm-field-group">
               <label htmlFor="cert-file" className="vm-field-label">
-                UPLOAD CERTIFICATE PDF OR IMAGE (PNG/JPG/WEBP, MAX 5 MB)
+                UPLOAD CERTIFICATE PDF OR IMAGE (PNG/JPG/WEBP, MAX 4 MB)
               </label>
               <input
                 id="cert-file"

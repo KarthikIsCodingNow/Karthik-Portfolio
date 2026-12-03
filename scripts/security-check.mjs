@@ -76,6 +76,7 @@ function walk(dir) {
 const sourceFiles = [
   ...walk(path.join(root, 'src')),
   ...walk(path.join(root, 'server')),
+  ...walk(path.join(root, 'api')),
   ...walk(path.join(root, 'scripts')),
 ];
 

@@ -5,12 +5,14 @@ export interface AppConfig {
   nodeEnv: string;
   isProd: boolean;
   isTest: boolean;
+  isServerless: boolean;
   port: number;
   trustProxy: number | boolean;
   corsOrigins: string[];
   cookieSecure: boolean;
   sessionSecret: string;
   csrfSecret: string;
+  databaseUrl?: string;
   databasePath: string;
   uploadDir: string;
   maxUploadBytes: number;
@@ -31,7 +33,6 @@ function loadSecret(envKey: string, isProd: boolean): string {
   if (value && value.length >= 32 && !value.startsWith(PLACEHOLDER_PREFIX)) {
     return value;
   }
-  // Ephemeral secret generated in memory for local development/testing only.
   return crypto.randomBytes(32).toString('hex');
 }
 
@@ -39,13 +40,14 @@ export function loadConfig(): AppConfig {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const isProd = nodeEnv === 'production';
   const isTest = nodeEnv === 'test';
+  const isServerless = Boolean(process.env.VERCEL);
   const port = Number.parseInt(process.env.PORT || '3000', 10);
 
   if (!Number.isFinite(port) || port < 1 || port > 65535) {
     throw new Error('Invalid PORT configuration.');
   }
 
-  const trustProxyRaw = process.env.TRUST_PROXY || '0';
+  const trustProxyRaw = process.env.TRUST_PROXY || (isServerless ? '1' : '0');
   const trustProxy =
     trustProxyRaw === 'true'
       ? true
@@ -53,34 +55,57 @@ export function loadConfig(): AppConfig {
         ? Number(trustProxyRaw)
         : 0;
 
+  const corsSet = new Set<string>();
   const corsRaw = process.env.CORS_ORIGIN || `http://localhost:${port}`;
-  const corsOrigins = corsRaw
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter((origin) => origin.length > 0 && origin !== '*');
+  for (const origin of corsRaw.split(',')) {
+    const trimmed = origin.trim();
+    if (trimmed && trimmed !== '*') {
+      corsSet.add(trimmed);
+    }
+  }
+  if (process.env.VERCEL_URL) {
+    corsSet.add(`https://${process.env.VERCEL_URL}`);
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    corsSet.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+  }
+  if (process.env.VERCEL_BRANCH_URL) {
+    corsSet.add(`https://${process.env.VERCEL_BRANCH_URL}`);
+  }
 
   const cookieSecure =
     process.env.COOKIE_SECURE !== undefined
       ? process.env.COOKIE_SECURE === 'true'
       : isProd;
 
+  const databaseUrl =
+    process.env.DATABASE_URL?.trim() ||
+    process.env.POSTGRES_URL?.trim() ||
+    undefined;
+
   const databasePath = path.resolve(
-    process.env.DATABASE_PATH || './storage/portfolio.db'
+    process.env.DATABASE_PATH ||
+      (isServerless ? '/tmp/portfolio.db' : './storage/portfolio.db')
   );
-  const uploadDir = path.resolve(process.env.UPLOAD_DIR || './storage/uploads');
+  const uploadDir = path.resolve(
+    process.env.UPLOAD_DIR ||
+      (isServerless ? '/tmp/uploads' : './storage/uploads')
+  );
 
   return {
     nodeEnv,
     isProd,
     isTest,
+    isServerless,
     port,
     trustProxy,
-    corsOrigins,
+    corsOrigins: Array.from(corsSet),
     cookieSecure,
     sessionSecret: loadSecret('SESSION_SECRET', isProd),
     csrfSecret: loadSecret('CSRF_SECRET', isProd),
+    databaseUrl,
     databasePath,
     uploadDir,
-    maxUploadBytes: 5 * 1024 * 1024, // 5 MB strict ceiling
+    maxUploadBytes: 4 * 1024 * 1024, // 4 MB (fits cleanly under Vercel 4.5 MB payload cap)
   };
 }

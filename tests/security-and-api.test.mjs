@@ -12,7 +12,7 @@ import { verifyAuditChain } from '../dist-server/utils/audit.js';
 import { base32Decode } from '../dist-server/utils/totp.js';
 import crypto from 'node:crypto';
 
-function createTestServer(isProd = false) {
+async function createTestServer(isProd = false) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'portfolio-test-'));
   const dbPath = path.join(tmpDir, 'test.db');
   const uploadDir = path.join(tmpDir, 'uploads');
@@ -21,6 +21,7 @@ function createTestServer(isProd = false) {
     nodeEnv: isProd ? 'production' : 'test',
     isProd,
     isTest: true,
+    isServerless: false,
     port: 0,
     trustProxy: 1,
     corsOrigins: ['http://127.0.0.1'],
@@ -29,18 +30,19 @@ function createTestServer(isProd = false) {
     csrfSecret: 'b'.repeat(64),
     databasePath: dbPath,
     uploadDir,
-    maxUploadBytes: 5 * 1024 * 1024,
+    maxUploadBytes: 4 * 1024 * 1024,
   };
 
-  const db = initDatabase(dbPath, uploadDir);
+  const db = await initDatabase({
+    databasePath: dbPath,
+    uploadDir,
+  });
   const passwordHash = hashPassword('StrongPass!2026#Test');
-  const userRes = db
-    .prepare(
-      "INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'admin')"
-    )
-    .run('karthikeyaganugula07@gmail.com', passwordHash);
-  const adminId = Number(userRes.lastInsertRowid);
-  seedPortfolioIfEmpty(db, adminId);
+  const adminId = await db.insertReturningId(
+    "INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'admin')",
+    ['karthikeyaganugula07@gmail.com', passwordHash]
+  );
+  await seedPortfolioIfEmpty(db, adminId);
 
   const app = createApp(db, config);
   const server = http.createServer(app);
@@ -57,9 +59,12 @@ function createTestServer(isProd = false) {
         close: () =>
           new Promise((done) => {
             server.close(() => {
-              db.close();
-              fs.rmSync(tmpDir, { recursive: true, force: true });
-              done();
+              db.close()
+                .catch(() => {})
+                .finally(() => {
+                  fs.rmSync(tmpDir, { recursive: true, force: true });
+                  done();
+                });
             });
           }),
       });
@@ -307,16 +312,15 @@ test('Account lockout after 5 failed attempts and secure password reset flow', a
 
     // Insert a reset token directly into DB to verify reset-confirm clears lockout & rotates password
     const rawReset = 'reset-token-cryptographically-random-32b';
-    ctx.db
-      .prepare(
-        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
-         VALUES (?, ?, ?)`
-      )
-      .run(
+    await ctx.db.execute(
+      `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+       VALUES (?, ?, ?)`,
+      [
         ctx.adminId,
         sha256Hex(rawReset),
-        new Date(Date.now() + 10 * 60 * 1000).toISOString()
-      );
+        new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      ]
+    );
 
     const confirmRes = await fetch(`${ctx.baseUrl}/api/auth/reset-confirm`, {
       method: 'POST',
@@ -584,11 +588,10 @@ test('TOTP MFA enforcement, RBAC/IDOR isolation, readiness probe, and tamper-evi
 
     // 3. RBAC: viewer user gets 403 on /api/admin/*
     const viewerHash = hashPassword('ViewerPass!2026#Test');
-    ctx.db
-      .prepare(
-        "INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'viewer')"
-      )
-      .run('viewer@example.com', viewerHash);
+    await ctx.db.execute(
+      "INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'viewer')",
+      ['viewer@example.com', viewerHash]
+    );
 
     const viewerCsrfRes = await fetch(`${ctx.baseUrl}/api/auth/csrf`);
     const viewerCsrfData = await viewerCsrfRes.json();
@@ -624,11 +627,20 @@ test('TOTP MFA enforcement, RBAC/IDOR isolation, readiness probe, and tamper-evi
     assert.ok(exportBody.checkedEntries >= 3);
 
     // Tamper with an audit log row and verify detection
-    ctx.db
-      .prepare("UPDATE audit_logs SET action = 'tampered_action' WHERE id = 1")
-      .run();
-    assert.equal(verifyAuditChain(ctx.db).valid, false);
+    await ctx.db.execute(
+      "UPDATE audit_logs SET action = 'tampered_action' WHERE id = 1"
+    );
+    const chainAfterTamper = await verifyAuditChain(ctx.db);
+    assert.equal(chainAfterTamper.valid, false);
   } finally {
     await ctx.close();
   }
+});
+
+test('PostgreSQL placeholder converter ignores ? inside single-quoted literals', async () => {
+  const { convertPlaceholdersToPg } = await import('../dist-server/db/client.js');
+  const pgSql = convertPlaceholdersToPg(
+    "SELECT * FROM t WHERE note = 'why?' AND a = ? AND b = ?"
+  );
+  assert.equal(pgSql, "SELECT * FROM t WHERE note = 'why?' AND a = $1 AND b = $2");
 });

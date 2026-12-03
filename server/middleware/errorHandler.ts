@@ -10,7 +10,7 @@ export function errorHandler(
 ): void {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      res.status(400).json({ error: 'File exceeds maximum allowed size of 5 MB.' });
+      res.status(400).json({ error: 'File exceeds maximum allowed size of 4 MB.' });
       return;
     }
     res.status(400).json({ error: 'Invalid file upload request.' });

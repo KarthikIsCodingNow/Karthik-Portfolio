@@ -1,13 +1,13 @@
-import { DatabaseSync } from 'node:sqlite';
+import { DbClient } from './client.js';
 import { hashPassword } from '../utils/crypto.js';
 import { strongPasswordSchema } from '../utils/validation.js';
 import { DEFAULT_CUSTOMIZATION } from '../utils/customization.js';
 import { logInfo } from '../logger.js';
 
-export function ensureInitialAdminFromEnv(db: DatabaseSync): number {
-  const existing = db
-    .prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1")
-    .get() as { id: number } | undefined;
+export async function ensureInitialAdminFromEnv(db: DbClient): Promise<number> {
+  const existing = await db.queryOne<{ id: number }>(
+    "SELECT id FROM users WHERE role = 'admin' LIMIT 1"
+  );
   if (existing) {
     return existing.id;
   }
@@ -27,62 +27,62 @@ export function ensureInitialAdminFromEnv(db: DatabaseSync): number {
       );
     }
     const passwordHash = hashPassword(parsed.data);
-    const result = db
-      .prepare(
-        "INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'admin')"
-      )
-      .run(adminEmail, passwordHash);
+    const id = await db.insertReturningId(
+      "INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'admin')",
+      [adminEmail, passwordHash]
+    );
     logInfo('admin_bootstrapped_from_env');
-    return Number(result.lastInsertRowid);
+    return id;
   }
 
-  // No admin credentials in source code; admin can be created via `npm run bootstrap:admin`
   return 1;
 }
 
-export function seedPortfolioIfEmpty(db: DatabaseSync, ownerId = 1): void {
-  const profileCount = db
-    .prepare('SELECT COUNT(*) AS count FROM portfolio_profile')
-    .get() as { count: number };
+export async function seedPortfolioIfEmpty(
+  db: DbClient,
+  ownerId = 1
+): Promise<void> {
+  const profileCount = await db.queryOne<{ count: number | string }>(
+    'SELECT COUNT(*) AS count FROM portfolio_profile'
+  );
 
-  if (profileCount.count === 0) {
-    db.prepare(
+  if (Number(profileCount?.count || 0) === 0) {
+    await db.execute(
       `INSERT INTO portfolio_profile (
         owner_id, full_name, email, phone, location,
         degree, institution, graduation_year,
         current_cgpa, cgpa_scale, current_semester,
         availability_status, objective
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      ownerId,
-      'Karthikeya Ganugula',
-      'karthikeyaganugula07@gmail.com',
-      '+91 9281461306',
-      'Vijayawada',
-      'B.Tech, Computer Science & Engineering',
-      'SRM University AP',
-      '2024 - 2028',
-      null,
-      10,
-      'Undergraduate (2024–2028)',
-      'Seeking Software, AI/ML & Computer Vision Internships',
-      'A driven CS undergraduate seeking hands-on engineering internships to build real systems across computer vision, security telemetry, and full-stack web engineering.'
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        ownerId,
+        'Karthikeya Ganugula',
+        'karthikeyaganugula07@gmail.com',
+        '+91 9281461306',
+        'Vijayawada',
+        'B.Tech, Computer Science & Engineering',
+        'SRM University AP',
+        '2024 - 2028',
+        null,
+        10,
+        'Undergraduate (2024–2028)',
+        'Seeking Software, AI/ML & Computer Vision Internships',
+        'A driven CS undergraduate seeking hands-on engineering internships to build real systems across computer vision, security telemetry, and full-stack web engineering.',
+      ]
     );
   }
 
-  const certCount = db
-    .prepare('SELECT COUNT(*) AS count FROM certificates')
-    .get() as { count: number };
+  const certCount = await db.queryOne<{ count: number | string }>(
+    'SELECT COUNT(*) AS count FROM certificates'
+  );
 
-  if (certCount.count === 0) {
-    const insertCert = db.prepare(
-      `INSERT INTO certificates (
-        owner_id, title, kind, issuer, issued_date,
-        credential_id, credential_url, description, skills
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    );
+  if (Number(certCount?.count || 0) === 0) {
+    const insertSql = `INSERT INTO certificates (
+      owner_id, title, kind, issuer, issued_date,
+      credential_id, credential_url, description, skills
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
-    insertCert.run(
+    await db.execute(insertSql, [
       ownerId,
       'Advanced Java Concepts',
       'certificate',
@@ -91,10 +91,10 @@ export function seedPortfolioIfEmpty(db: DatabaseSync, ownerId = 1): void {
       '',
       '',
       'Completed the Advanced Java Concepts online course authorized by Edureka and offered through Coursera, strengthening core and advanced Java development skills.',
-      'Java, Concurrency, Collections, OOP'
-    );
+      'Java, Concurrency, Collections, OOP',
+    ]);
 
-    insertCert.run(
+    await db.execute(insertSql, [
       ownerId,
       'IBM Java Developer Professional Certificate',
       'certificate',
@@ -103,10 +103,10 @@ export function seedPortfolioIfEmpty(db: DatabaseSync, ownerId = 1): void {
       '',
       '',
       'Completed 14-course professional sequence covering Java OOP, Spring Framework, HTML/CSS/JS, Git & GitHub, SQL/Databases, Cloud, Docker, Microservices, DevOps, Agile, Design Patterns, Testing, and a capstone project.',
-      'Java, Spring, Docker, Microservices, DevOps, Agile'
-    );
+      'Java, Spring, Docker, Microservices, DevOps, Agile',
+    ]);
 
-    insertCert.run(
+    await db.execute(insertSql, [
       ownerId,
       'MongoDB Database & Node.js Integration',
       'certificate',
@@ -115,20 +115,18 @@ export function seedPortfolioIfEmpty(db: DatabaseSync, ownerId = 1): void {
       '',
       '',
       'Database basics, CRUD operations, query optimization, and performance handling using Node.js and Express Server.',
-      'MongoDB, CRUD, Query Optimization, Node.js, Express'
-    );
+      'MongoDB, CRUD, Query Optimization, Node.js, Express',
+    ]);
   }
 
-  const projectCount = db
-    .prepare('SELECT COUNT(*) AS count FROM projects')
-    .get() as { count: number };
+  const projectCount = await db.queryOne<{ count: number | string }>(
+    'SELECT COUNT(*) AS count FROM projects'
+  );
 
-  if (projectCount.count === 0) {
-    const insertProject = db.prepare(
-      `INSERT INTO projects (
-        owner_id, title, period, category, summary, stack, metric, repo_url, sort_order
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    );
+  if (Number(projectCount?.count || 0) === 0) {
+    const insertProjSql = `INSERT INTO projects (
+      owner_id, title, period, category, summary, stack, metric, repo_url, sort_order
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
     const initialProjects = [
       [
@@ -214,7 +212,7 @@ export function seedPortfolioIfEmpty(db: DatabaseSync, ownerId = 1): void {
     ];
 
     for (const row of initialProjects) {
-      insertProject.run(
+      await db.execute(insertProjSql, [
         ownerId,
         row[0],
         row[1],
@@ -223,18 +221,19 @@ export function seedPortfolioIfEmpty(db: DatabaseSync, ownerId = 1): void {
         row[4],
         row[5],
         row[6],
-        row[7]
-      );
+        row[7],
+      ]);
     }
   }
 
-  const customCount = db
-    .prepare('SELECT COUNT(*) AS count FROM site_customization')
-    .get() as { count: number };
+  const customCount = await db.queryOne<{ count: number | string }>(
+    'SELECT COUNT(*) AS count FROM site_customization'
+  );
 
-  if (customCount.count === 0) {
-    db.prepare(
-      'INSERT INTO site_customization (owner_id, config_json) VALUES (?, ?)'
-    ).run(ownerId, JSON.stringify(DEFAULT_CUSTOMIZATION));
+  if (Number(customCount?.count || 0) === 0) {
+    await db.execute(
+      'INSERT INTO site_customization (owner_id, config_json) VALUES (?, ?)',
+      [ownerId, JSON.stringify(DEFAULT_CUSTOMIZATION)]
+    );
   }
 }

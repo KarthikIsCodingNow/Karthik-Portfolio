@@ -8,7 +8,11 @@ import { strongPasswordSchema } from '../server/utils/validation.js';
 
 async function main() {
   const config = loadConfig();
-  const db = initDatabase(config.databasePath, config.uploadDir);
+  const db = await initDatabase({
+    databaseUrl: config.databaseUrl,
+    databasePath: config.databasePath,
+    uploadDir: config.uploadDir,
+  });
 
   let email = (
     process.env.ADMIN_EMAIL || 'karthikeyaganugula07@gmail.com'
@@ -38,41 +42,57 @@ async function main() {
   }
 
   const passwordHash = hashPassword(parsed.data);
-  const existing = db
-    .prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
-    .get(email) as { id: number } | undefined;
+  const nowIso = new Date().toISOString();
+  const existing = await db.queryOne<{ id: number }>(
+    'SELECT id FROM users WHERE email = ? LIMIT 1',
+    [email]
+  );
 
   let userId: number;
   if (existing) {
-    db.prepare(
+    await db.execute(
       `UPDATE users
-       SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL, updated_at = datetime('now')
-       WHERE id = ?`
-    ).run(passwordHash, existing.id);
+       SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+       WHERE id = ?`,
+      [passwordHash, nowIso, existing.id]
+    );
     userId = existing.id;
     console.log('Admin credentials rotated successfully.');
   } else {
-    const priorUsers = db
-      .prepare('SELECT COUNT(*) AS count FROM users')
-      .get() as { count: number };
-    const res = db
-      .prepare(
-        "INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'admin')"
-      )
-      .run(email, passwordHash);
-    userId = Number(res.lastInsertRowid);
-    if (priorUsers.count === 0 && userId !== 1) {
-      db.prepare('UPDATE portfolio_profile SET owner_id = ? WHERE owner_id = 1').run(userId);
-      db.prepare('UPDATE cgpa_history SET owner_id = ? WHERE owner_id = 1').run(userId);
-      db.prepare('UPDATE certificates SET owner_id = ? WHERE owner_id = 1').run(userId);
-      db.prepare('UPDATE projects SET owner_id = ? WHERE owner_id = 1').run(userId);
-      db.prepare('UPDATE site_customization SET owner_id = ? WHERE owner_id = 1').run(userId);
+    const priorUsers = await db.queryOne<{ count: number | string }>(
+      'SELECT COUNT(*) AS count FROM users'
+    );
+    userId = await db.insertReturningId(
+      "INSERT INTO users (email, password_hash, role, created_at, updated_at) VALUES (?, ?, 'admin', ?, ?)",
+      [email, passwordHash, nowIso, nowIso]
+    );
+    if (Number(priorUsers?.count || 0) === 0 && userId !== 1) {
+      await db.execute(
+        'UPDATE portfolio_profile SET owner_id = ? WHERE owner_id = 1',
+        [userId]
+      );
+      await db.execute(
+        'UPDATE cgpa_history SET owner_id = ? WHERE owner_id = 1',
+        [userId]
+      );
+      await db.execute(
+        'UPDATE certificates SET owner_id = ? WHERE owner_id = 1',
+        [userId]
+      );
+      await db.execute(
+        'UPDATE projects SET owner_id = ? WHERE owner_id = 1',
+        [userId]
+      );
+      await db.execute(
+        'UPDATE site_customization SET owner_id = ? WHERE owner_id = 1',
+        [userId]
+      );
     }
     console.log('Admin account created successfully.');
   }
 
-  seedPortfolioIfEmpty(db, userId);
-  db.close();
+  await seedPortfolioIfEmpty(db, userId);
+  await db.close();
 }
 
 main().catch((err) => {

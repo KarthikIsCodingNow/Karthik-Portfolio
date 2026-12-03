@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import { DbClient } from '../db/client.js';
 import { sha256Hex } from './crypto.js';
 
 export interface AuditEventInput {
@@ -23,13 +23,13 @@ function computeEntryHash(payload: {
   return sha256Hex(JSON.stringify(payload));
 }
 
-export function recordAuditEvent(
-  db: DatabaseSync,
+export async function recordAuditEvent(
+  db: DbClient,
   event: AuditEventInput
-): void {
-  const latest = db
-    .prepare('SELECT entry_hash FROM audit_logs ORDER BY id DESC LIMIT 1')
-    .get() as { entry_hash: string | null } | undefined;
+): Promise<void> {
+  const latest = await db.queryOne<{ entry_hash: string | null }>(
+    'SELECT entry_hash FROM audit_logs ORDER BY id DESC LIMIT 1'
+  );
 
   const prevHash = latest?.entry_hash || 'GENESIS';
   const createdAt = new Date().toISOString();
@@ -50,35 +50,30 @@ export function recordAuditEvent(
     createdAt,
   });
 
-  db.prepare(
+  await db.execute(
     `INSERT INTO audit_logs (
       user_id, action, resource_type, resource_id,
       before_json, after_json, prev_hash, entry_hash, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    event.userId,
-    event.action,
-    event.resourceType,
-    resourceId,
-    beforeJson,
-    afterJson,
-    prevHash,
-    entryHash,
-    createdAt
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      event.userId,
+      event.action,
+      event.resourceType,
+      resourceId,
+      beforeJson,
+      afterJson,
+      prevHash,
+      entryHash,
+      createdAt,
+    ]
   );
 }
 
-export function verifyAuditChain(db: DatabaseSync): {
+export async function verifyAuditChain(db: DbClient): Promise<{
   valid: boolean;
   checkedEntries: number;
-} {
-  const rows = db
-    .prepare(
-      `SELECT id, user_id, action, resource_type, resource_id,
-              before_json, after_json, prev_hash, entry_hash, created_at
-       FROM audit_logs ORDER BY id ASC`
-    )
-    .all() as Array<{
+}> {
+  const rows = await db.queryAll<{
     id: number;
     user_id: number | null;
     action: string;
@@ -89,13 +84,16 @@ export function verifyAuditChain(db: DatabaseSync): {
     prev_hash: string | null;
     entry_hash: string | null;
     created_at: string;
-  }>;
+  }>(
+    `SELECT id, user_id, action, resource_type, resource_id,
+            before_json, after_json, prev_hash, entry_hash, created_at
+     FROM audit_logs ORDER BY id ASC`
+  );
 
   let expectedPrev = 'GENESIS';
   let checked = 0;
 
   for (const row of rows) {
-    // Legacy rows created before hash-chaining start a clean anchor if unhashed
     if (!row.entry_hash) {
       continue;
     }

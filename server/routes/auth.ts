@@ -1,5 +1,5 @@
 import express from 'express';
-import { DatabaseSync } from 'node:sqlite';
+import { DbClient } from '../db/client.js';
 import { AppConfig } from '../config.js';
 import {
   SESSION_COOKIE_NAME,
@@ -36,29 +36,30 @@ const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 15;
 const SESSION_HOURS = 12;
 
-export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
+export function buildAuthRouter(db: DbClient, config: AppConfig) {
   const router = express.Router();
   const requireAuth = buildRequireAuth(db);
   const requireCsrf = buildRequireCsrf(config);
   const authRateLimiter = buildAuthRateLimiter();
 
-  router.get('/csrf', (req, res) => {
+  router.get('/csrf', async (req, res) => {
     const cookies = parseCookies(req.headers.cookie);
     const rawSession = cookies[SESSION_COOKIE_NAME];
     let sessionCsrf: string | undefined;
     let sessionEmail: string | undefined;
 
     if (rawSession && rawSession.length >= 20) {
-      const row = db
-        .prepare(
-          `SELECT s.csrf_token, s.expires_at, u.email
-           FROM sessions s
-           JOIN users u ON u.id = s.user_id
-           WHERE s.token_hash = ? LIMIT 1`
-        )
-        .get(sha256Hex(rawSession)) as
-        | { csrf_token: string; expires_at: string; email: string }
-        | undefined;
+      const row = await db.queryOne<{
+        csrf_token: string;
+        expires_at: string;
+        email: string;
+      }>(
+        `SELECT s.csrf_token, s.expires_at, u.email
+         FROM sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = ? LIMIT 1`,
+        [sha256Hex(rawSession)]
+      );
       if (row && new Date(row.expires_at).getTime() > Date.now()) {
         sessionCsrf = row.csrf_token;
         sessionEmail = row.email;
@@ -74,7 +75,7 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
     });
   });
 
-  router.post('/login', authRateLimiter, requireCsrf, (req, res) => {
+  router.post('/login', authRateLimiter, requireCsrf, async (req, res) => {
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid credentials format.' });
@@ -82,24 +83,21 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
     }
 
     const email = parsed.data.email.toLowerCase();
-    const user = db
-      .prepare(
-        `SELECT id, email, password_hash, role, totp_secret, totp_enabled,
-                failed_login_attempts, locked_until
-         FROM users WHERE email = ? LIMIT 1`
-      )
-      .get(email) as
-      | {
-          id: number;
-          email: string;
-          password_hash: string;
-          role: string;
-          totp_secret: string | null;
-          totp_enabled: number;
-          failed_login_attempts: number;
-          locked_until: string | null;
-        }
-      | undefined;
+    const user = await db.queryOne<{
+      id: number;
+      email: string;
+      password_hash: string;
+      role: string;
+      totp_secret: string | null;
+      totp_enabled: number;
+      failed_login_attempts: number;
+      locked_until: string | null;
+    }>(
+      `SELECT id, email, password_hash, role, totp_secret, totp_enabled,
+              failed_login_attempts, locked_until
+       FROM users WHERE email = ? LIMIT 1`,
+      [email]
+    );
 
     if (!user) {
       verifyPassword(
@@ -122,6 +120,7 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
       return;
     }
 
+    const nowIso = new Date().toISOString();
     const passwordValid = verifyPassword(parsed.data.password, user.password_hash);
     if (!passwordValid) {
       const nextAttempts = user.failed_login_attempts + 1;
@@ -130,13 +129,14 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
         ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000).toISOString()
         : null;
 
-      db.prepare(
+      await db.execute(
         `UPDATE users
-         SET failed_login_attempts = ?, locked_until = ?, updated_at = datetime('now')
-         WHERE id = ?`
-      ).run(nextAttempts, lockedUntil, user.id);
+         SET failed_login_attempts = ?, locked_until = ?, updated_at = ?
+         WHERE id = ?`,
+        [nextAttempts, lockedUntil, nowIso, user.id]
+      );
 
-      recordAuditEvent(db, {
+      await recordAuditEvent(db, {
         userId: user.id,
         action: shouldLock ? 'account_locked' : 'login_failed',
         resourceType: 'auth',
@@ -156,7 +156,6 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
       return;
     }
 
-    // Enforce TOTP MFA when enabled
     if (user.totp_enabled === 1 && user.totp_secret) {
       if (!parsed.data.totpCode) {
         res.setHeader('Cache-Control', 'no-store');
@@ -171,13 +170,14 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
           ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000).toISOString()
           : null;
 
-        db.prepare(
+        await db.execute(
           `UPDATE users
-           SET failed_login_attempts = ?, locked_until = ?, updated_at = datetime('now')
-           WHERE id = ?`
-        ).run(nextAttempts, lockedUntil, user.id);
+           SET failed_login_attempts = ?, locked_until = ?, updated_at = ?
+           WHERE id = ?`,
+          [nextAttempts, lockedUntil, nowIso, user.id]
+        );
 
-        recordAuditEvent(db, {
+        await recordAuditEvent(db, {
           userId: user.id,
           action: shouldLock ? 'account_locked_mfa' : 'mfa_login_failed',
           resourceType: 'auth',
@@ -193,11 +193,12 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
       }
     }
 
-    db.prepare(
+    await db.execute(
       `UPDATE users
-       SET failed_login_attempts = 0, locked_until = NULL, updated_at = datetime('now')
-       WHERE id = ?`
-    ).run(user.id);
+       SET failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+       WHERE id = ?`,
+      [nowIso, user.id]
+    );
 
     const sessionToken = randomToken(32);
     const csrfToken = randomToken(32);
@@ -205,12 +206,13 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
       Date.now() + SESSION_HOURS * 60 * 60 * 1000
     ).toISOString();
 
-    db.prepare(
-      `INSERT INTO sessions (user_id, token_hash, csrf_token, expires_at)
-       VALUES (?, ?, ?, ?)`
-    ).run(user.id, sha256Hex(sessionToken), csrfToken, expiresAt);
+    await db.execute(
+      `INSERT INTO sessions (user_id, token_hash, csrf_token, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      [user.id, sha256Hex(sessionToken), csrfToken, expiresAt, nowIso]
+    );
 
-    recordAuditEvent(db, {
+    await recordAuditEvent(db, {
       userId: user.id,
       action: 'login_success',
       resourceType: 'auth',
@@ -241,25 +243,26 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
     });
   });
 
-  router.post('/refresh', requireAuth, requireCsrf, (req, res) => {
+  router.post('/refresh', requireAuth, requireCsrf, async (req, res) => {
     const newSessionToken = randomToken(32);
     const newCsrfToken = randomToken(32);
     const expiresAt = new Date(
       Date.now() + SESSION_HOURS * 60 * 60 * 1000
     ).toISOString();
 
-    db.prepare(
+    await db.execute(
       `UPDATE sessions SET token_hash = ?, csrf_token = ?, expires_at = ?
-       WHERE id = ? AND user_id = ?`
-    ).run(
-      sha256Hex(newSessionToken),
-      newCsrfToken,
-      expiresAt,
-      req.user!.sessionId,
-      req.user!.id
+       WHERE id = ? AND user_id = ?`,
+      [
+        sha256Hex(newSessionToken),
+        newCsrfToken,
+        expiresAt,
+        req.user!.sessionId,
+        req.user!.id,
+      ]
     );
 
-    recordAuditEvent(db, {
+    await recordAuditEvent(db, {
       userId: req.user!.id,
       action: 'session_rotated',
       resourceType: 'auth',
@@ -278,10 +281,12 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
     res.json({ refreshed: true, csrfToken: newCsrfToken, expiresAt });
   });
 
-  router.post('/logout', requireAuth, requireCsrf, (req, res) => {
+  router.post('/logout', requireAuth, requireCsrf, async (req, res) => {
     if (req.user) {
-      db.prepare('DELETE FROM sessions WHERE id = ?').run(req.user.sessionId);
-      recordAuditEvent(db, {
+      await db.execute('DELETE FROM sessions WHERE id = ?', [
+        req.user.sessionId,
+      ]);
+      await recordAuditEvent(db, {
         userId: req.user.id,
         action: 'logout',
         resourceType: 'auth',
@@ -298,10 +303,11 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
     res.json({ authenticated: false });
   });
 
-  router.get('/me', requireAuth, (req, res) => {
-    const userRow = db
-      .prepare('SELECT totp_enabled FROM users WHERE id = ? LIMIT 1')
-      .get(req.user!.id) as { totp_enabled: number } | undefined;
+  router.get('/me', requireAuth, async (req, res) => {
+    const userRow = await db.queryOne<{ totp_enabled: number }>(
+      'SELECT totp_enabled FROM users WHERE id = ? LIMIT 1',
+      [req.user!.id]
+    );
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({
@@ -321,15 +327,16 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
     requireAdmin,
     requirePermission('mfa:manage'),
     requireCsrf,
-    (req, res) => {
+    async (req, res) => {
       const secret = generateTotpSecret();
-      db.prepare(
-        `UPDATE users SET totp_secret = ?, totp_enabled = 0, updated_at = datetime('now')
-         WHERE id = ?`
-      ).run(secret, req.user!.id);
+      await db.execute(
+        `UPDATE users SET totp_secret = ?, totp_enabled = 0, updated_at = ?
+         WHERE id = ?`,
+        [secret, new Date().toISOString(), req.user!.id]
+      );
 
       const otpauthUri = buildOtpAuthUri(req.user!.email, secret);
-      recordAuditEvent(db, {
+      await recordAuditEvent(db, {
         userId: req.user!.id,
         action: 'mfa_setup_initiated',
         resourceType: 'auth',
@@ -347,27 +354,29 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
     requireAdmin,
     requirePermission('mfa:manage'),
     requireCsrf,
-    (req, res) => {
+    async (req, res) => {
       const parsed = totpCodeSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'Valid 6-digit authenticator code required.' });
         return;
       }
 
-      const row = db
-        .prepare('SELECT totp_secret FROM users WHERE id = ? LIMIT 1')
-        .get(req.user!.id) as { totp_secret: string | null } | undefined;
+      const row = await db.queryOne<{ totp_secret: string | null }>(
+        'SELECT totp_secret FROM users WHERE id = ? LIMIT 1',
+        [req.user!.id]
+      );
 
       if (!row?.totp_secret || !verifyTotpCode(row.totp_secret, parsed.data.code)) {
         res.status(400).json({ error: 'Authenticator verification code is invalid.' });
         return;
       }
 
-      db.prepare(
-        `UPDATE users SET totp_enabled = 1, updated_at = datetime('now') WHERE id = ?`
-      ).run(req.user!.id);
+      await db.execute(
+        `UPDATE users SET totp_enabled = 1, updated_at = ? WHERE id = ?`,
+        [new Date().toISOString(), req.user!.id]
+      );
 
-      recordAuditEvent(db, {
+      await recordAuditEvent(db, {
         userId: req.user!.id,
         action: 'mfa_enabled',
         resourceType: 'auth',
@@ -385,20 +394,21 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
     requireAdmin,
     requirePermission('mfa:manage'),
     requireCsrf,
-    (req, res) => {
+    async (req, res) => {
       const parsed = mfaDisableSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'Password and 6-digit MFA code required.' });
         return;
       }
 
-      const row = db
-        .prepare(
-          'SELECT password_hash, totp_secret, totp_enabled FROM users WHERE id = ? LIMIT 1'
-        )
-        .get(req.user!.id) as
-        | { password_hash: string; totp_secret: string | null; totp_enabled: number }
-        | undefined;
+      const row = await db.queryOne<{
+        password_hash: string;
+        totp_secret: string | null;
+        totp_enabled: number;
+      }>(
+        'SELECT password_hash, totp_secret, totp_enabled FROM users WHERE id = ? LIMIT 1',
+        [req.user!.id]
+      );
 
       if (!row || !verifyPassword(parsed.data.currentPassword, row.password_hash)) {
         res.status(401).json({ error: 'Current password is incorrect.' });
@@ -412,12 +422,13 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
         return;
       }
 
-      db.prepare(
-        `UPDATE users SET totp_secret = NULL, totp_enabled = 0, updated_at = datetime('now')
-         WHERE id = ?`
-      ).run(req.user!.id);
+      await db.execute(
+        `UPDATE users SET totp_secret = NULL, totp_enabled = 0, updated_at = ?
+         WHERE id = ?`,
+        [new Date().toISOString(), req.user!.id]
+      );
 
-      recordAuditEvent(db, {
+      await recordAuditEvent(db, {
         userId: req.user!.id,
         action: 'mfa_disabled',
         resourceType: 'auth',
@@ -434,7 +445,7 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
     requireAuth,
     requireAdmin,
     requireCsrf,
-    (req, res) => {
+    async (req, res) => {
       const parsed = changePasswordSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({
@@ -445,9 +456,10 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
         return;
       }
 
-      const userRow = db
-        .prepare('SELECT id, password_hash FROM users WHERE id = ? LIMIT 1')
-        .get(req.user!.id) as { id: number; password_hash: string } | undefined;
+      const userRow = await db.queryOne<{ id: number; password_hash: string }>(
+        'SELECT id, password_hash FROM users WHERE id = ? LIMIT 1',
+        [req.user!.id]
+      );
 
       if (
         !userRow ||
@@ -458,16 +470,17 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
       }
 
       const nextHash = hashPassword(parsed.data.newPassword);
-      db.prepare(
-        `UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?`
-      ).run(nextHash, req.user!.id);
-
-      db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(
-        req.user!.id,
-        req.user!.sessionId
+      await db.execute(
+        `UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?`,
+        [nextHash, new Date().toISOString(), req.user!.id]
       );
 
-      recordAuditEvent(db, {
+      await db.execute('DELETE FROM sessions WHERE user_id = ? AND id != ?', [
+        req.user!.id,
+        req.user!.sessionId,
+      ]);
+
+      await recordAuditEvent(db, {
         userId: req.user!.id,
         action: 'password_changed',
         resourceType: 'auth',
@@ -478,106 +491,122 @@ export function buildAuthRouter(db: DatabaseSync, config: AppConfig) {
     }
   );
 
-  router.post('/reset-request', authRateLimiter, requireCsrf, (req, res) => {
-    const parsed = resetRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Valid email is required.' });
-      return;
-    }
+  router.post(
+    '/reset-request',
+    authRateLimiter,
+    requireCsrf,
+    async (req, res) => {
+      const parsed = resetRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Valid email is required.' });
+        return;
+      }
 
-    const email = parsed.data.email.toLowerCase();
-    const user = db
-      .prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
-      .get(email) as { id: number } | undefined;
+      const email = parsed.data.email.toLowerCase();
+      const user = await db.queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE email = ? LIMIT 1',
+        [email]
+      );
 
-    if (user) {
-      db.prepare(
-        `UPDATE password_reset_tokens SET used_at = datetime('now')
-         WHERE user_id = ? AND used_at IS NULL`
-      ).run(user.id);
+      if (user) {
+        const nowIso = new Date().toISOString();
+        await db.execute(
+          `UPDATE password_reset_tokens SET used_at = ?
+           WHERE user_id = ? AND used_at IS NULL`,
+          [nowIso, user.id]
+        );
 
-      const rawToken = randomToken(32);
-      const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+        const rawToken = randomToken(32);
+        const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
-      db.prepare(
-        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
-         VALUES (?, ?, ?)`
-      ).run(user.id, sha256Hex(rawToken), expiresAt);
+        await db.execute(
+          `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, created_at)
+           VALUES (?, ?, ?, ?)`,
+          [user.id, sha256Hex(rawToken), expiresAt, nowIso]
+        );
 
-      recordAuditEvent(db, {
-        userId: user.id,
-        action: 'password_reset_requested',
-        resourceType: 'auth',
-        resourceId: String(user.id),
+        await recordAuditEvent(db, {
+          userId: user.id,
+          action: 'password_reset_requested',
+          resourceType: 'auth',
+          resourceId: String(user.id),
+        });
+
+        logInfo('password_reset_token_generated', { userId: user.id });
+      }
+
+      res.json({
+        message:
+          'If an account matches that address, a single-use reset token has been generated.',
       });
-
-      logInfo('password_reset_token_generated', { userId: user.id });
     }
+  );
 
-    res.json({
-      message:
-        'If an account matches that address, a single-use reset token has been generated.',
-    });
-  });
+  router.post(
+    '/reset-confirm',
+    authRateLimiter,
+    requireCsrf,
+    async (req, res) => {
+      const parsed = resetConfirmSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error:
+            parsed.error.issues[0]?.message ||
+            'Invalid reset token or password.',
+        });
+        return;
+      }
 
-  router.post('/reset-confirm', authRateLimiter, requireCsrf, (req, res) => {
-    const parsed = resetConfirmSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({
-        error:
-          parsed.error.issues[0]?.message ||
-          'Invalid reset token or password.',
-      });
-      return;
-    }
-
-    const tokenHash = sha256Hex(parsed.data.token);
-    const tokenRow = db
-      .prepare(
+      const tokenHash = sha256Hex(parsed.data.token);
+      const tokenRow = await db.queryOne<{
+        id: number;
+        user_id: number;
+        expires_at: string;
+        used_at: string | null;
+      }>(
         `SELECT id, user_id, expires_at, used_at
          FROM password_reset_tokens
-         WHERE token_hash = ? LIMIT 1`
-      )
-      .get(tokenHash) as
-      | {
-          id: number;
-          user_id: number;
-          expires_at: string;
-          used_at: string | null;
-        }
-      | undefined;
+         WHERE token_hash = ? LIMIT 1`,
+        [tokenHash]
+      );
 
-    if (
-      !tokenRow ||
-      tokenRow.used_at !== null ||
-      new Date(tokenRow.expires_at).getTime() <= Date.now()
-    ) {
-      res.status(400).json({ error: 'Reset token is invalid or expired.' });
-      return;
+      if (
+        !tokenRow ||
+        tokenRow.used_at !== null ||
+        new Date(tokenRow.expires_at).getTime() <= Date.now()
+      ) {
+        res.status(400).json({ error: 'Reset token is invalid or expired.' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const newHash = hashPassword(parsed.data.newPassword);
+      await db.execute(
+        `UPDATE users
+         SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+         WHERE id = ?`,
+        [newHash, nowIso, tokenRow.user_id]
+      );
+
+      await db.execute(
+        `UPDATE password_reset_tokens SET used_at = ? WHERE id = ?`,
+        [nowIso, tokenRow.id]
+      );
+
+      await db.execute('DELETE FROM sessions WHERE user_id = ?', [
+        tokenRow.user_id,
+      ]);
+
+      await recordAuditEvent(db, {
+        userId: tokenRow.user_id,
+        action: 'password_reset_completed',
+        resourceType: 'auth',
+        resourceId: String(tokenRow.user_id),
+      });
+
+      res.json({ reset: true });
     }
-
-    const newHash = hashPassword(parsed.data.newPassword);
-    db.prepare(
-      `UPDATE users
-       SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL, updated_at = datetime('now')
-       WHERE id = ?`
-    ).run(newHash, tokenRow.user_id);
-
-    db.prepare(
-      `UPDATE password_reset_tokens SET used_at = datetime('now') WHERE id = ?`
-    ).run(tokenRow.id);
-
-    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(tokenRow.user_id);
-
-    recordAuditEvent(db, {
-      userId: tokenRow.user_id,
-      action: 'password_reset_completed',
-      resourceType: 'auth',
-      resourceId: String(tokenRow.user_id),
-    });
-
-    res.json({ reset: true });
-  });
+  );
 
   return router;
 }
