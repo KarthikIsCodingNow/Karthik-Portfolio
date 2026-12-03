@@ -1,0 +1,209 @@
+import { DatabaseSync } from 'node:sqlite';
+import { z } from 'zod';
+
+const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+const PHONE_RE = /^[+0-9()\s-]{6,24}$/;
+
+export const siteCustomizationSchema = z.object({
+  // Colors
+  primaryBg: z.string().regex(HEX_COLOR_RE, 'Primary color must be a 6-digit hex color (e.g. #380B12).'),
+  secondaryBg: z.string().regex(HEX_COLOR_RE, 'Secondary color must be a 6-digit hex color (e.g. #F5EFEA).'),
+
+  // Typography & Sizing
+  displayFont: z.enum(['Archivo Black', 'Space Mono', 'Inter']),
+  monoFont: z.enum(['Space Mono', 'Inter']),
+  bodyFont: z.enum(['Inter', 'Space Mono']),
+  heroSizeVw: z.coerce.number().min(8).max(24),
+  marqueeSizeVw: z.coerce.number().min(5).max(16),
+  ctaSizeVw: z.coerce.number().min(6).max(20),
+
+  // Navigation & Links
+  navLogoText: z.string().trim().min(1).max(24),
+  navLinkSystems: z.string().trim().min(1).max(24),
+  navLinkCredentials: z.string().trim().min(1).max(24),
+  navLinkBenchmarks: z.string().trim().min(1).max(24),
+  navLinkContact: z.string().trim().min(1).max(24),
+  githubUrl: z.string().trim().max(300).refine(isValidHttpUrl, 'Invalid HTTP/HTTPS URL'),
+  leetcodeUrl: z.string().trim().max(300).refine(isValidHttpUrl, 'Invalid HTTP/HTTPS URL'),
+  linkedinUrl: z.string().trim().max(300).refine(isValidHttpUrl, 'Invalid HTTP/HTTPS URL'),
+  instagramUrl: z.string().trim().max(300).refine(isValidHttpUrl, 'Invalid HTTP/HTTPS URL'),
+  kaggleUrl: z.string().trim().max(300).refine(isValidHttpUrl, 'Invalid HTTP/HTTPS URL'),
+  codechefUrl: z.string().trim().max(300).refine(isValidHttpUrl, 'Invalid HTTP/HTTPS URL'),
+  contactEmail: z.string().trim().email('Invalid contact email').max(254),
+  contactPhone: z.string().trim().regex(PHONE_RE, 'Invalid phone number format'),
+  showHeroSocialRail: z.boolean().default(true),
+
+  // Hero
+  heroKicker: z.string().trim().max(180),
+  heroTitleLine1: z.string().trim().min(1).max(40),
+  heroTitleLine2: z.string().trim().max(40),
+  heroLocationLabel: z.string().trim().min(1).max(120),
+  heroRightSub: z.string().trim().min(1).max(160),
+  scrollRingText: z.string().trim().min(3).max(40),
+
+  // Marquee
+  marqueeRow1: z.string().trim().min(4).max(300),
+  marqueeRow2: z.string().trim().min(4).max(300),
+  marqueeSkewDeg: z.coerce.number().min(-6).max(6),
+
+  // Sections & Featured Internship
+  systemsKicker: z.string().trim().min(1).max(80),
+  systemsHeading: z.string().trim().min(1).max(60),
+  internshipIndex: z.string().trim().min(1).max(8),
+  internshipTitle: z.string().trim().min(1).max(80),
+  internshipMeta: z.string().trim().min(1).max(140),
+  internshipSummary: z.string().trim().min(10).max(900),
+  internshipTags: z.string().trim().min(1).max(240),
+  credentialsKicker: z.string().trim().min(1).max(80),
+  credentialsHeading: z.string().trim().min(1).max(60),
+  benchmarksKicker: z.string().trim().min(1).max(80),
+  benchmarksHeading: z.string().trim().min(1).max(60),
+  benchmarksSub: z.string().trim().min(1).max(240),
+
+  // CTA & Footer
+  ctaLine1: z.string().trim().min(1).max(24),
+  ctaLine2: z.string().trim().max(24),
+  ctaPrimaryLabel: z.string().trim().min(1).max(40),
+  ctaSecondaryLabel: z.string().trim().min(1).max(40),
+  footerNote: z.string().trim().max(200),
+
+  // Motion & Borders
+  scrollSpinSeconds: z.coerce.number().min(4).max(40),
+  marqueeSpeedSeconds: z.coerce.number().min(10).max(80),
+  borderWidthPx: z.coerce.number().int().min(1).max(6),
+});
+
+export type SiteCustomization = z.infer<typeof siteCustomizationSchema>;
+
+function isValidHttpUrl(val: string): boolean {
+  if (!val) return true;
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
+  primaryBg: '#380B12',
+  secondaryBg: '#F5EFEA',
+
+  displayFont: 'Archivo Black',
+  monoFont: 'Space Mono',
+  bodyFont: 'Inter',
+  heroSizeVw: 16,
+  marqueeSizeVw: 10,
+  ctaSizeVw: 14,
+
+  navLogoText: 'KG.',
+  navLinkSystems: 'Projects',
+  navLinkCredentials: 'Certifications',
+  navLinkBenchmarks: 'Skills',
+  navLinkContact: 'Contact',
+  githubUrl: 'https://github.com/KarthikIsCodingNow',
+  leetcodeUrl: 'https://leetcode.com/u/karthikeya2503/',
+  linkedinUrl: 'https://www.linkedin.com/in/karthikeya-ganugula/',
+  instagramUrl: 'https://www.instagram.com/karthikeyaganugula',
+  kaggleUrl: 'https://www.kaggle.com/karthikeyaganugula',
+  codechefUrl: 'https://www.codechef.com',
+  contactEmail: 'karthikeyaganugula07@gmail.com',
+  contactPhone: '+91 9281461306',
+  showHeroSocialRail: true,
+
+  heroKicker: '',
+  heroTitleLine1: 'AI / CV',
+  heroTitleLine2: 'SYSTEMS',
+  heroLocationLabel: 'BASED IN VIJAYAWADA / AMARAVATI',
+  heroRightSub: 'FOREST ECOLOGY LAB · PYTORCH · TENSORFLOW.JS · REACT',
+  scrollRingText: 'SCROLL DOWN • ',
+
+  marqueeRow1:
+    'AI/ML • COMPUTER VISION • 3D POINT CLOUDS • PYTORCH • TENSORFLOW.JS • FULL-STACK •',
+  marqueeRow2:
+    'CLAIMCLARITY AI • MAILGUARD TRACE-AI • QUANTUMTREE TLS • SECURE-REGENT CRM • IBM JAVA • MONGODB •',
+  marqueeSkewDeg: -2,
+
+  systemsKicker: '01 // PRACTICE & PROJECTS',
+  systemsHeading: 'PROJECTS',
+  internshipIndex: '00',
+  internshipTitle: 'FOREST ECOLOGY CV INTERN',
+  internshipMeta: 'FOREST ECOLOGY LAB, SRMAP, AMARAVATI · MAY 2026 – AUG 2026',
+  internshipSummary:
+    'Developed an AI-assisted tree measurement system estimating tree height, DBH, and above-ground biomass using mobile camera and sensor data. Implemented trunk detection, sensor fusion, multi-frame confidence scoring, error estimation, and client-side 3D point-cloud visualization deployed for mobile performance.',
+  internshipTags: 'JAVASCRIPT, TENSORFLOW.JS, SENSOR FUSION, 3D POINT CLOUD, VERCEL',
+  credentialsKicker: '02 // ACADEMICS, CGPA & CERTIFICATIONS',
+  credentialsHeading: 'CERTIFICATIONS',
+  benchmarksKicker: '03 // TECHNICAL STACK & RECORDS',
+  benchmarksHeading: 'SKILLS',
+  benchmarksSub:
+    'Core programming stack, language certifications, and national-level competitive records.',
+
+  ctaLine1: "LET'S",
+  ctaLine2: 'BUILD',
+  ctaPrimaryLabel: 'EMAIL KARTHIKEYA',
+  ctaSecondaryLabel: 'ADMIN VAULT',
+  footerNote: '',
+
+  scrollSpinSeconds: 12,
+  marqueeSpeedSeconds: 28,
+  borderWidthPx: 2,
+};
+
+export function getSiteCustomization(
+  db: DatabaseSync,
+  ownerId?: number
+): SiteCustomization {
+  const row = (
+    ownerId !== undefined
+      ? db
+          .prepare(
+            'SELECT config_json FROM site_customization WHERE owner_id = ? LIMIT 1'
+          )
+          .get(ownerId)
+      : db
+          .prepare(
+            'SELECT config_json FROM site_customization ORDER BY id ASC LIMIT 1'
+          )
+          .get()
+  ) as { config_json: string } | undefined;
+
+  if (!row) {
+    return { ...DEFAULT_CUSTOMIZATION };
+  }
+
+  try {
+    const parsedJson = JSON.parse(row.config_json) as Record<string, unknown>;
+    const merged = { ...DEFAULT_CUSTOMIZATION, ...parsedJson };
+    const validated = siteCustomizationSchema.safeParse(merged);
+    if (validated.success) {
+      return validated.data;
+    }
+  } catch {
+    // Fall back safely to defaults if stored JSON is malformed
+  }
+  return { ...DEFAULT_CUSTOMIZATION };
+}
+
+export function saveSiteCustomization(
+  db: DatabaseSync,
+  ownerId: number,
+  config: SiteCustomization
+): void {
+  const json = JSON.stringify(config);
+  const existing = db
+    .prepare('SELECT id FROM site_customization WHERE owner_id = ? LIMIT 1')
+    .get(ownerId) as { id: number } | undefined;
+
+  if (existing) {
+    db.prepare(
+      `UPDATE site_customization
+       SET config_json = ?, updated_at = datetime('now')
+       WHERE owner_id = ?`
+    ).run(json, ownerId);
+  } else {
+    db.prepare(
+      `INSERT INTO site_customization (owner_id, config_json) VALUES (?, ?)`
+    ).run(ownerId, json);
+  }
+}

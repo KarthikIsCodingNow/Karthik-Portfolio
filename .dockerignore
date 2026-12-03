@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-server
+storage
+.env
+.env.*
+.git
+.github
+tests
+*.log
+.DS_Store

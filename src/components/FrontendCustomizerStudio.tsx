@@ -1,0 +1,530 @@
+import React, { useMemo, useState } from 'react';
+import { RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { SiteCustomization } from '../types/portfolio';
+import {
+  CUSTOMIZER_CATEGORIES,
+  CustomizerCategory,
+  DEFAULT_CUSTOMIZATION,
+  PALETTE_PRESETS,
+  searchCustomizableFields,
+} from '../utils/customizerCatalog';
+
+interface FrontendCustomizerStudioProps {
+  draft: SiteCustomization;
+  onChangeDraft: (next: SiteCustomization) => void;
+  onSave: () => Promise<void>;
+  onResetAll: () => Promise<void>;
+  saving: boolean;
+}
+
+const QUICK_SEARCH_TERMS = [
+  'hero title',
+  'colors',
+  'marquee',
+  'internship',
+  'social links',
+  'scroll ring',
+  'cta button',
+];
+
+export const FrontendCustomizerStudio: React.FC<
+  FrontendCustomizerStudioProps
+> = ({ draft, onChangeDraft, onSave, onResetAll, saving }) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeCategory, setActiveCategory] =
+    useState<CustomizerCategory>('all');
+
+  const rankedFields = useMemo(
+    () => searchCustomizableFields(searchQuery, activeCategory, draft),
+    [searchQuery, activeCategory, draft]
+  );
+
+  const updateField = <K extends keyof SiteCustomization>(
+    key: K,
+    value: SiteCustomization[K]
+  ) => {
+    onChangeDraft({
+      ...draft,
+      [key]: value,
+    });
+  };
+
+  const showPresets =
+    activeCategory === 'all' ||
+    activeCategory === 'colors' ||
+    /color|theme|palette|bg|maroon|alabaster/i.test(searchQuery);
+
+  return (
+    <section
+      className="vm-customizer-studio"
+      aria-labelledby="customizer-studio-heading"
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'flex-end',
+          gap: '16px',
+          marginBottom: '20px',
+        }}
+      >
+        <div>
+          <span className="vm-section-kicker">
+            00 // FRONTEND AESTHETICS &amp; TEXT STUDIO
+          </span>
+          <h2
+            id="customizer-studio-heading"
+            className="vm-section-title"
+            style={{ fontSize: 'clamp(26px, 3.6vw, 48px)' }}
+          >
+            CUSTOMIZE SITE
+          </h2>
+        </div>
+
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="vm-btn-pill-dark vm-btn-pill-outline-dark"
+            disabled={saving}
+            onClick={onResetAll}
+          >
+            <RotateCcw size={13} style={{ marginRight: '6px' }} />
+            RESET ALL DEFAULTS
+          </button>
+          <button
+            type="button"
+            className="vm-btn-pill-dark"
+            disabled={saving}
+            onClick={onSave}
+          >
+            <SlidersHorizontal size={13} style={{ marginRight: '6px' }} />
+            {saving ? 'SAVING…' : 'SAVE & PUBLISH'}
+          </button>
+        </div>
+      </div>
+
+      {/* Live Preview Strip */}
+      <div className="vm-live-preview-strip" aria-label="Live theme preview">
+        <div>
+          <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.78 }}>
+            LIVE PREVIEW // {draft.navLogoText} · {draft.displayFont} +{' '}
+            {draft.monoFont}
+          </div>
+          <div
+            className="font-display"
+            style={{ fontSize: 'clamp(22px, 3vw, 34px)', marginTop: '4px' }}
+          >
+            {draft.heroTitleLine1} {draft.heroTitleLine2}
+          </div>
+        </div>
+        <div className="vm-tag-row">
+          <span className="vm-pill-tag vm-pill-tag-light">
+            PRIMARY {draft.primaryBg.toUpperCase()}
+          </span>
+          <span className="vm-pill-tag vm-pill-tag-light">
+            SECONDARY {draft.secondaryBg.toUpperCase()}
+          </span>
+        </div>
+      </div>
+
+      {/* Keyword Relevancy Search Bar */}
+      <div className="vm-search-row">
+        <div className="vm-search-input-wrap">
+          <Search size={16} className="vm-search-icon" aria-hidden="true" />
+          <input
+            id="customizer-search"
+            type="search"
+            className="vm-search-input"
+            aria-label="Search frontend elements and aesthetics"
+            placeholder="Search elements by keyword (e.g. hero title, maroon color, marquee, footer button, fonts, links)..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+        {searchQuery && (
+          <button
+            type="button"
+            className="vm-btn-pill-dark vm-btn-pill-outline-dark"
+            onClick={() => setSearchQuery('')}
+          >
+            <X size={13} style={{ marginRight: '6px' }} />
+            CLEAR
+          </button>
+        )}
+      </div>
+
+      {/* Quick search term pills when search is empty */}
+      {!searchQuery && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: '8px',
+            marginBottom: '16px',
+          }}
+        >
+          <span className="font-mono-meta" style={{ fontSize: '11px' }}>
+            TRY SEARCHING:
+          </span>
+          {QUICK_SEARCH_TERMS.map((term) => (
+            <button
+              key={term}
+              type="button"
+              className="vm-filter-pill"
+              onClick={() => setSearchQuery(term)}
+            >
+              {term}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Category Filter Pills */}
+      <div
+        className="vm-filter-pills"
+        role="group"
+        aria-label="Filter customizable sections"
+      >
+        {CUSTOMIZER_CATEGORIES.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            className="vm-filter-pill"
+            aria-pressed={activeCategory === cat.id}
+            onClick={() => setActiveCategory(cat.id)}
+          >
+            {cat.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Palette Presets */}
+      {showPresets && (
+        <div className="vm-preset-row">
+          <span className="font-mono-meta" style={{ fontSize: '11px', fontWeight: 700 }}>
+            PALETTE PRESETS:
+          </span>
+          {PALETTE_PRESETS.map((preset) => (
+            <button
+              key={preset.name}
+              type="button"
+              className="vm-filter-pill"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}
+              aria-pressed={
+                draft.primaryBg.toUpperCase() === preset.primaryBg &&
+                draft.secondaryBg.toUpperCase() === preset.secondaryBg
+              }
+              onClick={() =>
+                onChangeDraft({
+                  ...draft,
+                  primaryBg: preset.primaryBg,
+                  secondaryBg: preset.secondaryBg,
+                })
+              }
+            >
+              <span
+                aria-hidden="true"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}
+              >
+                {preset.swatches.map((hex) => (
+                  <span
+                    key={hex}
+                    style={{
+                      width: '10px',
+                      height: '10px',
+                      backgroundColor: hex,
+                      border: '1px solid currentColor',
+                      display: 'inline-block',
+                    }}
+                  />
+                ))}
+              </span>
+              <span>{preset.name}</span>
+            </button>
+          ))}
+
+          {(() => {
+            const activeMulti = PALETTE_PRESETS.find(
+              (p) =>
+                p.swatches.length > 2 &&
+                p.primaryBg === draft.primaryBg.toUpperCase() &&
+                p.secondaryBg === draft.secondaryBg.toUpperCase()
+            );
+            if (!activeMulti) return null;
+            return (
+              <div
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginTop: '6px',
+                }}
+              >
+                <span className="font-mono-meta" style={{ fontSize: '10px', opacity: 0.8 }}>
+                  {activeMulti.name} SWATCHES (CLICK TO APPLY AS PRIMARY / ALT-CLICK FOR SECONDARY):
+                </span>
+                {activeMulti.swatches.map((hex) => (
+                  <div
+                    key={hex}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      border: '1px solid var(--maroon)',
+                      padding: '2px 6px',
+                      fontSize: '10px',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '10px',
+                        height: '10px',
+                        backgroundColor: hex,
+                        border: '1px solid var(--maroon)',
+                        display: 'inline-block',
+                      }}
+                    />
+                    <span className="font-mono-meta">{hex}</span>
+                    <button
+                      type="button"
+                      className="vm-filter-pill"
+                      style={{ padding: '1px 5px', fontSize: '9px' }}
+                      onClick={() => updateField('primaryBg', hex)}
+                    >
+                      1°
+                    </button>
+                    <button
+                      type="button"
+                      className="vm-filter-pill"
+                      style={{ padding: '1px 5px', fontSize: '9px' }}
+                      onClick={() => updateField('secondaryBg', hex)}
+                    >
+                      2°
+                    </button>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      <div
+        className="font-mono-meta"
+        style={{ fontSize: '11px', marginBottom: '14px', opacity: 0.8 }}
+      >
+        SHOWING {rankedFields.length} ELEMENT
+        {rankedFields.length === 1 ? '' : 'S'}
+        {searchQuery.trim()
+          ? ` RANKED BY RELEVANCY FOR "${searchQuery.trim().toUpperCase()}"`
+          : ''}
+      </div>
+
+      {rankedFields.length === 0 ? (
+        <div
+          style={{
+            border: '2px solid var(--maroon)',
+            padding: '24px',
+            textAlign: 'center',
+          }}
+        >
+          <p className="font-mono-meta" style={{ margin: '0 0 12px 0' }}>
+            NO MATCHING FRONTEND ELEMENTS FOUND FOR &ldquo;{searchQuery}&rdquo;.
+          </p>
+          <button
+            type="button"
+            className="vm-btn-pill-dark"
+            onClick={() => {
+              setSearchQuery('');
+              setActiveCategory('all');
+            }}
+          >
+            SHOW ALL CUSTOMIZABLE ELEMENTS
+          </button>
+        </div>
+      ) : (
+        <div className="vm-customizer-fields-grid">
+          {rankedFields.map(({ field, matchBadge }) => {
+            const val = draft[field.key];
+            const defaultVal = DEFAULT_CUSTOMIZATION[field.key];
+            const isModified = String(val) !== String(defaultVal);
+            const inputId = `custom-${field.key}`;
+
+            return (
+              <div key={field.key} className="vm-customizer-card">
+                <div>
+                  <div className="vm-customizer-card-head">
+                    <label htmlFor={inputId} className="vm-field-label">
+                      {field.label}
+                    </label>
+                    {matchBadge && (
+                      <span className="vm-relevancy-badge">{matchBadge}</span>
+                    )}
+                  </div>
+                  <p
+                    style={{
+                      fontSize: '13px',
+                      margin: '0 0 10px 0',
+                      opacity: 0.85,
+                    }}
+                  >
+                    {field.description}
+                  </p>
+                </div>
+
+                <div>
+                  {field.type === 'color' && (
+                    <div className="vm-color-pair">
+                      <input
+                        type="color"
+                        aria-label={`${field.label} color picker`}
+                        className="vm-color-picker"
+                        value={String(val)}
+                        onChange={(e) =>
+                          updateField(
+                            field.key,
+                            e.target.value.toUpperCase() as SiteCustomization[typeof field.key]
+                          )
+                        }
+                      />
+                      <input
+                        id={inputId}
+                        type="text"
+                        pattern="^#[0-9A-Fa-f]{6}$"
+                        className="vm-input-light"
+                        value={String(val)}
+                        onChange={(e) =>
+                          updateField(
+                            field.key,
+                            e.target.value as SiteCustomization[typeof field.key]
+                          )
+                        }
+                      />
+                    </div>
+                  )}
+
+                  {field.type === 'select' && (
+                    <select
+                      id={inputId}
+                      className="vm-input-light"
+                      value={String(val)}
+                      onChange={(e) =>
+                        updateField(
+                          field.key,
+                          e.target.value as SiteCustomization[typeof field.key]
+                        )
+                      }
+                    >
+                      {field.options?.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {field.type === 'number' && (
+                    <input
+                      id={inputId}
+                      type="number"
+                      min={field.min}
+                      max={field.max}
+                      step={field.step}
+                      className="vm-input-light"
+                      value={Number(val)}
+                      onChange={(e) =>
+                        updateField(
+                          field.key,
+                          Number(e.target.value) as SiteCustomization[typeof field.key]
+                        )
+                      }
+                    />
+                  )}
+
+                  {field.type === 'textarea' && (
+                    <textarea
+                      id={inputId}
+                      rows={3}
+                      className="vm-input-light"
+                      placeholder={field.placeholder}
+                      value={String(val)}
+                      onChange={(e) =>
+                        updateField(
+                          field.key,
+                          e.target.value as SiteCustomization[typeof field.key]
+                        )
+                      }
+                    />
+                  )}
+
+                  {(field.type === 'text' || field.type === 'url') && (
+                    <input
+                      id={inputId}
+                      type={field.type}
+                      className="vm-input-light"
+                      placeholder={field.placeholder}
+                      value={String(val)}
+                      onChange={(e) =>
+                        updateField(
+                          field.key,
+                          e.target.value as SiteCustomization[typeof field.key]
+                        )
+                      }
+                    />
+                  )}
+
+                  {field.type === 'boolean' && (
+                    <button
+                      id={inputId}
+                      type="button"
+                      className="vm-filter-pill"
+                      aria-pressed={Boolean(val)}
+                      onClick={() =>
+                        updateField(
+                          field.key,
+                          (!Boolean(val)) as SiteCustomization[typeof field.key]
+                        )
+                      }
+                    >
+                      {Boolean(val) ? 'ENABLED // VISIBLE' : 'DISABLED // HIDDEN'}
+                    </button>
+                  )}
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginTop: '8px',
+                    }}
+                  >
+                    <span
+                      className="font-mono-meta"
+                      style={{ fontSize: '10px', opacity: 0.65 }}
+                    >
+                      {field.category.replace('_', ' ')} // {field.key}
+                    </span>
+                    {isModified && (
+                      <button
+                        type="button"
+                        className="vm-filter-pill"
+                        style={{ padding: '2px 8px', fontSize: '10px' }}
+                        onClick={() => updateField(field.key, defaultVal)}
+                      >
+                        RESET FIELD
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+};

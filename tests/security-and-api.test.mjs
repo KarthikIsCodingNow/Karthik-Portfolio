@@ -1,0 +1,634 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { initDatabase } from '../dist-server/db/database.js';
+import { seedPortfolioIfEmpty } from '../dist-server/db/seed.js';
+import { createApp } from '../dist-server/app.js';
+import { hashPassword, sha256Hex } from '../dist-server/utils/crypto.js';
+import { verifyAuditChain } from '../dist-server/utils/audit.js';
+import { base32Decode } from '../dist-server/utils/totp.js';
+import crypto from 'node:crypto';
+
+function createTestServer(isProd = false) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'portfolio-test-'));
+  const dbPath = path.join(tmpDir, 'test.db');
+  const uploadDir = path.join(tmpDir, 'uploads');
+
+  const config = {
+    nodeEnv: isProd ? 'production' : 'test',
+    isProd,
+    isTest: true,
+    port: 0,
+    trustProxy: 1,
+    corsOrigins: ['http://127.0.0.1'],
+    cookieSecure: isProd,
+    sessionSecret: 'a'.repeat(64),
+    csrfSecret: 'b'.repeat(64),
+    databasePath: dbPath,
+    uploadDir,
+    maxUploadBytes: 5 * 1024 * 1024,
+  };
+
+  const db = initDatabase(dbPath, uploadDir);
+  const passwordHash = hashPassword('StrongPass!2026#Test');
+  const userRes = db
+    .prepare(
+      "INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'admin')"
+    )
+    .run('karthikeyaganugula07@gmail.com', passwordHash);
+  const adminId = Number(userRes.lastInsertRowid);
+  seedPortfolioIfEmpty(db, adminId);
+
+  const app = createApp(db, config);
+  const server = http.createServer(app);
+
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      const baseUrl = `http://127.0.0.1:${addr.port}`;
+      resolve({
+        baseUrl,
+        db,
+        uploadDir,
+        adminId,
+        close: () =>
+          new Promise((done) => {
+            server.close(() => {
+              db.close();
+              fs.rmSync(tmpDir, { recursive: true, force: true });
+              done();
+            });
+          }),
+      });
+    });
+  });
+}
+
+function mergeCookies(existing, setCookieHeaders) {
+  const map = new Map();
+  for (const part of existing.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) map.set(part.slice(0, idx).trim(), part.slice(idx + 1).trim());
+  }
+  for (const header of setCookieHeaders || []) {
+    const first = header.split(';')[0];
+    const idx = first.indexOf('=');
+    if (idx > 0) map.set(first.slice(0, idx).trim(), first.slice(idx + 1).trim());
+  }
+  return Array.from(map.entries())
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ');
+}
+
+test('Security headers, CORS, and unauthenticated API lock-down', async () => {
+  const ctx = await createTestServer(false);
+  try {
+    const pubRes = await fetch(`${ctx.baseUrl}/data/portfolio.json`);
+    assert.equal(pubRes.status, 200);
+    assert.equal(pubRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(pubRes.headers.get('x-frame-options'), 'DENY');
+    assert.equal(
+      pubRes.headers.get('referrer-policy'),
+      'strict-origin-when-cross-origin'
+    );
+    assert.ok(pubRes.headers.get('permissions-policy'));
+    assert.ok(pubRes.headers.get('content-security-policy'));
+    assert.equal(pubRes.headers.get('x-powered-by'), null);
+
+    // Wildcard / untrusted origin rejected
+    const badCors = await fetch(`${ctx.baseUrl}/api/auth/me`, {
+      headers: { Origin: 'https://evil.example' },
+    });
+    assert.equal(badCors.status, 403);
+    assert.equal(badCors.headers.get('access-control-allow-origin'), null);
+
+    // Unauthenticated API endpoints return 401
+    const unauthOverview = await fetch(`${ctx.baseUrl}/api/admin/overview`);
+    assert.equal(unauthOverview.status, 401);
+
+    const unauthMe = await fetch(`${ctx.baseUrl}/api/auth/me`);
+    assert.equal(unauthMe.status, 401);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('CSRF enforcement, login cookie flags, CGPA updates, and magic-byte upload validation', async () => {
+  const ctx = await createTestServer(false);
+  try {
+    // 1. CSRF required on POST login
+    const noCsrfLogin = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'StrongPass!2026#Test',
+      }),
+    });
+    assert.equal(noCsrfLogin.status, 403);
+
+    // 2. Obtain CSRF token & log in
+    const csrfRes = await fetch(`${ctx.baseUrl}/api/auth/csrf`);
+    assert.equal(csrfRes.status, 200);
+    const { csrfToken } = await csrfRes.json();
+    let cookieJar = mergeCookies('', csrfRes.headers.getSetCookie());
+
+    const loginRes = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'StrongPass!2026#Test',
+      }),
+    });
+    assert.equal(loginRes.status, 200);
+    const setCookies = loginRes.headers.getSetCookie();
+    const sessionCookieHeader = setCookies.find((c) => c.startsWith('kg_session='));
+    assert.ok(sessionCookieHeader, 'Session cookie must be issued');
+    assert.match(sessionCookieHeader, /HttpOnly/i);
+    assert.match(sessionCookieHeader, /SameSite=Strict/i);
+
+    const loginBody = await loginRes.json();
+    const activeCsrf = loginBody.csrfToken;
+    cookieJar = mergeCookies(cookieJar, setCookies);
+
+    // 3. Add CGPA entry and confirm public folio updates
+    const cgpaRes = await fetch(`${ctx.baseUrl}/api/admin/cgpa`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        semesterLabel: 'Semester IV',
+        sgpa: 9.42,
+        cgpa: 9.18,
+        credits: 22,
+        recordedDate: 'Nov 2026',
+        notes: 'Verified transcript',
+      }),
+    });
+    assert.equal(cgpaRes.status, 201);
+
+    const pubAfterCgpa = await (
+      await fetch(`${ctx.baseUrl}/data/portfolio.json`)
+    ).json();
+    assert.equal(pubAfterCgpa.profile.current_cgpa, 9.18);
+    assert.equal(pubAfterCgpa.cgpaHistory.length, 1);
+
+    // 4. Reject spoofed PDF upload containing HTML/script instead of %PDF- magic bytes
+    const badForm = new FormData();
+    badForm.append('title', 'Spoofed Cert');
+    badForm.append('kind', 'certificate');
+    badForm.append('issuer', 'Test');
+    badForm.append('issuedDate', 'Nov 2026');
+    badForm.append(
+      'file',
+      new Blob(['<script>alert(1)</script>'], { type: 'application/pdf' }),
+      'evil.pdf'
+    );
+
+    const badUploadRes = await fetch(`${ctx.baseUrl}/api/admin/certificates`, {
+      method: 'POST',
+      headers: {
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: badForm,
+    });
+    assert.equal(badUploadRes.status, 400);
+
+    // 5. Accept valid PDF upload and serve safely with sandbox CSP + nosniff
+    const goodForm = new FormData();
+    goodForm.append('title', 'AWS Cloud Practitioner');
+    goodForm.append('kind', 'badge');
+    goodForm.append('issuer', 'AWS');
+    goodForm.append('issuedDate', 'Nov 2026');
+    goodForm.append('credentialId', 'AWS-12345');
+    goodForm.append('credentialUrl', 'https://aws.amazon.com/verification');
+    goodForm.append(
+      'file',
+      new Blob(['%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF'], {
+        type: 'application/pdf',
+      }),
+      '../../traversal-attempt.pdf'
+    );
+
+    const goodUploadRes = await fetch(`${ctx.baseUrl}/api/admin/certificates`, {
+      method: 'POST',
+      headers: {
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: goodForm,
+    });
+    assert.equal(goodUploadRes.status, 201);
+    const uploadJson = await goodUploadRes.json();
+    assert.match(uploadJson.fileName, /^[a-f0-9-]{36}\.pdf$/);
+
+    const mediaRes = await fetch(
+      `${ctx.baseUrl}/media/certificates/${uploadJson.fileName}`
+    );
+    assert.equal(mediaRes.status, 200);
+    assert.equal(mediaRes.headers.get('content-type'), 'application/pdf');
+    assert.equal(mediaRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(mediaRes.headers.get('content-security-policy') || '', /sandbox/);
+
+    // 6. Path traversal blocked
+    const traversalRes = await fetch(
+      `${ctx.baseUrl}/media/certificates/..%2F..%2F.env`
+    );
+    assert.ok(traversalRes.status === 400 || traversalRes.status === 404);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('Account lockout after 5 failed attempts and secure password reset flow', async () => {
+  const ctx = await createTestServer(false);
+  try {
+    const csrfRes = await fetch(`${ctx.baseUrl}/api/auth/csrf`);
+    const { csrfToken } = await csrfRes.json();
+    const cookieJar = mergeCookies('', csrfRes.headers.getSetCookie());
+
+    for (let i = 0; i < 4; i++) {
+      const failRes = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+          Cookie: cookieJar,
+        },
+        body: JSON.stringify({
+          email: 'karthikeyaganugula07@gmail.com',
+          password: 'WrongPassword!123',
+        }),
+      });
+      assert.equal(failRes.status, 401);
+    }
+
+    // 5th failure locks account
+    const fifthRes = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'WrongPassword!123',
+      }),
+    });
+    assert.equal(fifthRes.status, 429);
+
+    // Even valid password is blocked while locked
+    const lockedLogin = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'StrongPass!2026#Test',
+      }),
+    });
+    assert.equal(lockedLogin.status, 429);
+
+    // Insert a reset token directly into DB to verify reset-confirm clears lockout & rotates password
+    const rawReset = 'reset-token-cryptographically-random-32b';
+    ctx.db
+      .prepare(
+        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+         VALUES (?, ?, ?)`
+      )
+      .run(
+        ctx.adminId,
+        sha256Hex(rawReset),
+        new Date(Date.now() + 10 * 60 * 1000).toISOString()
+      );
+
+    const confirmRes = await fetch(`${ctx.baseUrl}/api/auth/reset-confirm`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        token: rawReset,
+        newPassword: 'RotatedNew!2026#Password',
+      }),
+    });
+    assert.equal(confirmRes.status, 200);
+
+    // Login succeeds with rotated password
+    const postResetLogin = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'RotatedNew!2026#Password',
+      }),
+    });
+    assert.equal(postResetLogin.status, 200);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('Frontend customization API enforces auth, validates hex colors/URLs, persists, and resets', async () => {
+  const ctx = await createTestServer(false);
+  try {
+    // 1. Unauthenticated access rejected
+    const unauthPut = await fetch(`${ctx.baseUrl}/api/admin/customization`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ primaryBg: '#141C2B' }),
+    });
+    assert.equal(unauthPut.status, 401);
+
+    // 2. Authenticate
+    const csrfRes = await fetch(`${ctx.baseUrl}/api/auth/csrf`);
+    const { csrfToken } = await csrfRes.json();
+    let cookieJar = mergeCookies('', csrfRes.headers.getSetCookie());
+
+    const loginRes = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'StrongPass!2026#Test',
+      }),
+    });
+    assert.equal(loginRes.status, 200);
+    const loginBody = await loginRes.json();
+    const activeCsrf = loginBody.csrfToken;
+    cookieJar = mergeCookies(cookieJar, loginRes.headers.getSetCookie());
+
+    const overviewRes = await fetch(`${ctx.baseUrl}/api/admin/overview`, {
+      headers: { Cookie: cookieJar },
+    });
+    const overview = await overviewRes.json();
+    assert.equal(overview.customization.primaryBg, '#380B12');
+
+    // 3. Reject invalid hex color / CSS injection
+    const badColorRes = await fetch(`${ctx.baseUrl}/api/admin/customization`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        ...overview.customization,
+        primaryBg: '#380B12; background: url(https://evil.example)',
+      }),
+    });
+    assert.equal(badColorRes.status, 400);
+
+    // 4. Reject javascript: URL
+    const badUrlRes = await fetch(`${ctx.baseUrl}/api/admin/customization`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        ...overview.customization,
+        githubUrl: 'javascript:alert(1)',
+      }),
+    });
+    assert.equal(badUrlRes.status, 400);
+
+    // 5. Save valid customization and verify public folio updates
+    const updatedPayload = {
+      ...overview.customization,
+      primaryBg: '#141C2B',
+      secondaryBg: '#EFE9DD',
+      heroTitleLine1: 'CUSTOM',
+      heroTitleLine2: 'FOLIO',
+    };
+    const saveRes = await fetch(`${ctx.baseUrl}/api/admin/customization`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify(updatedPayload),
+    });
+    assert.equal(saveRes.status, 200);
+
+    const pubAfter = await (
+      await fetch(`${ctx.baseUrl}/data/portfolio.json`)
+    ).json();
+    assert.equal(pubAfter.customization.primaryBg, '#141C2B');
+    assert.equal(pubAfter.customization.heroTitleLine1, 'CUSTOM');
+
+    // 6. Reset restores Velvet Maroon defaults
+    const resetRes = await fetch(`${ctx.baseUrl}/api/admin/customization/reset`, {
+      method: 'POST',
+      headers: {
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+    });
+    assert.equal(resetRes.status, 200);
+    const pubReset = await (
+      await fetch(`${ctx.baseUrl}/data/portfolio.json`)
+    ).json();
+    assert.equal(pubReset.customization.primaryBg, '#380B12');
+    assert.equal(pubReset.customization.heroTitleLine1, 'AI / CV');
+  } finally {
+    await ctx.close();
+  }
+});
+
+function computeTotpNow(secret) {
+  const key = base32Decode(secret);
+  const step = Math.floor(Date.now() / 1000 / 30);
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(step));
+  const hmac = crypto.createHmac('sha1', key).update(msg).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const bin =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(bin % 1_000_000).padStart(6, '0');
+}
+
+test('TOTP MFA enforcement, RBAC/IDOR isolation, readiness probe, and tamper-evident audit chain', async () => {
+  const ctx = await createTestServer(false);
+  try {
+    const readyRes = await fetch(`${ctx.baseUrl}/readyz`);
+    assert.equal(readyRes.status, 200);
+
+    // Log in as primary admin
+    const csrfRes = await fetch(`${ctx.baseUrl}/api/auth/csrf`);
+    const { csrfToken } = await csrfRes.json();
+    let cookieJar = mergeCookies('', csrfRes.headers.getSetCookie());
+
+    const loginRes = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'StrongPass!2026#Test',
+      }),
+    });
+    assert.equal(loginRes.status, 200);
+    const loginBody = await loginRes.json();
+    const activeCsrf = loginBody.csrfToken;
+    cookieJar = mergeCookies(cookieJar, loginRes.headers.getSetCookie());
+
+    // 1. Setup & Enable TOTP MFA
+    const setupRes = await fetch(`${ctx.baseUrl}/api/auth/mfa/setup`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+    });
+    assert.equal(setupRes.status, 200);
+    const { secret, otpauthUri } = await setupRes.json();
+    assert.ok(secret.length >= 16);
+    assert.match(otpauthUri, /^otpauth:\/\/totp\//);
+
+    const code = computeTotpNow(secret);
+    const enableRes = await fetch(`${ctx.baseUrl}/api/auth/mfa/enable`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({ code }),
+    });
+    assert.equal(enableRes.status, 200);
+
+    // 2. Subsequent login requires MFA
+    const noMfaLogin = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'StrongPass!2026#Test',
+      }),
+    });
+    const noMfaBody = await noMfaLogin.json();
+    assert.equal(noMfaBody.mfaRequired, true);
+    assert.equal(noMfaBody.authenticated, false);
+
+    // Wrong MFA code rejected
+    const badMfaLogin = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'StrongPass!2026#Test',
+        totpCode: '000000',
+      }),
+    });
+    if (code !== '000000') {
+      assert.equal(badMfaLogin.status, 401);
+    }
+
+    // Valid MFA code succeeds
+    const validMfaLogin = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'StrongPass!2026#Test',
+        totpCode: computeTotpNow(secret),
+      }),
+    });
+    assert.equal(validMfaLogin.status, 200);
+    const mfaBody = await validMfaLogin.json();
+    assert.equal(mfaBody.authenticated, true);
+
+    // 3. RBAC: viewer user gets 403 on /api/admin/*
+    const viewerHash = hashPassword('ViewerPass!2026#Test');
+    ctx.db
+      .prepare(
+        "INSERT INTO users (email, password_hash, role) VALUES (?, ?, 'viewer')"
+      )
+      .run('viewer@example.com', viewerHash);
+
+    const viewerCsrfRes = await fetch(`${ctx.baseUrl}/api/auth/csrf`);
+    const viewerCsrfData = await viewerCsrfRes.json();
+    const viewerInitJar = mergeCookies('', viewerCsrfRes.headers.getSetCookie());
+
+    const viewerLogin = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': viewerCsrfData.csrfToken,
+        Cookie: viewerInitJar,
+      },
+      body: JSON.stringify({
+        email: 'viewer@example.com',
+        password: 'ViewerPass!2026#Test',
+      }),
+    });
+    assert.equal(viewerLogin.status, 200);
+    const viewerCookies = mergeCookies(viewerInitJar, viewerLogin.headers.getSetCookie());
+    const viewerAdminRes = await fetch(`${ctx.baseUrl}/api/admin/overview`, {
+      headers: { Cookie: viewerCookies },
+    });
+    assert.equal(viewerAdminRes.status, 403);
+
+    // 4. Tamper-evident audit chain verification & tamper detection
+    const mfaSessionCookies = mergeCookies(cookieJar, validMfaLogin.headers.getSetCookie());
+    const exportRes = await fetch(`${ctx.baseUrl}/api/admin/audit-logs/export`, {
+      headers: { Cookie: mfaSessionCookies },
+    });
+    assert.equal(exportRes.status, 200);
+    const exportBody = await exportRes.json();
+    assert.equal(exportBody.chainValid, true);
+    assert.ok(exportBody.checkedEntries >= 3);
+
+    // Tamper with an audit log row and verify detection
+    ctx.db
+      .prepare("UPDATE audit_logs SET action = 'tampered_action' WHERE id = 1")
+      .run();
+    assert.equal(verifyAuditChain(ctx.db).valid, false);
+  } finally {
+    await ctx.close();
+  }
+});

@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-server/
+
+# Environment & Secrets (NEVER commit .env)
+.env
+.env.*
+!.env.example
+
+# Runtime storage & SQLite databases
+storage/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite*
+
+# Logs & OS files
+logs/
+*.log
+.DS_Store
+coverage/
