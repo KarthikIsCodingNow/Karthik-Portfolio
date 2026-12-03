@@ -72,14 +72,14 @@ export function createApp(db: DbClient, config: AppConfig) {
 
     const cgpaHistory = await db.queryAll(
       `SELECT id, semester_label, sgpa, cgpa, credits, recorded_date, notes
-       FROM cgpa_history ORDER BY id DESC`
+       FROM cgpa_history ORDER BY sort_order ASC, id DESC`
     );
 
     const certificates = await db.queryAll(
       `SELECT id, title, kind, issuer, issued_date, credential_id, credential_url,
               description, skills, file_name, file_mime, file_size,
               logo_name, logo_mime, logo_size
-       FROM certificates ORDER BY id DESC`
+       FROM certificates ORDER BY sort_order ASC, id DESC`
     );
 
     const projects = await db.queryAll(

@@ -23,6 +23,7 @@ import {
   profileUpdateSchema,
   projectCreateSchema,
   projectUpdateSchema,
+  reorderIdsSchema,
   siteAssetKindSchema,
 } from '../utils/validation.js';
 import {
@@ -68,16 +69,16 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     );
 
     const cgpaHistory = await db.queryAll(
-      `SELECT id, semester_label, sgpa, cgpa, credits, recorded_date, notes, created_at
-       FROM cgpa_history WHERE owner_id = ? ORDER BY id DESC`,
+      `SELECT id, semester_label, sgpa, cgpa, credits, recorded_date, notes, sort_order, created_at
+       FROM cgpa_history WHERE owner_id = ? ORDER BY sort_order ASC, id DESC`,
       [ownerId]
     );
 
     const certificates = await db.queryAll(
       `SELECT id, title, kind, issuer, issued_date, credential_id, credential_url,
               description, skills, file_name, file_mime, file_size,
-              logo_name, logo_mime, logo_size, created_at
-       FROM certificates WHERE owner_id = ? ORDER BY id DESC`,
+              logo_name, logo_mime, logo_size, sort_order, created_at
+       FROM certificates WHERE owner_id = ? ORDER BY sort_order ASC, id DESC`,
       [ownerId]
     );
 
@@ -278,6 +279,48 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     res.status(201).json({ id: createdId });
   });
 
+  const REORDER_SQL_BY_RESOURCE = {
+    certificates:
+      'UPDATE certificates SET sort_order = ? WHERE id = ? AND owner_id = ?',
+    projects:
+      'UPDATE projects SET sort_order = ? WHERE id = ? AND owner_id = ?',
+    cgpa_history:
+      'UPDATE cgpa_history SET sort_order = ? WHERE id = ? AND owner_id = ?',
+  } as const;
+
+  async function applyReorder(
+    resource: keyof typeof REORDER_SQL_BY_RESOURCE,
+    ownerId: number,
+    orderedIds: number[]
+  ): Promise<void> {
+    const sql = REORDER_SQL_BY_RESOURCE[resource];
+    const uniqueIds = Array.from(new Set(orderedIds));
+    for (let idx = 0; idx < uniqueIds.length; idx++) {
+      await db.execute(sql, [idx + 1, uniqueIds[idx], ownerId]);
+    }
+    await recordAuditEvent(db, {
+      userId: ownerId,
+      action: `${resource}_reordered`,
+      resourceType: resource,
+      resourceId: String(ownerId),
+      after: { orderedIds: uniqueIds },
+    });
+  }
+
+  router.patch(
+    '/cgpa/reorder',
+    requirePermission('cgpa:write'),
+    async (req, res) => {
+      const parsed = reorderIdsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid reorder list.' });
+        return;
+      }
+      await applyReorder('cgpa_history', req.user!.id, parsed.data.orderedIds);
+      res.json({ reordered: true });
+    }
+  );
+
   router.delete(
     '/cgpa/:id',
     requirePermission('cgpa:write'),
@@ -411,6 +454,20 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     'jpg',
     'webp',
   ];
+
+  router.patch(
+    '/certificates/reorder',
+    requirePermission('certificates:write'),
+    async (req, res) => {
+      const parsed = reorderIdsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid reorder list.' });
+        return;
+      }
+      await applyReorder('certificates', req.user!.id, parsed.data.orderedIds);
+      res.json({ reordered: true });
+    }
+  );
 
   router.post(
     '/certificates',
@@ -824,6 +881,20 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       });
 
       res.status(201).json({ id: createdId, imageName });
+    }
+  );
+
+  router.patch(
+    '/projects/reorder',
+    requirePermission('projects:write'),
+    async (req, res) => {
+      const parsed = reorderIdsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid reorder list.' });
+        return;
+      }
+      await applyReorder('projects', req.user!.id, parsed.data.orderedIds);
+      res.json({ reordered: true });
     }
   );
 

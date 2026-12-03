@@ -119,6 +119,10 @@ export const siteAssetKindSchema = z.object({
   kind: z.enum(['portrait', 'banner', 'resume']),
 });
 
+export const reorderIdsSchema = z.object({
+  orderedIds: z.array(z.coerce.number().int().positive()).min(1).max(200),
+});
+
 export const idParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });

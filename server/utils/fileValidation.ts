@@ -92,18 +92,24 @@ export function validateUploadedFile(
     );
   }
 
-  // Ensure declared extension matches actual magic-byte signature
+  // For PDFs require .pdf extension; for images accept any allowed image extension when magic bytes are valid
   const normalizedOrigExt = originalExt === '.jpeg' ? '.jpg' : originalExt;
-  if (normalizedOrigExt !== `.${detected.ext}`) {
+  if (detected.ext === 'pdf' && normalizedOrigExt !== '.pdf') {
+    throw new Error('File extension does not match PDF file contents.');
+  }
+  if (detected.ext !== 'pdf' && normalizedOrigExt === '.pdf') {
     throw new Error('File extension does not match file contents.');
   }
 
   const allowedDeclaredMimes = new Set([
     'application/pdf',
     'image/png',
+    'image/x-png',
     'image/jpeg',
+    'image/pjpeg',
     'image/jpg',
     'image/webp',
+    'application/octet-stream',
   ]);
   if (file.mimetype && !allowedDeclaredMimes.has(file.mimetype.toLowerCase())) {
     throw new Error('Unsupported MIME type.');

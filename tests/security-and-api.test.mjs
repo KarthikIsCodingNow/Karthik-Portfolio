@@ -931,6 +931,68 @@ test('Projects media editing, certificate issuer logos, and site asset uploads',
     const servedResume = await fetch(`${ctx.baseUrl}${resumeJson.url}`);
     assert.equal(servedResume.status, 200);
     assert.equal(servedResume.headers.get('content-type'), 'application/pdf');
+
+    // 5. Cutout .png actually encoded as WebP (e.g. online background remover) + image/x-png MIME passes via magic-byte normalization
+    const webpHeader = Buffer.from([
+      0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+    ]);
+    const webpAsPngForm = new FormData();
+    webpAsPngForm.append('kind', 'portrait');
+    webpAsPngForm.append(
+      'file',
+      new Blob([webpHeader], { type: 'image/x-png' }),
+      'cutout.png'
+    );
+    const webpAsPngRes = await fetch(`${ctx.baseUrl}/api/admin/site-asset`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+      body: webpAsPngForm,
+    });
+    assert.equal(webpAsPngRes.status, 201);
+    const webpAsPngJson = await webpAsPngRes.json();
+    assert.match(webpAsPngJson.url, /^\/media\/site\/[a-f0-9-]{36}\.webp$/);
+
+    // 6. Reorder certificates & projects persists to public /data/portfolio.json
+    const pubBeforeOrder = await (await fetch(`${ctx.baseUrl}/data/portfolio.json`)).json();
+    const origCertIds = pubBeforeOrder.certificates.map((c) => c.id);
+    assert.ok(origCertIds.length >= 2);
+    const reversedCertIds = [...origCertIds].reverse();
+
+    const reorderCertRes = await fetch(`${ctx.baseUrl}/api/admin/certificates/reorder`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({ orderedIds: reversedCertIds }),
+    });
+    assert.equal(reorderCertRes.status, 200);
+
+    const origProjIds = pubBeforeOrder.projects.map((p) => p.id);
+    assert.ok(origProjIds.length >= 2);
+    const reversedProjIds = [...origProjIds].reverse();
+
+    const reorderProjRes = await fetch(`${ctx.baseUrl}/api/admin/projects/reorder`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({ orderedIds: reversedProjIds }),
+    });
+    assert.equal(reorderProjRes.status, 200);
+
+    const pubAfterOrder = await (await fetch(`${ctx.baseUrl}/data/portfolio.json`)).json();
+    assert.deepEqual(
+      pubAfterOrder.certificates.map((c) => c.id),
+      reversedCertIds
+    );
+    assert.deepEqual(
+      pubAfterOrder.projects.map((p) => p.id),
+      reversedProjIds
+    );
   } finally {
     await ctx.close();
   }

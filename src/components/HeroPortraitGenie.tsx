@@ -56,6 +56,14 @@ function renderPortraitGenie(
 
   const t = dir === 'to-dock' ? rawT : 1 - rawT;
   const rowStepH = Math.max(1, srcFrame.h / srcH);
+  const accentHex =
+    getComputedStyle(document.documentElement)
+      .getPropertyValue('--accent')
+      .trim() || '#D96B43';
+
+  ctx.save();
+  ctx.shadowColor = accentHex;
+  ctx.shadowBlur = 16;
 
   for (let y = 0; y < srcH; y++) {
     const r = y / srcH;
@@ -87,6 +95,7 @@ function renderPortraitGenie(
       Math.max(1.2, rowStepH)
     );
   }
+  ctx.restore();
 
   if (t > 0.75) {
     const alpha = easeOutQuad((t - 0.75) / 0.25) * 0.28;
@@ -185,7 +194,9 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
             <img
               src={customization.heroPortraitUrl}
               alt={fullName}
-              className="vm-profile-circle-img"
+              className={`vm-profile-circle-img ${
+                /\.png$/i.test(customization.heroPortraitUrl) ? 'vm-png-halo' : ''
+              }`}
             />
           ) : (
             <span className="vm-profile-circle-initials">{initials}</span>
@@ -511,7 +522,9 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
           <img
             src={portraitUrl}
             alt={fullName}
-            className="vm-hero-portrait-img"
+            className={`vm-hero-portrait-img ${
+              /\.png$/i.test(portraitUrl) ? 'vm-png-halo' : ''
+            }`}
           />
         </div>
       </div>

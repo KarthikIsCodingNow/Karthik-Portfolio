@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import { SiteCustomization } from '../types/portfolio';
+import { ColorWheelPicker } from './ColorWheelPicker';
 import {
   CUSTOMIZER_CATEGORIES,
   CustomizerCategory,
@@ -74,6 +75,20 @@ export const FrontendCustomizerStudio: React.FC<
   const [uploadingAssetKind, setUploadingAssetKind] = useState<string | null>(
     null
   );
+  const [activeWheelSlot, setActiveWheelSlot] = useState<
+    'primaryBg' | 'secondaryBg' | 'accentColor' | 'accentSecondary' | null
+  >(null);
+
+  const COLOR_SLOTS: Array<{
+    key: 'primaryBg' | 'secondaryBg' | 'accentColor' | 'accentSecondary';
+    short: string;
+    label: string;
+  }> = [
+    { key: 'primaryBg', short: 'PRIMARY', label: 'Primary Deep Color' },
+    { key: 'secondaryBg', short: 'SECONDARY', label: 'Secondary Surface Color' },
+    { key: 'accentColor', short: 'ACCENT 1', label: 'Primary Accent Color' },
+    { key: 'accentSecondary', short: 'ACCENT 2', label: 'Secondary Accent Color' },
+  ];
 
   React.useEffect(() => {
     if (initialQuery) {
@@ -152,12 +167,11 @@ export const FrontendCustomizerStudio: React.FC<
         </div>
       </div>
 
-      {/* Live Preview Strip */}
+      {/* Live Preview Strip — Click any color pill to open the Color Wheel */}
       <div className="vm-live-preview-strip" aria-label="Live theme preview">
         <div>
           <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.78 }}>
-            LIVE PREVIEW // {draft.navLogoText} · {draft.displayFont} +{' '}
-            {draft.monoFont}
+            LIVE PREVIEW // CLICK ANY COLOR PILL TO ADJUST ON THE COLOR WHEEL
           </div>
           <div
             className="font-display"
@@ -167,20 +181,178 @@ export const FrontendCustomizerStudio: React.FC<
           </div>
         </div>
         <div className="vm-tag-row">
-          <span className="vm-pill-tag vm-pill-tag-light">
-            PRIMARY {draft.primaryBg.toUpperCase()}
-          </span>
-          <span className="vm-pill-tag vm-pill-tag-light">
-            SECONDARY {draft.secondaryBg.toUpperCase()}
-          </span>
-          <span
-            className="vm-pill-tag vm-pill-tag-light"
-            style={{ borderColor: draft.accentColor, color: draft.accentColor }}
-          >
-            ACCENT {(draft.accentColor || '#D96B43').toUpperCase()}
-          </span>
+          {COLOR_SLOTS.map((slot) => {
+            const hexVal = String(draft[slot.key] || '#D96B43').toUpperCase();
+            const isSelected = activeWheelSlot === slot.key;
+            return (
+              <button
+                key={slot.key}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() =>
+                  setActiveWheelSlot(isSelected ? null : slot.key)
+                }
+                className="vm-pill-tag vm-pill-tag-light"
+                style={{
+                  cursor: 'pointer',
+                  backgroundColor: isSelected ? hexVal : 'transparent',
+                  borderColor: hexVal === draft.primaryBg.toUpperCase() ? draft.secondaryBg : hexVal,
+                  color: isSelected ? draft.secondaryBg : draft.secondaryBg,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: '10px',
+                    height: '10px',
+                    borderRadius: '9999px',
+                    backgroundColor: hexVal,
+                    border: '1px solid currentColor',
+                    display: 'inline-block',
+                  }}
+                />
+                {slot.short} {hexVal}
+              </button>
+            );
+          })}
         </div>
       </div>
+
+      {/* Interactive Color Wheel + 4-Tone Theme Preview Panel */}
+      {activeWheelSlot && (
+        <div
+          className="vm-wheel-panel"
+          role="region"
+          aria-label="Interactive Theme Color Wheel"
+        >
+          <div className="vm-wheel-panel-head">
+            <div>
+              <span className="vm-section-kicker" style={{ marginBottom: '4px' }}>
+                COLOR WHEEL TUNER //{' '}
+                {COLOR_SLOTS.find((s) => s.key === activeWheelSlot)?.label.toUpperCase()}
+              </span>
+              <div className="vm-tag-row">
+                {COLOR_SLOTS.map((slot) => (
+                  <button
+                    key={slot.key}
+                    type="button"
+                    className="vm-filter-pill"
+                    aria-pressed={activeWheelSlot === slot.key}
+                    onClick={() => setActiveWheelSlot(slot.key)}
+                  >
+                    {slot.short}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="vm-btn-pill-dark"
+                disabled={saving}
+                onClick={onSave}
+              >
+                {saving ? 'SAVING…' : 'SAVE & PUBLISH COLORS'}
+              </button>
+              <button
+                type="button"
+                className="vm-btn-pill-dark vm-btn-pill-outline-dark"
+                onClick={() => setActiveWheelSlot(null)}
+              >
+                <X size={13} style={{ marginRight: '4px' }} />
+                CLOSE WHEEL
+              </button>
+            </div>
+          </div>
+
+          <div className="vm-wheel-panel-grid">
+            <ColorWheelPicker
+              hex={String(draft[activeWheelSlot] || '#D96B43')}
+              label={
+                COLOR_SLOTS.find((s) => s.key === activeWheelSlot)?.short || ''
+              }
+              onChangeHex={(nextHex) =>
+                updateField(
+                  activeWheelSlot,
+                  nextHex as SiteCustomization[typeof activeWheelSlot]
+                )
+              }
+            />
+
+            {/* Live Multi-Tone Card Preview showing Primary + Secondary + Both Accents */}
+            <div
+              className="vm-wheel-preview-card"
+              style={{
+                backgroundColor: draft.primaryBg,
+                color: draft.secondaryBg,
+                borderColor: draft.accentColor || '#D96B43',
+              }}
+            >
+              <div
+                className="font-mono-meta"
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  color: draft.accentColor || '#D96B43',
+                }}
+              >
+                THEME HARMONY PREVIEW
+              </div>
+              <div
+                className="font-display"
+                style={{ fontSize: '26px', margin: '6px 0 10px 0' }}
+              >
+                {draft.heroTitleLine1} {draft.heroTitleLine2}
+              </div>
+              <div
+                style={{
+                  backgroundColor: draft.secondaryBg,
+                  color: draft.primaryBg,
+                  padding: '14px',
+                  borderRadius: '14px',
+                  border: `2px solid ${draft.accentColor || '#D96B43'}`,
+                }}
+              >
+                <div
+                  className="font-mono-meta"
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    color: draft.accentSecondary || '#8E3B46',
+                  }}
+                >
+                  SECONDARY SURFACE + ACCENT 2
+                </div>
+                <p style={{ fontSize: '13px', margin: '6px 0 10px 0' }}>
+                  Previewing primary background, secondary text card, and both
+                  accents together before publishing.
+                </p>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <span
+                    className="vm-pill-tag"
+                    style={{
+                      backgroundColor: draft.accentColor || '#D96B43',
+                      borderColor: draft.accentColor || '#D96B43',
+                      color: draft.secondaryBg,
+                    }}
+                  >
+                    PRIMARY ACCENT
+                  </span>
+                  <span
+                    className="vm-pill-tag"
+                    style={{
+                      borderColor: draft.accentSecondary || '#8E3B46',
+                      color: draft.accentSecondary || '#8E3B46',
+                    }}
+                  >
+                    SECONDARY ACCENT
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Keyword Relevancy Search Bar */}
       <div className="vm-search-row">
@@ -443,32 +615,50 @@ export const FrontendCustomizerStudio: React.FC<
 
                 <div>
                   {field.type === 'color' && (
-                    <div className="vm-color-pair">
-                      <input
-                        type="color"
-                        aria-label={`${field.label} color picker`}
-                        className="vm-color-picker"
-                        value={String(val)}
-                        onChange={(e) =>
-                          updateField(
-                            field.key,
-                            e.target.value.toUpperCase() as SiteCustomization[typeof field.key]
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div className="vm-color-pair">
+                        <input
+                          type="color"
+                          aria-label={`${field.label} color picker`}
+                          className="vm-color-picker"
+                          value={String(val)}
+                          onChange={(e) =>
+                            updateField(
+                              field.key,
+                              e.target.value.toUpperCase() as SiteCustomization[typeof field.key]
+                            )
+                          }
+                        />
+                        <input
+                          id={inputId}
+                          type="text"
+                          pattern="^#[0-9A-Fa-f]{6}$"
+                          className="vm-input-light"
+                          value={String(val)}
+                          onChange={(e) =>
+                            updateField(
+                              field.key,
+                              e.target.value as SiteCustomization[typeof field.key]
+                            )
+                          }
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="vm-filter-pill"
+                        style={{ alignSelf: 'flex-start' }}
+                        onClick={() =>
+                          setActiveWheelSlot(
+                            field.key as
+                              | 'primaryBg'
+                              | 'secondaryBg'
+                              | 'accentColor'
+                              | 'accentSecondary'
                           )
                         }
-                      />
-                      <input
-                        id={inputId}
-                        type="text"
-                        pattern="^#[0-9A-Fa-f]{6}$"
-                        className="vm-input-light"
-                        value={String(val)}
-                        onChange={(e) =>
-                          updateField(
-                            field.key,
-                            e.target.value as SiteCustomization[typeof field.key]
-                          )
-                        }
-                      />
+                      >
+                        OPEN COLOR WHEEL
+                      </button>
                     </div>
                   )}
 

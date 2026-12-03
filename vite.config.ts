@@ -7,6 +7,7 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
+    cssTarget: ['chrome120', 'safari18', 'firefox120'],
   },
   server: {
     port: 5173,

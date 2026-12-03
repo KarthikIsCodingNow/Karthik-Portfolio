@@ -49,7 +49,9 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
     title: string;
     meta: string;
     repoUrl?: string;
+    isPng?: boolean;
   } | null>(null);
+  const [policyOpen, setPolicyOpen] = useState(false);
   const [geniePhase, setGeniePhase] = useState<
     'hero' | 'to-dock' | 'docked' | 'to-hero'
   >('hero');
@@ -71,15 +73,16 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
   }, [hasHeroPortrait]);
 
   useEffect(() => {
-    if (!expandedProjectImage) return;
+    if (!expandedProjectImage && !policyOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setExpandedProjectImage(null);
+        setPolicyOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [expandedProjectImage]);
+  }, [expandedProjectImage, policyOpen]);
 
   const formattedCgpa =
     profile.current_cgpa !== null && profile.current_cgpa !== undefined
@@ -230,6 +233,9 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               const projectImgSrc = project.image_name
                 ? `/media/projects/${encodeURIComponent(project.image_name)}`
                 : '';
+              const isProjPng =
+                project.image_mime === 'image/png' ||
+                /\.png$/i.test(project.image_name || '');
               const hasRepo = isSafeHttpUrl(project.repo_url);
 
               return (
@@ -267,13 +273,14 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                               title: project.title,
                               meta: `${project.category} · ${project.period}`,
                               repoUrl: hasRepo ? project.repo_url : undefined,
+                              isPng: isProjPng,
                             })
                           }
                         >
                           <img
                             src={projectImgSrc}
                             alt={`${project.title} visual preview`}
-                            className="vm-project-thumb"
+                            className={`vm-project-thumb ${isProjPng ? 'vm-png-halo' : ''}`}
                           />
                         </button>
                       )}
@@ -348,7 +355,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
             <img
               src={expandedProjectImage.src}
               alt={`${expandedProjectImage.title} full preview`}
-              className="vm-lightbox-img"
+              className={`vm-lightbox-img ${expandedProjectImage.isPng ? 'vm-png-halo' : ''}`}
             />
           </div>
         </div>
@@ -475,7 +482,12 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                         <img
                           src={logoSrc}
                           alt={`${cert.issuer} logo`}
-                          className="vm-cert-logo"
+                          className={`vm-cert-logo ${
+                            cert.logo_mime === 'image/png' ||
+                            /\.png$/i.test(cert.logo_name || '')
+                              ? 'vm-png-halo'
+                              : ''
+                          }`}
                         />
                       )}
                       <div className="vm-cert-media-actions">
@@ -699,10 +711,93 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               >
                 ADMIN
               </a>
+              <button
+                type="button"
+                className="vm-footer-link vm-footer-link-btn"
+                onClick={() => setPolicyOpen(true)}
+              >
+                PRIVACY &amp; REPO POLICY
+              </button>
             </nav>
+          </div>
+
+          <div className="vm-footer-policy-bar">
+            <span>
+              OPEN-SOURCE USAGE POLICY: ALL PUBLIC REPOSITORIES ARE SHARED FOR
+              LEARNING, REVIEW, AND ATTRIBUTION-PRESERVING REFERENCE ONLY —
+              WHOLESALE COPYING OR PLAGIARIZING WORK WITHOUT LICENSE COMPLIANCE IS
+              PROHIBITED.
+            </span>
           </div>
         </div>
       </footer>
+
+      {/* PRIVACY & OPEN-SOURCE USAGE POLICY MODAL */}
+      {policyOpen && (
+        <div
+          className="vm-lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Privacy and Open-Source Repository Usage Policy"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setPolicyOpen(false);
+            }
+          }}
+        >
+          <div className="vm-lightbox-frame vm-policy-modal">
+            <div className="vm-lightbox-head">
+              <div>
+                <div
+                  className="font-mono-meta"
+                  style={{ fontSize: '11px', color: 'var(--accent)' }}
+                >
+                  LEGAL &amp; ETHICAL DISCLOSURE
+                </div>
+                <strong className="font-mono-meta" style={{ fontSize: '15px' }}>
+                  PRIVACY &amp; OPEN-SOURCE REPOSITORY POLICY
+                </strong>
+              </div>
+              <button
+                type="button"
+                className="vm-btn-pill-light vm-btn-pill-outline-light"
+                onClick={() => setPolicyOpen(false)}
+              >
+                <X size={14} style={{ marginRight: '4px' }} />
+                CLOSE (ESC)
+              </button>
+            </div>
+            <div className="vm-policy-body">
+              <div>
+                <h3 className="vm-policy-subhead">1. RIGHTFUL OPEN-SOURCE USAGE</h3>
+                <p>
+                  Public source repositories linked from this portfolio are
+                  published by <strong>{profile.full_name}</strong> for
+                  educational review, recruiter/engineering evaluation, and
+                  legitimate open-source collaboration under each repository&apos;s
+                  declared license terms.
+                </p>
+                <p>
+                  You must <strong>not</strong> copy, clone, strip copyright or
+                  attribution notices, re-brand, or pass off any project, codebase,
+                  UI design, or documentation from these repositories as your own
+                  original work in academic submissions, interviews, or commercial
+                  products.
+                </p>
+              </div>
+              <div>
+                <h3 className="vm-policy-subhead">2. PRIVACY &amp; ZERO TRACKING</h3>
+                <p>
+                  This site collects zero third-party advertising cookies or
+                  behavioral analytics profiles. Only strictly necessary security
+                  cookies (`HttpOnly`, `SameSite=Strict`) are issued when
+                  authenticating into the Admin Vault.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 };

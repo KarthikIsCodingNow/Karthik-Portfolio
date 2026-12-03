@@ -1033,9 +1033,11 @@ export function applyCustomizationToRoot(config: SiteCustomization): void {
   root.style.setProperty('--accent-20', `rgba(${accentRgb}, 0.2)`);
   root.style.setProperty('--accent-2-20', `rgba(${accent2Rgb}, 0.2)`);
   root.style.setProperty('--maroon-70', `rgba(${primaryRgb}, 0.7)`);
+  root.style.setProperty('--maroon-85', `rgba(${primaryRgb}, 0.84)`);
   root.style.setProperty('--maroon-20', `rgba(${primaryRgb}, 0.2)`);
   root.style.setProperty('--maroon-05', `rgba(${primaryRgb}, 0.05)`);
   root.style.setProperty('--alabaster-70', `rgba(${secondaryRgb}, 0.7)`);
+  root.style.setProperty('--alabaster-85', `rgba(${secondaryRgb}, 0.86)`);
   root.style.setProperty('--alabaster-20', `rgba(${secondaryRgb}, 0.2)`);
   root.style.setProperty('--alabaster-05', `rgba(${secondaryRgb}, 0.05)`);
 

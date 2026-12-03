@@ -123,6 +123,7 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
       credits INTEGER NULL,
       recorded_date TEXT NOT NULL,
       notes TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -143,6 +144,7 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
       logo_name TEXT NULL,
       logo_mime TEXT NULL,
       logo_size INTEGER NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -220,6 +222,8 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
     { table: 'certificates', col: 'logo_name', sql: 'ALTER TABLE certificates ADD COLUMN logo_name TEXT NULL' },
     { table: 'certificates', col: 'logo_mime', sql: 'ALTER TABLE certificates ADD COLUMN logo_mime TEXT NULL' },
     { table: 'certificates', col: 'logo_size', sql: 'ALTER TABLE certificates ADD COLUMN logo_size INTEGER NULL' },
+    { table: 'certificates', col: 'sort_order', sql: 'ALTER TABLE certificates ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0' },
+    { table: 'cgpa_history', col: 'sort_order', sql: 'ALTER TABLE cgpa_history ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0' },
     { table: 'projects', col: 'image_name', sql: 'ALTER TABLE projects ADD COLUMN image_name TEXT NULL' },
     { table: 'projects', col: 'image_mime', sql: 'ALTER TABLE projects ADD COLUMN image_mime TEXT NULL' },
     { table: 'projects', col: 'image_size', sql: 'ALTER TABLE projects ADD COLUMN image_size INTEGER NULL' },
@@ -229,6 +233,7 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
     users: 'PRAGMA table_info(users)',
     audit_logs: 'PRAGMA table_info(audit_logs)',
     portfolio_profile: 'PRAGMA table_info(portfolio_profile)',
+    cgpa_history: 'PRAGMA table_info(cgpa_history)',
     certificates: 'PRAGMA table_info(certificates)',
     projects: 'PRAGMA table_info(projects)',
   };
@@ -317,6 +322,7 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
       credits INTEGER NULL,
       recorded_date TEXT NOT NULL,
       notes TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
     );
 
@@ -337,6 +343,7 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
       logo_name TEXT NULL,
       logo_mime TEXT NULL,
       logo_size INTEGER NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
     );
 
@@ -412,6 +419,8 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
     ALTER TABLE certificates ADD COLUMN IF NOT EXISTS logo_name TEXT NULL;
     ALTER TABLE certificates ADD COLUMN IF NOT EXISTS logo_mime TEXT NULL;
     ALTER TABLE certificates ADD COLUMN IF NOT EXISTS logo_size INTEGER NULL;
+    ALTER TABLE certificates ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE cgpa_history ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_name TEXT NULL;
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_mime TEXT NULL;
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_size INTEGER NULL;

@@ -11,6 +11,8 @@ import {
 import { DEFAULT_CUSTOMIZATION } from '../utils/customizerCatalog';
 import { FrontendCustomizerStudio } from '../components/FrontendCustomizerStudio';
 import { searchAdminRecommendations } from '../utils/adminSearchIndex';
+import { prepareImageForUpload } from '../utils/imagePrepare';
+import { ReorderModal, ReorderableItem } from '../components/ReorderModal';
 
 interface AdminPageProps {
   currentRoute: string;
@@ -183,6 +185,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     DEFAULT_CUSTOMIZATION
   );
   const [savingCustom, setSavingCustom] = useState(false);
+
+  // List reorder modal state
+  const [reorderTarget, setReorderTarget] = useState<
+    'certificates' | 'projects' | 'cgpa' | null
+  >(null);
+  const [reorderSaving, setReorderSaving] = useState(false);
 
   const recommendations = useMemo(
     () =>
@@ -563,11 +571,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     e.preventDefault();
     clearFeedback();
 
-    if (certFile && certFile.size > MAX_UPLOAD_BYTES) {
+    const preparedLogo = certLogo ? await prepareImageForUpload(certLogo) : null;
+    const preparedFile =
+      certFile && certFile.type.startsWith('image/')
+        ? await prepareImageForUpload(certFile)
+        : certFile;
+
+    if (preparedFile && preparedFile.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('CERTIFICATE FILE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return;
     }
-    if (certLogo && certLogo.size > MAX_UPLOAD_BYTES) {
+    if (preparedLogo && preparedLogo.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('LOGO IMAGE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return;
     }
@@ -584,8 +598,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         credentialUrl: certCredUrl,
         skills: certSkills,
         description: certDesc,
-        file: certFile,
-        logo: certLogo,
+        file: preparedFile,
+        logo: preparedLogo,
       });
 
       const res = await fetch('/api/admin/certificates', {
@@ -653,11 +667,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     e.preventDefault();
     clearFeedback();
 
-    if (editCertFile && editCertFile.size > MAX_UPLOAD_BYTES) {
+    const preparedLogo = editCertLogo
+      ? await prepareImageForUpload(editCertLogo)
+      : null;
+    const preparedFile =
+      editCertFile && editCertFile.type.startsWith('image/')
+        ? await prepareImageForUpload(editCertFile)
+        : editCertFile;
+
+    if (preparedFile && preparedFile.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('REPLACEMENT FILE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return;
     }
-    if (editCertLogo && editCertLogo.size > MAX_UPLOAD_BYTES) {
+    if (preparedLogo && preparedLogo.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('REPLACEMENT LOGO EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return;
     }
@@ -674,9 +696,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         credentialUrl: editCertCredUrl,
         skills: editCertSkills,
         description: editCertDesc,
-        file: editCertFile,
+        file: preparedFile,
         removeFile: editCertRemoveFile,
-        logo: editCertLogo,
+        logo: preparedLogo,
         removeLogo: editCertRemoveLogo,
       });
 
@@ -759,7 +781,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleAddProject = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
-    if (projImage && projImage.size > MAX_UPLOAD_BYTES) {
+    const preparedImage = projImage
+      ? await prepareImageForUpload(projImage)
+      : null;
+    if (preparedImage && preparedImage.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('PROJECT IMAGE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return;
     }
@@ -775,7 +800,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         stack: projStack,
         repoUrl: projRepoUrl,
         summary: projSummary,
-        image: projImage,
+        image: preparedImage,
       });
 
       const res = await fetch('/api/admin/projects', {
@@ -831,7 +856,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleSaveProjectEdit = async (e: React.FormEvent, projectId: number) => {
     e.preventDefault();
     clearFeedback();
-    if (editProjImage && editProjImage.size > MAX_UPLOAD_BYTES) {
+    const preparedImage = editProjImage
+      ? await prepareImageForUpload(editProjImage)
+      : null;
+    if (preparedImage && preparedImage.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('PROJECT IMAGE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return;
     }
@@ -847,7 +875,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         stack: editProjStack,
         repoUrl: editProjRepoUrl,
         summary: editProjSummary,
-        image: editProjImage,
+        image: preparedImage,
         removeImage: editProjRemoveImage,
       });
 
@@ -1050,7 +1078,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     file: File
   ): Promise<string | null> => {
     clearFeedback();
-    if (file.size > MAX_UPLOAD_BYTES) {
+    const preparedFile =
+      kind === 'resume' ? file : await prepareImageForUpload(file);
+    if (preparedFile.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('ASSET EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return null;
     }
@@ -1058,7 +1088,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       const token = csrfToken || (await refreshCsrf()).csrfToken;
       const formData = new FormData();
       formData.append('kind', kind);
-      formData.append('file', file);
+      formData.append('file', preparedFile);
       const res = await fetch('/api/admin/site-asset', {
         method: 'POST',
         credentials: 'include',
@@ -1080,6 +1110,43 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     } catch {
       setErrorMsg('NETWORK OR UPLOAD ERROR WHILE UPLOADING ASSET.');
       return null;
+    }
+  };
+
+  const handleSaveReorder = async (orderedIds: number[]) => {
+    if (!reorderTarget) return;
+    clearFeedback();
+    setReorderSaving(true);
+    try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      const endpoint =
+        reorderTarget === 'certificates'
+          ? '/api/admin/certificates/reorder'
+          : reorderTarget === 'projects'
+            ? '/api/admin/projects/reorder'
+            : '/api/admin/cgpa/reorder';
+      const res = await fetch(endpoint, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': token,
+        },
+        body: JSON.stringify({ orderedIds }),
+      });
+      const data = (await safeParseJson(res)) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Unable to save custom order.');
+        return;
+      }
+      setReorderTarget(null);
+      await loadOverview();
+      await onPortfolioUpdated();
+      setStatusMsg('DISPLAY ORDER UPDATED ON LIVE PORTFOLIO.');
+    } catch {
+      setErrorMsg('NETWORK ERROR WHILE SAVING ORDER.');
+    } finally {
+      setReorderSaving(false);
     }
   };
 
@@ -1876,7 +1943,29 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </button>
               </form>
 
-              <span className="vm-section-kicker">RECORDED SEMESTER LEDGER</span>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '10px',
+                  flexWrap: 'wrap',
+                  marginBottom: '12px',
+                }}
+              >
+                <span className="vm-section-kicker" style={{ marginBottom: 0 }}>
+                  RECORDED SEMESTER LEDGER
+                </span>
+                {(overview?.cgpaHistory.length || 0) > 1 && (
+                  <button
+                    type="button"
+                    className="vm-btn-pill-light"
+                    onClick={() => setReorderTarget('cgpa')}
+                  >
+                    RE-ORDER
+                  </button>
+                )}
+              </div>
               {overview?.cgpaHistory.length === 0 ? (
                 <p className="font-mono-meta" style={{ opacity: 0.75 }}>
                   NO SEMESTER ENTRIES RECORDED YET.
@@ -2203,9 +2292,29 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </form>
 
             <div className="vm-admin-box-maroon">
-              <span className="vm-section-kicker">
-                PUBLISHED CERTIFICATES &amp; BADGES ({overview?.certificates.length || 0})
-              </span>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '10px',
+                  flexWrap: 'wrap',
+                  marginBottom: '12px',
+                }}
+              >
+                <span className="vm-section-kicker" style={{ marginBottom: 0 }}>
+                  PUBLISHED CERTIFICATES &amp; BADGES ({overview?.certificates.length || 0})
+                </span>
+                {(overview?.certificates.length || 0) > 1 && (
+                  <button
+                    type="button"
+                    className="vm-btn-pill-light"
+                    onClick={() => setReorderTarget('certificates')}
+                  >
+                    RE-ORDER
+                  </button>
+                )}
+              </div>
               {overview?.certificates.map((cert) => {
                 const isEditing = editingCertId === cert.id;
                 return (
@@ -2681,9 +2790,29 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </form>
 
             <div className="vm-admin-box-maroon">
-              <span className="vm-section-kicker">
-                EXISTING PROJECTS ({overview?.projects.length || 0})
-              </span>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '10px',
+                  flexWrap: 'wrap',
+                  marginBottom: '12px',
+                }}
+              >
+                <span className="vm-section-kicker" style={{ marginBottom: 0 }}>
+                  EXISTING PROJECTS ({overview?.projects.length || 0})
+                </span>
+                {(overview?.projects.length || 0) > 1 && (
+                  <button
+                    type="button"
+                    className="vm-btn-pill-light"
+                    onClick={() => setReorderTarget('projects')}
+                  >
+                    RE-ORDER
+                  </button>
+                )}
+              </div>
               {overview?.projects.map((p) => {
                 const isEditingProj = editingProjId === p.id;
                 return (
@@ -3154,6 +3283,43 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           </div>
         )}
       </div>
+
+      <ReorderModal
+        open={reorderTarget !== null}
+        title={
+          reorderTarget === 'certificates'
+            ? 'RE-ORDER CERTIFICATIONS & BADGES'
+            : reorderTarget === 'projects'
+              ? 'RE-ORDER PROJECTS'
+              : 'RE-ORDER SEMESTER CGPA LEDGER'
+        }
+        items={(() => {
+          let list: ReorderableItem[] = [];
+          if (reorderTarget === 'certificates') {
+            list = (overview?.certificates || []).map((c) => ({
+              id: c.id,
+              title: c.title,
+              subtitle: `${c.kind} · ${c.issuer} · ${c.issued_date}`,
+            }));
+          } else if (reorderTarget === 'projects') {
+            list = (overview?.projects || []).map((p) => ({
+              id: p.id,
+              title: p.title,
+              subtitle: `${p.category} · ${p.period}`,
+            }));
+          } else if (reorderTarget === 'cgpa') {
+            list = (overview?.cgpaHistory || []).map((g) => ({
+              id: g.id,
+              title: g.semester_label,
+              subtitle: `SGPA ${g.sgpa.toFixed(2)} · CGPA ${g.cgpa.toFixed(2)}`,
+            }));
+          }
+          return list;
+        })()}
+        saving={reorderSaving}
+        onClose={() => setReorderTarget(null)}
+        onSaveOrder={handleSaveReorder}
+      />
     </main>
   );
 };
