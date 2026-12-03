@@ -9,6 +9,7 @@ import { PublicPortfolioData } from '../types/portfolio';
 import { RotatingScrollIndicator } from './RotatingScrollIndicator';
 import {
   FloatingProfileDock,
+  GeniePhase,
   HeroPortraitStage,
 } from './HeroPortraitGenie';
 
@@ -51,20 +52,20 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
     repoUrl?: string;
   } | null>(null);
   const [policyOpen, setPolicyOpen] = useState(false);
-  const [geniePhase, setGeniePhase] = useState<
-    'hero' | 'to-dock' | 'docked' | 'to-hero'
-  >('hero');
+  const [geniePhase, setGeniePhase] = useState<GeniePhase>('hero');
   const dockTargetRef = useRef<HTMLDivElement | null>(null);
+  const heroTitleRef = useRef<HTMLHeadingElement | null>(null);
 
   const { profile, cgpaHistory, certificates, projects, customization } = data;
 
   const hasHeroPortrait = isSafeMediaOrHttpUrl(customization.heroPortraitUrl);
   const hasHeroBanner = isSafeMediaOrHttpUrl(customization.heroBannerUrl);
+  const heroRevealLabel =
+    customization.heroRevealText?.trim() ||
+    'CS MAJOR · AI & COMPUTER VISION SYSTEMS';
 
   useEffect(() => {
-    if (!hasHeroPortrait) {
-      setGeniePhase('docked');
-    } else if (window.scrollY <= 48) {
+    if (window.scrollY <= 48) {
       setGeniePhase('hero');
     } else {
       setGeniePhase('docked');
@@ -97,14 +98,14 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
     `© 2026 ${profile.full_name.toUpperCase()} · ${profile.location.toUpperCase()} · ${customization.contactPhone} · ${customization.contactEmail.toUpperCase()}`;
 
   return (
-    <main>
+    <main className="vm-public-main">
       {/* FLOATING TOP-RIGHT PROFILE CIRCLE + PILL SOCIAL DOCK */}
       <FloatingProfileDock
         customization={customization}
         fullName={profile.full_name}
         contactPhone={customization.contactPhone}
-        showPortraitInCircle={!hasHeroPortrait || geniePhase === 'docked'}
-        railExpanded={!hasHeroPortrait || geniePhase === 'docked'}
+        showPortraitInCircle={geniePhase === 'docked'}
+        railExpanded={geniePhase === 'docked'}
         dockTargetRef={dockTargetRef}
       />
 
@@ -123,9 +124,13 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
 
         <div className="vm-container vm-hero-inner">
           <div className="vm-hero-stage">
-            <div className="vm-hero-center">
+            <div
+              className={`vm-hero-center ${
+                geniePhase === 'hero' ? '' : 'is-genie-hidden'
+              }`}
+            >
               <span className="vm-hero-kicker">{heroKickerText}</span>
-              <h1 className="vm-hero-title">
+              <h1 ref={heroTitleRef} className="vm-hero-title">
                 {customization.heroTitleLine1}
                 {customization.heroTitleLine2 ? (
                   <>
@@ -136,10 +141,23 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               </h1>
             </div>
 
+            <div
+              className={`vm-hero-scroll-reveal ${
+                geniePhase === 'docked' || geniePhase === 'to-dock'
+                  ? 'is-visible'
+                  : ''
+              }`}
+              aria-hidden={geniePhase === 'hero'}
+            >
+              <span className="vm-hero-reveal-kicker">FOCUS &amp; MAJOR</span>
+              <p className="vm-hero-reveal-text">{heroRevealLabel}</p>
+            </div>
+
             <HeroPortraitStage
               customization={customization}
               fullName={profile.full_name}
               dockTargetRef={dockTargetRef}
+              titleRef={heroTitleRef}
               phase={geniePhase}
               onPhaseChange={setGeniePhase}
             />

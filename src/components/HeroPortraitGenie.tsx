@@ -8,7 +8,7 @@ import {
   LinkedInIcon,
 } from './SocialBrandIcons';
 
-type GeniePhase = 'hero' | 'to-dock' | 'docked' | 'to-hero';
+export type GeniePhase = 'hero' | 'to-dock' | 'docked' | 'to-hero';
 
 interface RectFrame {
   x: number;
@@ -23,9 +23,9 @@ interface Pt {
   r: number;
 }
 
-const GENIE_DUR_MS = 480;
+const GENIE_DUR_MS = 520;
 const SCROLL_TRIGGER_DOWN_PX = 48;
-const SCROLL_TRIGGER_UP_PX = 24;
+const SCROLL_TRIGGER_UP_PX = 22;
 
 const clamp = (v: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(hi, v));
@@ -35,31 +35,39 @@ const easeInOutCubic = (t: number) =>
 const easeInQuad = (t: number) => t * t;
 
 /**
- * High-FPS scanline Genie warp (no per-frame shadowBlur, no gradient allocation,
- * ~160 horizontal slices at DPR=1 for steady 60fps on any device).
+ * Renders one sprite (portrait cutout or hero display title) through a 60fps
+ * scanline Genie warp. Automatically adapts funnel direction for desktop
+ * top-right dock vs mobile bottom-center dock.
  */
-function renderPortraitGenieFrame(
+function drawGenieSprite(
   ctx: CanvasRenderingContext2D,
   offscreen: HTMLCanvasElement,
-  viewW: number,
-  viewH: number,
   progress01: number,
   dock: Pt,
-  srcFrame: RectFrame
+  srcFrame: RectFrame,
+  fadeAlpha: number
 ): void {
-  ctx.clearRect(0, 0, viewW, viewH);
   const srcH = offscreen.height;
   const srcW = offscreen.width;
-  if (srcH <= 0 || srcW <= 0) return;
+  if (srcH <= 0 || srcW <= 0 || srcFrame.w <= 1 || srcFrame.h <= 1) return;
 
   const t = clamp(progress01, 0, 1);
-  const rowStepH = Math.max(1.2, srcFrame.h / srcH + 0.6);
+  const srcCenterY = srcFrame.y + srcFrame.h * 0.5;
+  const dockBelow = dock.y > srcCenterY;
+  const rowStepH = Math.max(1.2, srcFrame.h / srcH + 0.65);
+
+  ctx.save();
+  if (fadeAlpha < 1) {
+    ctx.globalAlpha = clamp(fadeAlpha, 0, 1);
+  }
 
   for (let y = 0; y < srcH; y++) {
     const r = y / srcH;
-    const rowXStart = r * 0.62;
+    // If dock is below (mobile bottom bar), bottom scanlines lead; if above (desktop top-right), top leads.
+    const rDock = dockBelow ? 1 - r : r;
+    const rowXStart = rDock * 0.62;
     const xE = easeInOutCubic(clamp((t - rowXStart) / (1 - rowXStart), 0, 1));
-    const rowYStart = r * 0.22;
+    const rowYStart = rDock * 0.22;
     const yE = easeInQuad(clamp((t - rowYStart) / (1 - rowYStart), 0, 1));
 
     const left = lerp(srcFrame.x, dock.x - dock.r * 0.72, xE);
@@ -74,6 +82,66 @@ function renderPortraitGenieFrame(
 
     ctx.drawImage(offscreen, 0, y, srcW, 1, left, destY, rowW, rowStepH);
   }
+  ctx.restore();
+}
+
+function buildTitleOffscreenCanvas(
+  titleEl: HTMLElement,
+  rect: RectFrame
+): HTMLCanvasElement | null {
+  if (rect.w < 20 || rect.h < 16) return null;
+  const scale = Math.min(1, 140 / Math.max(1, rect.h));
+  const w = Math.max(60, Math.round(rect.w * scale));
+  const h = Math.max(24, Math.round(rect.h * scale));
+
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const ctx = off.getContext('2d');
+  if (!ctx) return null;
+
+  const cs = getComputedStyle(titleEl);
+  const fontSizePx = Math.max(12, Number.parseFloat(cs.fontSize || '48') * scale);
+  const fontFamily = cs.fontFamily || "'Archivo Black', sans-serif";
+  const fontWeight = cs.fontWeight || '900';
+  const color = cs.color || '#F5EFEA';
+
+  const rawLines = (titleEl.innerText || titleEl.textContent || '')
+    .split(/\n+/)
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
+  if (rawLines.length === 0) return null;
+
+  ctx.font = `${fontWeight} ${fontSizePx}px ${fontFamily}`;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const lineSlot = h / rawLines.length;
+  for (let i = 0; i < rawLines.length; i++) {
+    ctx.fillText(rawLines[i], w / 2, lineSlot * (i + 0.52), w * 0.96);
+  }
+  return off;
+}
+
+/**
+ * Inspects rendered image alpha rows to find any transparent margin below the
+ * subject so even previously-uploaded cutouts sit pixel-flush on the divider line.
+ */
+function measureBottomGapFraction(off: HTMLCanvasElement): number {
+  const ctx = off.getContext('2d');
+  if (!ctx || off.width <= 0 || off.height <= 0) return 0;
+  const { data } = ctx.getImageData(0, 0, off.width, off.height);
+  for (let y = off.height - 1; y >= 0; y--) {
+    const rowOff = y * off.width * 4;
+    for (let x = 0; x < off.width; x++) {
+      if (data[rowOff + x * 4 + 3] > 120) {
+        const emptyRows = off.height - 1 - y;
+        return emptyRows / off.height;
+      }
+    }
+  }
+  return 0;
 }
 
 function isSafeHttpUrl(url: string): boolean {
@@ -152,14 +220,23 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
             if (e.key === 'Escape') setPopoverOpen(false);
           }}
         >
-          {hasPortrait && showPortraitInCircle ? (
+          {/* Always keep both layers mounted in GPU so docking switches instantly with 0 flicker */}
+          <span
+            className={`vm-profile-circle-initials ${
+              hasPortrait && showPortraitInCircle ? 'is-hidden' : ''
+            }`}
+          >
+            {initials}
+          </span>
+          {hasPortrait && (
             <img
               src={customization.heroPortraitUrl}
               alt={fullName}
-              className="vm-profile-circle-img"
+              decoding="sync"
+              className={`vm-profile-circle-img ${
+                showPortraitInCircle ? 'is-visible' : ''
+              }`}
             />
-          ) : (
-            <span className="vm-profile-circle-initials">{initials}</span>
           )}
         </div>
 
@@ -274,6 +351,7 @@ interface HeroPortraitControllerProps {
   customization: SiteCustomization;
   fullName: string;
   dockTargetRef: React.RefObject<HTMLDivElement | null>;
+  titleRef: React.RefObject<HTMLHeadingElement | null>;
   phase: GeniePhase;
   onPhaseChange: (next: GeniePhase) => void;
 }
@@ -282,30 +360,36 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
   customization,
   fullName,
   dockTargetRef,
+  titleRef,
   phase,
   onPhaseChange,
 }) => {
   const [emerged, setEmerged] = useState(false);
+  const [bottomShiftPct, setBottomShiftPct] = useState(0);
   const portraitWrapRef = useRef<HTMLDivElement | null>(null);
+  const portraitImgRef = useRef<HTMLImageElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Smooth continuous Genie progress state (0 = Hero center, 1 = Dock circle)
   const rafRef = useRef<number>(0);
+  const clearRafRef = useRef<number>(0);
   const progressRef = useRef<number>(0);
   const targetRef = useRef<number>(0);
-  const phaseRef = useRef<GeniePhase>(phase);
-  phaseRef.current = phase;
 
   const portraitUrl = isSafeMediaOrHttpUrl(customization.heroPortraitUrl)
     ? customization.heroPortraitUrl
     : '';
-  const scaleMultiplier = clamp(Number(customization.heroPortraitScale || 1), 0.5, 1.8);
+  const scaleMultiplier = clamp(
+    Number(customization.heroPortraitScale || 1),
+    0.5,
+    1.8
+  );
 
-  // Pre-rasterize into compact 160px-tall offscreen canvas so each animation frame is <0.5ms
+  // Pre-rasterize uploaded PNG into compact 160px offscreen canvas + compute exact bottom alignment
   useEffect(() => {
     offscreenRef.current = null;
     setEmerged(false);
+    setBottomShiftPct(0);
     if (!portraitUrl) return;
 
     let cancelled = false;
@@ -327,6 +411,10 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(img, 0, 0, targetW, targetH);
         offscreenRef.current = off;
+        const emptyFrac = measureBottomGapFraction(off);
+        if (emptyFrac > 0.005 && emptyFrac < 0.45) {
+          setBottomShiftPct(Number((emptyFrac * 100).toFixed(2)));
+        }
       }
       requestAnimationFrame(() => {
         if (!cancelled) setEmerged(true);
@@ -353,24 +441,30 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     };
   }, [dockTargetRef]);
 
-  const getHeroPortraitFrame = useCallback((): RectFrame => {
-    const imgEl = portraitWrapRef.current?.querySelector('img');
-    const measureEl = imgEl || portraitWrapRef.current;
-    if (measureEl) {
-      const rect = measureEl.getBoundingClientRect();
-      if (rect.width > 12 && rect.height > 12) {
-        return { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
+  const getRectOrFallback = useCallback(
+    (el: HTMLElement | null, fallback: RectFrame): RectFrame => {
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 12 && rect.height > 12) {
+          return { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
+        }
       }
-    }
-    const fallbackW = 280 * scaleMultiplier;
-    const fallbackH = 340 * scaleMultiplier;
-    return {
-      x: (window.innerWidth - fallbackW) / 2,
-      y: Math.max(88, window.innerHeight * 0.24),
-      w: fallbackW,
-      h: fallbackH,
-    };
-  }, [scaleMultiplier]);
+      return fallback;
+    },
+    []
+  );
+
+  const scheduleDelayedClear = useCallback(() => {
+    cancelAnimationFrame(clearRafRef.current);
+    clearRafRef.current = requestAnimationFrame(() => {
+      clearRafRef.current = requestAnimationFrame(() => {
+        const cvs = canvasRef.current;
+        if (cvs) {
+          cvs.getContext('2d')?.clearRect(0, 0, cvs.width, cvs.height);
+        }
+      });
+    });
+  }, []);
 
   const animateTowards = useCallback(
     (nextTarget: 0 | 1) => {
@@ -379,24 +473,34 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
 
       if (Math.abs(progressRef.current - nextTarget) < 0.001) {
         onPhaseChange(desiredSettledPhase);
+        scheduleDelayedClear();
         return;
       }
 
       const reducedMotion =
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const off = offscreenRef.current;
+      const portraitOff = offscreenRef.current;
       const cvs = canvasRef.current;
 
-      if (!off || !cvs || reducedMotion) {
+      const titleFrame = getRectOrFallback(titleRef.current, {
+        x: window.innerWidth * 0.12,
+        y: 110,
+        w: window.innerWidth * 0.76,
+        h: 160,
+      });
+      const titleOff = titleRef.current
+        ? buildTitleOffscreenCanvas(titleRef.current, titleFrame)
+        : null;
+
+      if ((!portraitOff && !titleOff) || !cvs || reducedMotion) {
         progressRef.current = nextTarget;
-        if (cvs) {
-          cvs.getContext('2d')?.clearRect(0, 0, cvs.width, cvs.height);
-        }
         onPhaseChange(desiredSettledPhase);
+        scheduleDelayedClear();
         return;
       }
 
+      cancelAnimationFrame(clearRafRef.current);
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;
       if (cvs.width !== viewW || cvs.height !== viewH) {
@@ -411,9 +515,32 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       }
       ctx.imageSmoothingEnabled = true;
 
-      // Snapshot start/end geometry once per transition trigger (no layout reads inside rAF loop)
-      const srcFrame = getHeroPortraitFrame();
+      const portraitFrame = getRectOrFallback(
+        portraitImgRef.current || portraitWrapRef.current,
+        {
+          x: (viewW - 260 * scaleMultiplier) / 2,
+          y: Math.max(88, viewH * 0.25),
+          w: 260 * scaleMultiplier,
+          h: 320 * scaleMultiplier,
+        }
+      );
       const dockPt = getDockPoint();
+
+      // Paint frame at current progress BEFORE hiding DOM nodes so 0 frames go blank
+      ctx.clearRect(0, 0, viewW, viewH);
+      if (titleOff) {
+        drawGenieSprite(
+          ctx,
+          titleOff,
+          progressRef.current,
+          dockPt,
+          titleFrame,
+          1 - progressRef.current * 0.85
+        );
+      }
+      if (portraitOff) {
+        drawGenieSprite(ctx, portraitOff, progressRef.current, dockPt, portraitFrame, 1);
+      }
 
       onPhaseChange(nextTarget === 1 ? 'to-dock' : 'to-hero');
 
@@ -426,41 +553,72 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         prevTs = ts;
 
         const dir = targetRef.current > progressRef.current ? 1 : -1;
-        const nextProgress = clamp(
-          progressRef.current + (dir * dt) / GENIE_DUR_MS,
-          targetRef.current === 1 ? 0 : 0,
-          targetRef.current === 1 ? 1 : 1
-        );
+        const nextVal = progressRef.current + (dir * dt) / GENIE_DUR_MS;
         const clamped =
           dir === 1
-            ? Math.min(targetRef.current, nextProgress)
-            : Math.max(targetRef.current, nextProgress);
+            ? Math.min(targetRef.current, clamp(nextVal, 0, 1))
+            : Math.max(targetRef.current, clamp(nextVal, 0, 1));
 
         progressRef.current = clamped;
-        renderPortraitGenieFrame(ctx, off, viewW, viewH, clamped, dockPt, srcFrame);
+        ctx.clearRect(0, 0, viewW, viewH);
+
+        // Refresh title & portrait base coords on restore so scrolling back to 0 aligns pixel-perfect
+        const activeTitleFrame =
+          nextTarget === 0
+            ? getRectOrFallback(titleRef.current, titleFrame)
+            : titleFrame;
+        const activePortraitFrame =
+          nextTarget === 0
+            ? getRectOrFallback(
+                portraitImgRef.current || portraitWrapRef.current,
+                portraitFrame
+              )
+            : portraitFrame;
+
+        if (titleOff) {
+          drawGenieSprite(
+            ctx,
+            titleOff,
+            clamped,
+            dockPt,
+            activeTitleFrame,
+            1 - clamped * 0.85
+          );
+        }
+        if (portraitOff) {
+          drawGenieSprite(
+            ctx,
+            portraitOff,
+            clamped,
+            dockPt,
+            activePortraitFrame,
+            1
+          );
+        }
 
         if (Math.abs(clamped - targetRef.current) > 0.002) {
           rafRef.current = requestAnimationFrame(tick);
         } else {
           progressRef.current = targetRef.current;
-          ctx.clearRect(0, 0, viewW, viewH);
+          // Trigger React commit FIRST, then clear canvas 2 frames later -> zero flicker!
           onPhaseChange(targetRef.current === 1 ? 'docked' : 'hero');
+          scheduleDelayedClear();
         }
       };
 
       rafRef.current = requestAnimationFrame(tick);
     },
-    [getDockPoint, getHeroPortraitFrame, onPhaseChange]
+    [
+      getDockPoint,
+      getRectOrFallback,
+      onPhaseChange,
+      scaleMultiplier,
+      scheduleDelayedClear,
+      titleRef,
+    ]
   );
 
   useEffect(() => {
-    if (!portraitUrl) {
-      progressRef.current = 1;
-      targetRef.current = 1;
-      onPhaseChange('docked');
-      return;
-    }
-
     const syncToScroll = () => {
       const y = window.scrollY;
       if (y > SCROLL_TRIGGER_DOWN_PX && targetRef.current !== 1) {
@@ -484,10 +642,9 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     return () => {
       window.removeEventListener('scroll', syncToScroll);
       cancelAnimationFrame(rafRef.current);
+      cancelAnimationFrame(clearRafRef.current);
     };
   }, [portraitUrl, animateTowards, onPhaseChange]);
-
-  if (!portraitUrl) return null;
 
   const isPortraitVisibleInHero = phase === 'hero';
 
@@ -498,28 +655,37 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         aria-hidden="true"
         className="vm-genie-canvas"
       />
-      <div
-        className="vm-hero-portrait-clip"
-        aria-hidden={!isPortraitVisibleInHero}
-      >
+      {portraitUrl && (
         <div
-          ref={portraitWrapRef}
-          className={`vm-hero-portrait-inner ${
-            emerged ? 'is-emerged' : ''
-          } ${isPortraitVisibleInHero ? '' : 'is-hidden-for-genie'}`}
-          style={{
-            transform: emerged
-              ? `translateY(0%) scale(${scaleMultiplier})`
-              : `translateY(108%) scale(${scaleMultiplier})`,
-          }}
+          className="vm-hero-portrait-clip"
+          aria-hidden={!isPortraitVisibleInHero}
         >
-          <img
-            src={portraitUrl}
-            alt={fullName}
-            className="vm-hero-portrait-img"
-          />
+          <div
+            ref={portraitWrapRef}
+            className={`vm-hero-portrait-inner ${
+              emerged ? 'is-emerged' : ''
+            } ${isPortraitVisibleInHero ? '' : 'is-hidden-for-genie'}`}
+            style={{
+              transform: emerged
+                ? `translateY(0%) scale(${scaleMultiplier})`
+                : `translateY(108%) scale(${scaleMultiplier})`,
+            }}
+          >
+            <img
+              ref={portraitImgRef}
+              src={portraitUrl}
+              alt={fullName}
+              decoding="sync"
+              className="vm-hero-portrait-img"
+              style={
+                bottomShiftPct > 0
+                  ? { transform: `translateY(${bottomShiftPct}%)` }
+                  : undefined
+              }
+            />
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 };

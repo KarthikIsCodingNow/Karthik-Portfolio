@@ -20,17 +20,51 @@ function canvasToBlob(
 }
 
 function isPngUpload(file: File): boolean {
-  return file.type === 'image/png' || file.type === 'image/x-png' || /\.png$/i.test(file.name);
+  return (
+    file.type === 'image/png' ||
+    file.type === 'image/x-png' ||
+    /\.png$/i.test(file.name)
+  );
 }
 
 /**
- * Prepares uploaded images for Vercel's 4 MB cap and bakes a theme-matched
- * contour halo directly into PNG cutouts ONCE at upload time so scrolling and
- * animations never pay per-frame shadowBlur or CSS drop-shadow costs.
+ * Finds the lowest row index containing visible pixels (alpha > 8) so
+ * cutout portraits rest pixel-flush on horizontal divider lines.
+ */
+function detectVisibleBottomHeight(
+  img: HTMLImageElement,
+  natW: number,
+  natH: number
+): number {
+  const probeCanvas = document.createElement('canvas');
+  const probeW = Math.min(480, Math.max(1, natW));
+  const probeH = Math.max(1, Math.round((natH * probeW) / Math.max(1, natW)));
+  probeCanvas.width = probeW;
+  probeCanvas.height = probeH;
+  const ctx = probeCanvas.getContext('2d');
+  if (!ctx) return natH;
+  ctx.drawImage(img, 0, 0, probeW, probeH);
+  const { data } = ctx.getImageData(0, 0, probeW, probeH);
+  for (let y = probeH - 1; y >= 0; y--) {
+    const rowOffset = y * probeW * 4;
+    for (let x = 0; x < probeW; x++) {
+      if (data[rowOffset + x * 4 + 3] > 8) {
+        return Math.min(natH, Math.ceil(((y + 1) * natH) / probeH));
+      }
+    }
+  }
+  return natH;
+}
+
+/**
+ * Prepares uploaded images for Vercel's 4 MB cap, crops trailing transparent
+ * bottom rows on hero portraits so they align flush with divider rules, and
+ * bakes a theme-matched contour halo directly into PNG cutouts ONCE on upload.
  */
 export async function prepareImageForUpload(
   file: File,
-  haloColorHex?: string
+  haloColorHex?: string,
+  options: { flushBottom?: boolean } = {}
 ): Promise<File> {
   const isImage =
     file.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(file.name);
@@ -39,29 +73,33 @@ export async function prepareImageForUpload(
   }
 
   const shouldBakeHalo = Boolean(haloColorHex && isPngUpload(file));
-  if (!shouldBakeHalo && file.size <= MAX_SAFE_CLIENT_BYTES) {
+  const flushBottom = Boolean(options.flushBottom && isPngUpload(file));
+  if (!shouldBakeHalo && !flushBottom && file.size <= MAX_SAFE_CLIENT_BYTES) {
     return file;
   }
 
   const objectUrl = URL.createObjectURL(file);
   try {
     const img = await loadImageElement(objectUrl);
+    const natW = img.naturalWidth || 800;
+    const natH = img.naturalHeight || 800;
+    const srcCropH = flushBottom ? detectVisibleBottomHeight(img, natW, natH) : natH;
+
     const maxDimSteps =
       file.size <= MAX_SAFE_CLIENT_BYTES ? [1600, 1280, 960] : [1400, 1100, 860];
 
     for (const maxDim of maxDimSteps) {
-      const natW = img.naturalWidth || 800;
-      const natH = img.naturalHeight || 800;
-      const scale = Math.min(1, maxDim / Math.max(natW, natH));
+      const scale = Math.min(1, maxDim / Math.max(natW, srcCropH));
       const drawW = Math.max(1, Math.round(natW * scale));
-      const drawH = Math.max(1, Math.round(natH * scale));
-      const pad = shouldBakeHalo
+      const drawH = Math.max(1, Math.round(srcCropH * scale));
+      const padSide = shouldBakeHalo
         ? Math.max(16, Math.round(Math.max(drawW, drawH) * 0.035))
         : 0;
+      const padBottom = flushBottom ? 0 : padSide;
 
       const canvas = document.createElement('canvas');
-      canvas.width = drawW + pad * 2;
-      canvas.height = drawH + pad * 2;
+      canvas.width = drawW + padSide * 2;
+      canvas.height = drawH + padSide + padBottom;
       const ctx = canvas.getContext('2d');
       if (!ctx) break;
 
@@ -70,26 +108,59 @@ export async function prepareImageForUpload(
       if (shouldBakeHalo && haloColorHex) {
         ctx.save();
         ctx.shadowColor = haloColorHex;
-        ctx.shadowBlur = Math.max(14, Math.round(pad * 0.72));
+        ctx.shadowBlur = Math.max(14, Math.round(padSide * 0.72));
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 0;
-        // Two crisp shadow passes create an even luminous halo around the PNG silhouette
-        ctx.drawImage(img, pad, pad, drawW, drawH);
-        ctx.drawImage(img, pad, pad, drawW, drawH);
+        // Clip bottom edge when flushBottom is enabled so halo never lifts portrait above divider
+        if (flushBottom) {
+          ctx.beginPath();
+          ctx.rect(0, 0, canvas.width, drawH + padSide);
+          ctx.clip();
+        }
+        ctx.drawImage(
+          img,
+          0,
+          0,
+          natW,
+          srcCropH,
+          padSide,
+          padSide,
+          drawW,
+          drawH
+        );
+        ctx.drawImage(
+          img,
+          0,
+          0,
+          natW,
+          srcCropH,
+          padSide,
+          padSide,
+          drawW,
+          drawH
+        );
         ctx.restore();
       } else {
-        ctx.drawImage(img, pad, pad, drawW, drawH);
+        ctx.drawImage(
+          img,
+          0,
+          0,
+          natW,
+          srcCropH,
+          padSide,
+          padSide,
+          drawW,
+          drawH
+        );
       }
 
       const baseName = file.name.replace(/\.[^.]+$/, '') || 'image';
 
-      // Preserve PNG (required when halo is baked onto transparent cutout)
       const pngBlob = await canvasToBlob(canvas, 'image/png');
       if (pngBlob && pngBlob.size <= MAX_SAFE_CLIENT_BYTES) {
         return new File([pngBlob], `${baseName}.png`, { type: 'image/png' });
       }
 
-      // If still > 3.5 MB on huge resolution images, transparent WebP shrinks dramatically
       const webpBlob = await canvasToBlob(canvas, 'image/webp', 0.9);
       if (webpBlob && webpBlob.size <= MAX_SAFE_CLIENT_BYTES) {
         return new File([webpBlob], `${baseName}.webp`, { type: 'image/webp' });

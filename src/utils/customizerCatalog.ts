@@ -31,6 +31,7 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   heroKicker: '',
   heroTitleLine1: 'AI / CV',
   heroTitleLine2: 'SYSTEMS',
+  heroRevealText: 'CS MAJOR · AI & COMPUTER VISION SYSTEMS',
   heroLocationLabel: 'BASED IN VIJAYAWADA / AMARAVATI',
   heroRightSub: 'FOREST ECOLOGY LAB · PYTORCH · TENSORFLOW.JS · REACT',
   scrollRingText: 'SCROLL DOWN • ',
@@ -311,6 +312,16 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
       'second line',
     ],
     relatedKeys: ['heroTitleLine1', 'heroSizeVw'],
+  },
+  {
+    key: 'heroRevealText',
+    label: 'Hero Scroll Fade-In Subtext',
+    category: 'hero',
+    type: 'text',
+    description:
+      'Uppercase tagline that fades into the hero center once the title and portrait Genie-minimize on scroll (e.g. CS MAJOR · AI & COMPUTER VISION SYSTEMS).',
+    keywords: ['hero', 'fade', 'subtext', 'reveal', 'cs major', 'genie', 'scroll'],
+    relatedKeys: ['heroTitleLine1', 'heroPortraitUrl'],
   },
   {
     key: 'heroKicker',

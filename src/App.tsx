@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { PublicPortfolioData, SiteCustomization } from './types/portfolio';
 import { NavBar } from './components/NavBar';
+import { CustomCursor } from './components/CustomCursor';
 import { HomePage } from './pages/HomePage';
 import { AdminPage } from './pages/AdminPage';
 import {
@@ -84,6 +85,7 @@ export const App: React.FC = () => {
 
   return (
     <>
+      <CustomCursor />
       <NavBar
         currentPath={route}
         onNavigate={handleNavigate}

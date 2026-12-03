@@ -103,6 +103,7 @@ export interface SiteCustomization {
   heroKicker: string;
   heroTitleLine1: string;
   heroTitleLine2: string;
+  heroRevealText?: string;
   heroLocationLabel: string;
   heroRightSub: string;
   scrollRingText: string;

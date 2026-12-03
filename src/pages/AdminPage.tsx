@@ -1089,7 +1089,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     clearFeedback();
     const haloHex = kind === 'portrait' ? getActiveHaloHex() : undefined;
     const preparedFile =
-      kind === 'resume' ? file : await prepareImageForUpload(file, haloHex);
+      kind === 'resume'
+        ? file
+        : await prepareImageForUpload(file, haloHex, {
+            flushBottom: kind === 'portrait',
+          });
     if (preparedFile.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('ASSET EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return null;
