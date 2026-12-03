@@ -637,6 +637,156 @@ test('TOTP MFA enforcement, RBAC/IDOR isolation, readiness probe, and tamper-evi
   }
 });
 
+test('Existing certificates can be edited: attach missing PDF, preserve file, replace with PNG, and remove attachment', async () => {
+  const ctx = await createTestServer(false);
+  try {
+    const csrfRes = await fetch(`${ctx.baseUrl}/api/auth/csrf`);
+    const { csrfToken } = await csrfRes.json();
+    let cookieJar = mergeCookies('', csrfRes.headers.getSetCookie());
+
+    const loginRes = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'StrongPass!2026#Test',
+      }),
+    });
+    assert.equal(loginRes.status, 200);
+    const { csrfToken: activeCsrf } = await loginRes.json();
+    cookieJar = mergeCookies(cookieJar, loginRes.headers.getSetCookie());
+
+    // 1. Create certificate without an attachment
+    const createForm = new FormData();
+    createForm.append('title', 'Initial Cert Without File');
+    createForm.append('kind', 'certificate');
+    createForm.append('issuer', 'Coursera');
+    createForm.append('issuedDate', 'Oct 2026');
+    const createRes = await fetch(`${ctx.baseUrl}/api/admin/certificates`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+      body: createForm,
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.equal(created.fileName, null);
+
+    // 2. Attach a PDF via PATCH
+    const attachPdfForm = new FormData();
+    attachPdfForm.append('title', 'Updated Cert With PDF');
+    attachPdfForm.append('kind', 'certificate');
+    attachPdfForm.append('issuer', 'Coursera');
+    attachPdfForm.append('issuedDate', 'Nov 2026');
+    attachPdfForm.append(
+      'file',
+      new Blob(['%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF'], {
+        type: 'application/pdf',
+      }),
+      'first.pdf'
+    );
+    const attachRes = await fetch(
+      `${ctx.baseUrl}/api/admin/certificates/${created.id}`,
+      {
+        method: 'PATCH',
+        headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+        body: attachPdfForm,
+      }
+    );
+    assert.equal(attachRes.status, 200);
+    const attached = await attachRes.json();
+    assert.match(attached.fileName, /^[a-f0-9-]{36}\.pdf$/);
+
+    const pdfMedia = await fetch(
+      `${ctx.baseUrl}/media/certificates/${attached.fileName}`
+    );
+    assert.equal(pdfMedia.status, 200);
+
+    // 3. Edit metadata only without uploading a new file -> preserves existing PDF
+    const metaOnlyForm = new FormData();
+    metaOnlyForm.append('title', 'Metadata Edited Only');
+    metaOnlyForm.append('kind', 'badge');
+    metaOnlyForm.append('issuer', 'IBM');
+    metaOnlyForm.append('issuedDate', 'Dec 2026');
+    const metaRes = await fetch(
+      `${ctx.baseUrl}/api/admin/certificates/${created.id}`,
+      {
+        method: 'PATCH',
+        headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+        body: metaOnlyForm,
+      }
+    );
+    assert.equal(metaRes.status, 200);
+    const metaJson = await metaRes.json();
+    assert.equal(metaJson.fileName, attached.fileName);
+
+    // 4. Replace PDF with a PNG image -> old PDF removed, new PNG served
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x00,
+    ]);
+    const replaceForm = new FormData();
+    replaceForm.append('title', 'Replaced With Badge PNG');
+    replaceForm.append('kind', 'badge');
+    replaceForm.append('issuer', 'IBM');
+    replaceForm.append('issuedDate', 'Dec 2026');
+    replaceForm.append(
+      'file',
+      new Blob([pngBytes], { type: 'image/png' }),
+      'badge.png'
+    );
+    const replaceRes = await fetch(
+      `${ctx.baseUrl}/api/admin/certificates/${created.id}`,
+      {
+        method: 'PATCH',
+        headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+        body: replaceForm,
+      }
+    );
+    assert.equal(replaceRes.status, 200);
+    const replaced = await replaceRes.json();
+    assert.match(replaced.fileName, /^[a-f0-9-]{36}\.png$/);
+
+    const oldPdfAfterReplace = await fetch(
+      `${ctx.baseUrl}/media/certificates/${attached.fileName}`
+    );
+    assert.equal(oldPdfAfterReplace.status, 404);
+    const newPngMedia = await fetch(
+      `${ctx.baseUrl}/media/certificates/${replaced.fileName}`
+    );
+    assert.equal(newPngMedia.status, 200);
+    assert.equal(newPngMedia.headers.get('content-type'), 'image/png');
+
+    // 5. Remove existing attachment explicitly via removeFile=true
+    const removeForm = new FormData();
+    removeForm.append('title', 'Attachment Removed');
+    removeForm.append('kind', 'badge');
+    removeForm.append('issuer', 'IBM');
+    removeForm.append('issuedDate', 'Dec 2026');
+    removeForm.append('removeFile', 'true');
+    const removeRes = await fetch(
+      `${ctx.baseUrl}/api/admin/certificates/${created.id}`,
+      {
+        method: 'PATCH',
+        headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+        body: removeForm,
+      }
+    );
+    assert.equal(removeRes.status, 200);
+    const removed = await removeRes.json();
+    assert.equal(removed.fileName, null);
+
+    const pngAfterRemove = await fetch(
+      `${ctx.baseUrl}/media/certificates/${replaced.fileName}`
+    );
+    assert.equal(pngAfterRemove.status, 404);
+  } finally {
+    await ctx.close();
+  }
+});
+
 test('PostgreSQL placeholder converter ignores ? inside single-quoted literals', async () => {
   const { convertPlaceholdersToPg } = await import('../dist-server/db/client.js');
   const pgSql = convertPlaceholdersToPg(

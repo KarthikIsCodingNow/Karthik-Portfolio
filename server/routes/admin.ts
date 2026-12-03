@@ -17,6 +17,7 @@ import {
 } from '../utils/fileValidation.js';
 import {
   certificateCreateSchema,
+  certificateUpdateSchema,
   cgpaEntrySchema,
   idParamSchema,
   profileUpdateSchema,
@@ -328,6 +329,55 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     }
   );
 
+  async function storeUploadedCertificateFile(
+    file: Express.Multer.File,
+    nowIso: string
+  ): Promise<{ safeFileName: string; fileMime: string; fileSize: number }> {
+    const validated = validateUploadedFile(file, config.maxUploadBytes);
+    const safeFileName = validated.safeFilename;
+    const fileMime = validated.mimeType;
+    const fileSize = validated.sizeBytes;
+
+    // Primary cloud storage: Neon Object Storage (S3) when configured
+    if (isNeonObjectStorageConfigured()) {
+      await uploadCertificateObject(safeFileName, file.buffer, fileMime);
+    } else {
+      // Fallback persistent database storage (works on Vercel Postgres & local SQLite)
+      await db.execute(
+        `INSERT INTO certificate_files (file_name, file_mime, file_size, data, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        [safeFileName, fileMime, fileSize, file.buffer, nowIso]
+      );
+    }
+
+    // Mirror to local disk when running in stateful non-serverless environments
+    if (!config.isServerless && fs.existsSync(config.uploadDir)) {
+      const targetPath = path.join(config.uploadDir, safeFileName);
+      fs.writeFileSync(targetPath, file.buffer, { mode: 0o600 });
+    }
+
+    return { safeFileName, fileMime, fileSize };
+  }
+
+  async function removeStoredCertificateFile(fileName: string): Promise<void> {
+    if (isNeonObjectStorageConfigured()) {
+      try {
+        await deleteCertificateObject(fileName);
+      } catch {
+        // Ignore missing remote object on delete cleanup
+      }
+    }
+    await db.execute('DELETE FROM certificate_files WHERE file_name = ?', [
+      fileName,
+    ]);
+    if (!config.isServerless) {
+      const safePath = resolveSafeUploadPath(config.uploadDir, fileName);
+      if (safePath && fs.existsSync(safePath)) {
+        fs.unlinkSync(safePath);
+      }
+    }
+  }
+
   router.post(
     '/certificates',
     requirePermission('certificates:write'),
@@ -349,32 +399,10 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
 
       if (req.file) {
         try {
-          const validated = validateUploadedFile(req.file, config.maxUploadBytes);
-          safeFileName = validated.safeFilename;
-          fileMime = validated.mimeType;
-          fileSize = validated.sizeBytes;
-
-          // Primary cloud storage: Neon Object Storage (S3) when configured
-          if (isNeonObjectStorageConfigured()) {
-            await uploadCertificateObject(
-              safeFileName,
-              req.file.buffer,
-              fileMime
-            );
-          } else {
-            // Fallback persistent database storage (works on Vercel Postgres & local SQLite)
-            await db.execute(
-              `INSERT INTO certificate_files (file_name, file_mime, file_size, data, created_at)
-               VALUES (?, ?, ?, ?, ?)`,
-              [safeFileName, fileMime, fileSize, req.file.buffer, nowIso]
-            );
-          }
-
-          // Mirror to local disk when running in stateful non-serverless environments
-          if (!config.isServerless && fs.existsSync(config.uploadDir)) {
-            const targetPath = path.join(config.uploadDir, safeFileName);
-            fs.writeFileSync(targetPath, req.file.buffer, { mode: 0o600 });
-          }
+          const stored = await storeUploadedCertificateFile(req.file, nowIso);
+          safeFileName = stored.safeFileName;
+          fileMime = stored.fileMime;
+          fileSize = stored.fileSize;
         } catch (err) {
           res.status(400).json({
             error:
@@ -429,6 +457,136 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     }
   );
 
+  router.patch(
+    '/certificates/:id',
+    requirePermission('certificates:write'),
+    upload.single('file'),
+    async (req, res) => {
+      const parsedId = idParamSchema.safeParse(req.params);
+      if (!parsedId.success) {
+        res.status(400).json({ error: 'Invalid certificate identifier.' });
+        return;
+      }
+
+      const parsed = certificateUpdateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error:
+            parsed.error.issues[0]?.message || 'Invalid certificate metadata.',
+        });
+        return;
+      }
+
+      const ownerId = req.user!.id;
+      const existing = await db.queryOne<{
+        id: number;
+        title: string;
+        kind: string;
+        issuer: string;
+        issued_date: string;
+        credential_id: string;
+        credential_url: string;
+        description: string;
+        skills: string;
+        file_name: string | null;
+        file_mime: string | null;
+        file_size: number | null;
+      }>(
+        `SELECT id, title, kind, issuer, issued_date, credential_id, credential_url,
+                description, skills, file_name, file_mime, file_size
+         FROM certificates WHERE id = ? AND owner_id = ? LIMIT 1`,
+        [parsedId.data.id, ownerId]
+      );
+
+      if (!existing) {
+        res.status(404).json({ error: 'Certificate not found.' });
+        return;
+      }
+
+      let nextFileName: string | null = existing.file_name;
+      let nextFileMime: string | null = existing.file_mime;
+      let nextFileSize: number | null = existing.file_size;
+      let oldFileToDelete: string | null = null;
+      const nowIso = new Date().toISOString();
+
+      if (req.file) {
+        try {
+          const stored = await storeUploadedCertificateFile(req.file, nowIso);
+          nextFileName = stored.safeFileName;
+          nextFileMime = stored.fileMime;
+          nextFileSize = stored.fileSize;
+          if (existing.file_name && existing.file_name !== nextFileName) {
+            oldFileToDelete = existing.file_name;
+          }
+        } catch (err) {
+          res.status(400).json({
+            error:
+              err instanceof Error ? err.message : 'File validation failed.',
+          });
+          return;
+        }
+      } else if (parsed.data.removeFile === 'true') {
+        nextFileName = null;
+        nextFileMime = null;
+        nextFileSize = null;
+        if (existing.file_name) {
+          oldFileToDelete = existing.file_name;
+        }
+      }
+
+      await db.execute(
+        `UPDATE certificates
+         SET title = ?, kind = ?, issuer = ?, issued_date = ?,
+             credential_id = ?, credential_url = ?, description = ?, skills = ?,
+             file_name = ?, file_mime = ?, file_size = ?
+         WHERE id = ? AND owner_id = ?`,
+        [
+          parsed.data.title,
+          parsed.data.kind,
+          parsed.data.issuer,
+          parsed.data.issuedDate,
+          parsed.data.credentialId,
+          parsed.data.credentialUrl,
+          parsed.data.description,
+          parsed.data.skills,
+          nextFileName,
+          nextFileMime,
+          nextFileSize,
+          parsedId.data.id,
+          ownerId,
+        ]
+      );
+
+      if (oldFileToDelete) {
+        await removeStoredCertificateFile(oldFileToDelete);
+      }
+
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'certificate_updated',
+        resourceType: 'certificates',
+        resourceId: String(parsedId.data.id),
+        before: {
+          title: existing.title,
+          issuer: existing.issuer,
+          fileName: existing.file_name,
+        },
+        after: {
+          title: parsed.data.title,
+          issuer: parsed.data.issuer,
+          fileName: nextFileName,
+        },
+      });
+
+      logInfo('certificate_updated', {
+        certId: parsedId.data.id,
+        hasFile: Boolean(nextFileName),
+      });
+
+      res.json({ id: parsedId.data.id, fileName: nextFileName });
+    }
+  );
+
   router.delete(
     '/certificates/:id',
     requirePermission('certificates:write'),
@@ -460,26 +618,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       );
 
       if (existing.file_name) {
-        if (isNeonObjectStorageConfigured()) {
-          try {
-            await deleteCertificateObject(existing.file_name);
-          } catch {
-            // Ignore missing remote object on delete cleanup
-          }
-        }
-        await db.execute(
-          'DELETE FROM certificate_files WHERE file_name = ?',
-          [existing.file_name]
-        );
-        if (!config.isServerless) {
-          const safePath = resolveSafeUploadPath(
-            config.uploadDir,
-            existing.file_name
-          );
-          if (safePath && fs.existsSync(safePath)) {
-            fs.unlinkSync(safePath);
-          }
-        }
+        await removeStoredCertificateFile(existing.file_name);
       }
 
       await recordAuditEvent(db, {

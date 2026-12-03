@@ -130,6 +130,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [certSubmitting, setCertSubmitting] = useState(false);
   const certFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Edit existing certification state
+  const [editingCertId, setEditingCertId] = useState<number | null>(null);
+  const [editCertTitle, setEditCertTitle] = useState('');
+  const [editCertKind, setEditCertKind] = useState<'certificate' | 'badge'>('certificate');
+  const [editCertIssuer, setEditCertIssuer] = useState('');
+  const [editCertDate, setEditCertDate] = useState('');
+  const [editCertCredId, setEditCertCredId] = useState('');
+  const [editCertCredUrl, setEditCertCredUrl] = useState('');
+  const [editCertSkills, setEditCertSkills] = useState('');
+  const [editCertDesc, setEditCertDesc] = useState('');
+  const [editCertFile, setEditCertFile] = useState<File | null>(null);
+  const [editCertRemoveFile, setEditCertRemoveFile] = useState(false);
+  const [editCertSubmitting, setEditCertSubmitting] = useState(false);
+  const editCertFileInputRef = useRef<HTMLInputElement | null>(null);
+
   // Projects state
   const [projTitle, setProjTitle] = useState('');
   const [projPeriod, setProjPeriod] = useState('Nov 2026');
@@ -480,6 +495,41 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setStatusMsg('CGPA ENTRY REMOVED.');
   };
 
+  const buildCertificateFormData = (fields: {
+    title: string;
+    kind: 'certificate' | 'badge';
+    issuer: string;
+    issuedDate: string;
+    credentialId: string;
+    credentialUrl: string;
+    skills: string;
+    description: string;
+    file: File | null;
+    removeFile?: boolean;
+  }): FormData => {
+    const trimmedUrl = fields.credentialUrl.trim();
+    const normalizedUrl =
+      trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)
+        ? `https://${trimmedUrl}`
+        : trimmedUrl;
+
+    const formData = new FormData();
+    formData.append('title', fields.title.trim());
+    formData.append('kind', fields.kind);
+    formData.append('issuer', fields.issuer.trim());
+    formData.append('issuedDate', fields.issuedDate.trim());
+    formData.append('credentialId', fields.credentialId.trim());
+    formData.append('credentialUrl', normalizedUrl);
+    formData.append('skills', fields.skills.trim());
+    formData.append('description', fields.description.trim());
+    if (fields.file) {
+      formData.append('file', fields.file);
+    } else if (fields.removeFile) {
+      formData.append('removeFile', 'true');
+    }
+    return formData;
+  };
+
   const handleAddCertificate = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
@@ -489,27 +539,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       return;
     }
 
-    const trimmedUrl = certCredUrl.trim();
-    const normalizedUrl =
-      trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)
-        ? `https://${trimmedUrl}`
-        : trimmedUrl;
-
     setCertSubmitting(true);
     try {
       const token = csrfToken || (await refreshCsrf()).csrfToken;
-      const formData = new FormData();
-      formData.append('title', certTitle.trim());
-      formData.append('kind', certKind);
-      formData.append('issuer', certIssuer.trim());
-      formData.append('issuedDate', certDate.trim());
-      formData.append('credentialId', certCredId.trim());
-      formData.append('credentialUrl', normalizedUrl);
-      formData.append('skills', certSkills.trim());
-      formData.append('description', certDesc.trim());
-      if (certFile) {
-        formData.append('file', certFile);
-      }
+      const formData = buildCertificateFormData({
+        title: certTitle,
+        kind: certKind,
+        issuer: certIssuer,
+        issuedDate: certDate,
+        credentialId: certCredId,
+        credentialUrl: certCredUrl,
+        skills: certSkills,
+        description: certDesc,
+        file: certFile,
+      });
 
       const res = await fetch('/api/admin/certificates', {
         method: 'POST',
@@ -543,16 +586,95 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
   };
 
+  const startEditCertificate = (cert: CertificateItem) => {
+    clearFeedback();
+    setEditingCertId(cert.id);
+    setEditCertTitle(cert.title);
+    setEditCertKind(cert.kind);
+    setEditCertIssuer(cert.issuer);
+    setEditCertDate(cert.issued_date);
+    setEditCertCredId(cert.credential_id || '');
+    setEditCertCredUrl(cert.credential_url || '');
+    setEditCertSkills(cert.skills || '');
+    setEditCertDesc(cert.description || '');
+    setEditCertFile(null);
+    setEditCertRemoveFile(false);
+    if (editCertFileInputRef.current) {
+      editCertFileInputRef.current.value = '';
+    }
+  };
+
+  const cancelEditCertificate = () => {
+    setEditingCertId(null);
+    setEditCertFile(null);
+    setEditCertRemoveFile(false);
+    if (editCertFileInputRef.current) {
+      editCertFileInputRef.current.value = '';
+    }
+  };
+
+  const handleSaveCertificateEdit = async (e: React.FormEvent, certId: number) => {
+    e.preventDefault();
+    clearFeedback();
+
+    if (editCertFile && editCertFile.size > MAX_UPLOAD_BYTES) {
+      setErrorMsg('REPLACEMENT FILE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
+      return;
+    }
+
+    setEditCertSubmitting(true);
+    try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      const formData = buildCertificateFormData({
+        title: editCertTitle,
+        kind: editCertKind,
+        issuer: editCertIssuer,
+        issuedDate: editCertDate,
+        credentialId: editCertCredId,
+        credentialUrl: editCertCredUrl,
+        skills: editCertSkills,
+        description: editCertDesc,
+        file: editCertFile,
+        removeFile: editCertRemoveFile,
+      });
+
+      const res = await fetch(`/api/admin/certificates/${certId}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'X-CSRF-Token': token },
+        body: formData,
+      });
+      const data = (await safeParseJson(res)) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Failed to update certificate.');
+        return;
+      }
+
+      cancelEditCertificate();
+      await loadOverview();
+      await onPortfolioUpdated();
+      setStatusMsg('CERTIFICATE / BADGE UPDATED ON LIVE PORTFOLIO.');
+    } catch {
+      setErrorMsg('NETWORK OR UPLOAD ERROR WHILE UPDATING CERTIFICATE.');
+    } finally {
+      setEditCertSubmitting(false);
+    }
+  };
+
   const handleDeleteCertificate = async (id: number) => {
     clearFeedback();
+    const token = csrfToken || (await refreshCsrf()).csrfToken;
     const res = await fetch(`/api/admin/certificates/${id}`, {
       method: 'DELETE',
       credentials: 'include',
-      headers: { 'X-CSRF-Token': csrfToken },
+      headers: { 'X-CSRF-Token': token },
     });
     if (!res.ok) {
       setErrorMsg('Unable to delete certificate.');
       return;
+    }
+    if (editingCertId === id) {
+      cancelEditCertificate();
     }
     await loadOverview();
     await onPortfolioUpdated();
@@ -1882,42 +2004,278 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <span className="vm-section-kicker">
                 PUBLISHED CERTIFICATES &amp; BADGES ({overview?.certificates.length || 0})
               </span>
-              {overview?.certificates.map((cert) => (
-                <div key={cert.id} className="vm-admin-row-light">
-                  <div>
-                    <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.75 }}>
-                      {cert.kind} · {cert.issuer} · {cert.issued_date}
-                    </div>
-                    <strong>{cert.title}</strong>
-                    {cert.credential_id && (
-                      <div className="font-mono-meta" style={{ fontSize: '11px', marginTop: '4px' }}>
-                        ID: {cert.credential_id}
-                      </div>
-                    )}
-                    {cert.file_name && (
-                      <div style={{ marginTop: '8px' }}>
-                        <a
-                          href={`/media/certificates/${encodeURIComponent(
-                            cert.file_name
-                          )}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="vm-pill-tag vm-pill-tag-light-action"
-                        >
-                          INSPECT FILE ↗
-                        </a>
-                      </div>
+              {overview?.certificates.map((cert) => {
+                const isEditing = editingCertId === cert.id;
+                return (
+                  <div key={cert.id} className="vm-admin-row-light">
+                    {isEditing ? (
+                      <form
+                        className="vm-admin-edit-panel"
+                        onSubmit={(e) => handleSaveCertificateEdit(e, cert.id)}
+                      >
+                        <span className="vm-section-kicker">
+                          EDIT CERTIFICATE / BADGE (#{cert.id})
+                        </span>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-cert-kind-${cert.id}`}
+                            className="vm-field-label"
+                          >
+                            ARTIFACT TYPE
+                          </label>
+                          <select
+                            id={`edit-cert-kind-${cert.id}`}
+                            className="vm-input-dark"
+                            value={editCertKind}
+                            onChange={(e) =>
+                              setEditCertKind(
+                                e.target.value as 'certificate' | 'badge'
+                              )
+                            }
+                          >
+                            <option value="certificate">CERTIFICATE</option>
+                            <option value="badge">DIGITAL BADGE</option>
+                          </select>
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-cert-title-${cert.id}`}
+                            className="vm-field-label"
+                          >
+                            TITLE
+                          </label>
+                          <input
+                            id={`edit-cert-title-${cert.id}`}
+                            type="text"
+                            required
+                            className="vm-input-dark"
+                            value={editCertTitle}
+                            onChange={(e) => setEditCertTitle(e.target.value)}
+                          />
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-cert-issuer-${cert.id}`}
+                            className="vm-field-label"
+                          >
+                            ISSUER
+                          </label>
+                          <input
+                            id={`edit-cert-issuer-${cert.id}`}
+                            type="text"
+                            required
+                            className="vm-input-dark"
+                            value={editCertIssuer}
+                            onChange={(e) => setEditCertIssuer(e.target.value)}
+                          />
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-cert-date-${cert.id}`}
+                            className="vm-field-label"
+                          >
+                            ISSUED DATE
+                          </label>
+                          <input
+                            id={`edit-cert-date-${cert.id}`}
+                            type="text"
+                            required
+                            className="vm-input-dark"
+                            value={editCertDate}
+                            onChange={(e) => setEditCertDate(e.target.value)}
+                          />
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-cert-cred-id-${cert.id}`}
+                            className="vm-field-label"
+                          >
+                            CREDENTIAL ID
+                          </label>
+                          <input
+                            id={`edit-cert-cred-id-${cert.id}`}
+                            type="text"
+                            className="vm-input-dark"
+                            value={editCertCredId}
+                            onChange={(e) => setEditCertCredId(e.target.value)}
+                          />
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-cert-cred-url-${cert.id}`}
+                            className="vm-field-label"
+                          >
+                            VERIFICATION URL (OPTIONAL)
+                          </label>
+                          <input
+                            id={`edit-cert-cred-url-${cert.id}`}
+                            type="text"
+                            placeholder="https://..."
+                            className="vm-input-dark"
+                            value={editCertCredUrl}
+                            onChange={(e) => setEditCertCredUrl(e.target.value)}
+                          />
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-cert-skills-${cert.id}`}
+                            className="vm-field-label"
+                          >
+                            SKILLS COVERED (COMMA SEPARATED)
+                          </label>
+                          <input
+                            id={`edit-cert-skills-${cert.id}`}
+                            type="text"
+                            className="vm-input-dark"
+                            value={editCertSkills}
+                            onChange={(e) => setEditCertSkills(e.target.value)}
+                          />
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-cert-desc-${cert.id}`}
+                            className="vm-field-label"
+                          >
+                            DESCRIPTION
+                          </label>
+                          <textarea
+                            id={`edit-cert-desc-${cert.id}`}
+                            rows={3}
+                            className="vm-input-dark"
+                            value={editCertDesc}
+                            onChange={(e) => setEditCertDesc(e.target.value)}
+                          />
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-cert-file-${cert.id}`}
+                            className="vm-field-label"
+                          >
+                            {cert.file_name
+                              ? 'REPLACE CERTIFICATE PDF OR IMAGE (OPTIONAL, MAX 4 MB)'
+                              : 'ATTACH CERTIFICATE PDF OR IMAGE (OPTIONAL, MAX 4 MB)'}
+                          </label>
+                          <div
+                            className="font-mono-meta"
+                            style={{ fontSize: '11px', marginBottom: '8px' }}
+                          >
+                            {cert.file_name ? (
+                              <>
+                                CURRENT FILE:{' '}
+                                <a
+                                  href={`/media/certificates/${encodeURIComponent(
+                                    cert.file_name
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="vm-pill-tag vm-pill-tag-light-action"
+                                >
+                                  INSPECT FILE ↗
+                                </a>
+                              </>
+                            ) : (
+                              'CURRENT FILE: NONE UPLOADED YET'
+                            )}
+                          </div>
+                          <input
+                            ref={editCertFileInputRef}
+                            id={`edit-cert-file-${cert.id}`}
+                            type="file"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp"
+                            className="vm-input-dark"
+                            onChange={(e) => {
+                              const picked = e.target.files?.[0] || null;
+                              setEditCertFile(picked);
+                              if (picked) {
+                                setEditCertRemoveFile(false);
+                              }
+                            }}
+                          />
+                          {cert.file_name && !editCertFile && (
+                            <label className="vm-checkbox-inline">
+                              <input
+                                type="checkbox"
+                                checked={editCertRemoveFile}
+                                onChange={(e) =>
+                                  setEditCertRemoveFile(e.target.checked)
+                                }
+                              />
+                              REMOVE CURRENT ATTACHMENT ON SAVE
+                            </label>
+                          )}
+                        </div>
+                        <div className="vm-admin-row-actions">
+                          <button
+                            type="submit"
+                            disabled={editCertSubmitting}
+                            className="vm-btn-pill-light"
+                          >
+                            {editCertSubmitting ? 'SAVING…' : 'SAVE CHANGES'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={editCertSubmitting}
+                            className="vm-btn-pill-light vm-btn-pill-outline-light"
+                            onClick={cancelEditCertificate}
+                          >
+                            CANCEL
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <div>
+                          <div
+                            className="font-mono-meta"
+                            style={{ fontSize: '11px', opacity: 0.75 }}
+                          >
+                            {cert.kind} · {cert.issuer} · {cert.issued_date}
+                          </div>
+                          <strong>{cert.title}</strong>
+                          {cert.credential_id && (
+                            <div
+                              className="font-mono-meta"
+                              style={{ fontSize: '11px', marginTop: '4px' }}
+                            >
+                              ID: {cert.credential_id}
+                            </div>
+                          )}
+                          {cert.file_name && (
+                            <div style={{ marginTop: '8px' }}>
+                              <a
+                                href={`/media/certificates/${encodeURIComponent(
+                                  cert.file_name
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="vm-pill-tag vm-pill-tag-light-action"
+                              >
+                                INSPECT FILE ↗
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                        <div className="vm-admin-row-actions">
+                          <button
+                            type="button"
+                            className="vm-btn-pill-light"
+                            onClick={() => startEditCertificate(cert)}
+                          >
+                            EDIT
+                          </button>
+                          <button
+                            type="button"
+                            className="vm-btn-pill-light vm-btn-pill-outline-light"
+                            onClick={() => handleDeleteCertificate(cert.id)}
+                          >
+                            DELETE
+                          </button>
+                        </div>
+                      </>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    className="vm-btn-pill-light vm-btn-pill-outline-light"
-                    onClick={() => handleDeleteCertificate(cert.id)}
-                  >
-                    DELETE
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

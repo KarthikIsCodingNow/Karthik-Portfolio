@@ -96,6 +96,10 @@ export const certificateCreateSchema = z.object({
   skills: z.string().trim().max(240).default(''),
 });
 
+export const certificateUpdateSchema = certificateCreateSchema.extend({
+  removeFile: z.enum(['true', 'false']).optional(),
+});
+
 export const projectCreateSchema = z.object({
   title: z.string().trim().min(2).max(160),
   period: z.string().trim().min(2).max(60),
