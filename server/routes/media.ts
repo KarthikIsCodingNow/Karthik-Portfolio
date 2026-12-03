@@ -7,8 +7,8 @@ import {
   resolveSafeUploadPath,
 } from '../utils/fileValidation.js';
 import {
-  certificateObjectKey,
-  getNeonFilesClient,
+  downloadCertificateObject,
+  isNeonObjectStorageConfigured,
 } from '../utils/objectStorage.js';
 
 export function buildMediaRouter(db: DbClient, config: AppConfig) {
@@ -40,15 +40,13 @@ export function buildMediaRouter(db: DbClient, config: AppConfig) {
     res.setHeader('Cache-Control', 'public, max-age=3600');
 
     // 1. Neon Object Storage when configured
-    const neonFiles = getNeonFilesClient();
-    if (neonFiles) {
+    if (isNeonObjectStorageConfigured()) {
       try {
-        const remoteFile = await neonFiles.download(
-          certificateObjectKey(requested)
-        );
-        const buf = Buffer.from(await remoteFile.arrayBuffer());
-        res.send(buf);
-        return;
+        const buf = await downloadCertificateObject(requested);
+        if (buf) {
+          res.send(buf);
+          return;
+        }
       } catch {
         // Fall through to DB / local storage fallback if file predates object storage
       }

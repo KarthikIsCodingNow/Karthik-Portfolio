@@ -30,8 +30,9 @@ import {
 } from '../utils/customization.js';
 import { recordAuditEvent, verifyAuditChain } from '../utils/audit.js';
 import {
-  certificateObjectKey,
-  getNeonFilesClient,
+  deleteCertificateObject,
+  isNeonObjectStorageConfigured,
+  uploadCertificateObject,
 } from '../utils/objectStorage.js';
 import { logInfo } from '../logger.js';
 
@@ -353,13 +354,12 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
           fileMime = validated.mimeType;
           fileSize = validated.sizeBytes;
 
-          // Primary cloud storage: Neon Object Storage (Files SDK) when configured
-          const neonFiles = getNeonFilesClient();
-          if (neonFiles) {
-            await neonFiles.upload(
-              certificateObjectKey(safeFileName),
+          // Primary cloud storage: Neon Object Storage (S3) when configured
+          if (isNeonObjectStorageConfigured()) {
+            await uploadCertificateObject(
+              safeFileName,
               req.file.buffer,
-              { contentType: fileMime }
+              fileMime
             );
           } else {
             // Fallback persistent database storage (works on Vercel Postgres & local SQLite)
@@ -460,10 +460,9 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       );
 
       if (existing.file_name) {
-        const neonFiles = getNeonFilesClient();
-        if (neonFiles) {
+        if (isNeonObjectStorageConfigured()) {
           try {
-            await neonFiles.delete(certificateObjectKey(existing.file_name));
+            await deleteCertificateObject(existing.file_name);
           } catch {
             // Ignore missing remote object on delete cleanup
           }

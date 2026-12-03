@@ -1,7 +1,11 @@
-import { Files } from 'files-sdk';
-import { neon } from 'files-sdk/neon';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 
-let cachedFiles: Files | null | undefined;
+let cachedS3: S3Client | null | undefined;
 
 export function isNeonObjectStorageConfigured(): boolean {
   return Boolean(
@@ -11,21 +15,80 @@ export function isNeonObjectStorageConfigured(): boolean {
   );
 }
 
-export function getNeonFilesClient(): Files | null {
-  if (cachedFiles !== undefined) {
-    return cachedFiles;
+function getBucketName(): string {
+  return process.env.NEON_STORAGE_BUCKET?.trim() || 'uploads';
+}
+
+function getS3Client(): S3Client | null {
+  if (cachedS3 !== undefined) {
+    return cachedS3;
   }
   if (!isNeonObjectStorageConfigured()) {
-    cachedFiles = null;
+    cachedS3 = null;
     return null;
   }
-  const bucket = process.env.NEON_STORAGE_BUCKET?.trim() || 'uploads';
-  cachedFiles = new Files({
-    adapter: neon({ bucket }),
+  cachedS3 = new S3Client({
+    endpoint: process.env.AWS_ENDPOINT_URL_S3!.trim(),
+    region:
+      process.env.AWS_REGION?.trim() ||
+      process.env.NEON_STORAGE_REGION?.trim() ||
+      'us-east-1',
+    credentials: {
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID!.trim(),
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!.trim(),
+    },
+    forcePathStyle: true, // Required for Neon Object Storage
   });
-  return cachedFiles;
+  return cachedS3;
 }
 
 export function certificateObjectKey(safeFileName: string): string {
   return `certificates/${safeFileName}`;
+}
+
+export async function uploadCertificateObject(
+  safeFileName: string,
+  buffer: Buffer,
+  contentType: string
+): Promise<boolean> {
+  const s3 = getS3Client();
+  if (!s3) return false;
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: getBucketName(),
+      Key: certificateObjectKey(safeFileName),
+      Body: buffer,
+      ContentType: contentType,
+    })
+  );
+  return true;
+}
+
+export async function downloadCertificateObject(
+  safeFileName: string
+): Promise<Buffer | null> {
+  const s3 = getS3Client();
+  if (!s3) return null;
+  const res = await s3.send(
+    new GetObjectCommand({
+      Bucket: getBucketName(),
+      Key: certificateObjectKey(safeFileName),
+    })
+  );
+  if (!res.Body) return null;
+  const bytes = await res.Body.transformToByteArray();
+  return Buffer.from(bytes);
+}
+
+export async function deleteCertificateObject(
+  safeFileName: string
+): Promise<void> {
+  const s3 = getS3Client();
+  if (!s3) return;
+  await s3.send(
+    new DeleteObjectCommand({
+      Bucket: getBucketName(),
+      Key: certificateObjectKey(safeFileName),
+    })
+  );
 }
