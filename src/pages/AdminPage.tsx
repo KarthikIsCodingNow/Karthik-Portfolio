@@ -12,7 +12,10 @@ import { DEFAULT_CUSTOMIZATION } from '../utils/customizerCatalog';
 import { FrontendCustomizerStudio } from '../components/FrontendCustomizerStudio';
 import { searchAdminRecommendations } from '../utils/adminSearchIndex';
 import { prepareImageForUpload } from '../utils/imagePrepare';
-import { buildHeroTitleSpriteFile } from '../utils/titleSpritePrepare';
+import {
+  buildHeroTitleSpriteFile,
+  computeHeroTitleSpriteHash,
+} from '../utils/titleSpritePrepare';
 import { ReorderModal, ReorderableItem } from '../components/ReorderModal';
 
 interface AdminPageProps {
@@ -1061,21 +1064,26 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       const token = csrfToken || (await refreshCsrf()).csrfToken;
       let payloadToSave: SiteCustomization = customDraft;
 
+      const spriteOptions = {
+        line1: customDraft.heroTitleLine1,
+        line2: customDraft.heroTitleLine2,
+        displayFont: customDraft.displayFont,
+        heroSizeVw: customDraft.heroSizeVw,
+        textColor: customDraft.secondaryBg,
+      };
+      const expectedSpriteHash = computeHeroTitleSpriteHash(spriteOptions);
       const titleDirty =
         !customDraft.heroTitleSpriteUrl ||
+        customDraft.heroTitleSpriteHash !== expectedSpriteHash ||
         customDraft.heroTitleLine1 !== savedCustomization.heroTitleLine1 ||
         customDraft.heroTitleLine2 !== savedCustomization.heroTitleLine2 ||
+        customDraft.heroSizeVw !== savedCustomization.heroSizeVw ||
         customDraft.displayFont !== savedCustomization.displayFont ||
         customDraft.secondaryBg !== savedCustomization.secondaryBg;
 
       if (titleDirty) {
         try {
-          const spriteFile = await buildHeroTitleSpriteFile({
-            line1: customDraft.heroTitleLine1,
-            line2: customDraft.heroTitleLine2,
-            displayFont: customDraft.displayFont,
-            textColor: customDraft.secondaryBg,
-          });
+          const spriteFile = await buildHeroTitleSpriteFile(spriteOptions);
           if (spriteFile.size <= MAX_UPLOAD_BYTES) {
             const formData = new FormData();
             formData.append('kind', 'titleSprite');
@@ -1091,6 +1099,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               payloadToSave = {
                 ...customDraft,
                 heroTitleSpriteUrl: uploadData.url,
+                heroTitleSpriteHash: expectedSpriteHash,
               };
             }
           }

@@ -143,11 +143,9 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
 
             <div
               className={`vm-hero-scroll-reveal ${
-                geniePhase === 'docked' || geniePhase === 'to-dock'
-                  ? 'is-visible'
-                  : ''
+                geniePhase === 'docked' ? 'is-visible' : ''
               }`}
-              aria-hidden={geniePhase === 'hero'}
+              aria-hidden={geniePhase !== 'docked'}
             >
               <span className="vm-hero-reveal-kicker">FOCUS &amp; MAJOR</span>
               <p className="vm-hero-reveal-text">{heroRevealLabel}</p>

@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FileText, Mail, Phone } from 'lucide-react';
 import { SiteCustomization } from '../types/portfolio';
-import { renderHeroTitleSpriteCanvas } from '../utils/titleSpritePrepare';
+import {
+  computeHeroTitleSpriteHash,
+  renderHeroTitleSpriteCanvas,
+} from '../utils/titleSpritePrepare';
 import {
   GitHubIcon,
   InstagramIcon,
@@ -382,16 +385,30 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
   const portraitUrl = isSafeMediaOrHttpUrl(customization.heroPortraitUrl)
     ? customization.heroPortraitUrl
     : '';
-  const titleSpriteUrl = isSafeMediaOrHttpUrl(customization.heroTitleSpriteUrl || '')
+  const spriteOptions = {
+    line1: customization.heroTitleLine1,
+    line2: customization.heroTitleLine2,
+    displayFont: customization.displayFont,
+    heroSizeVw: customization.heroSizeVw,
+    textColor: customization.secondaryBg,
+  };
+  const expectedSpriteHash = computeHeroTitleSpriteHash(spriteOptions);
+  const rawTitleSpriteUrl = isSafeMediaOrHttpUrl(
+    customization.heroTitleSpriteUrl || ''
+  )
     ? customization.heroTitleSpriteUrl || ''
     : '';
+  const titleSpriteUrl =
+    customization.heroTitleSpriteHash === expectedSpriteHash
+      ? rawTitleSpriteUrl
+      : '';
   const scaleMultiplier = clamp(
     Number(customization.heroPortraitScale || 1),
     0.5,
-    1.8
+    2.2
   );
 
-  // Pre-load the Admin-baked hero title sprite PNG (or bake once if legacy DB record lacks one)
+  // Pre-load the Admin-baked v2 hero title sprite PNG (or bake once if stale/missing)
   useEffect(() => {
     titleOffscreenRef.current = null;
     let cancelled = false;
@@ -418,6 +435,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         line1: customization.heroTitleLine1,
         line2: customization.heroTitleLine2,
         displayFont: customization.displayFont,
+        heroSizeVw: customization.heroSizeVw,
         textColor: customization.secondaryBg,
       })
         .then((baked) => {
@@ -442,6 +460,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     customization.heroTitleLine1,
     customization.heroTitleLine2,
     customization.displayFont,
+    customization.heroSizeVw,
     customization.secondaryBg,
   ]);
 
@@ -737,8 +756,8 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
             } ${isPortraitVisibleInHero ? '' : 'is-hidden-for-genie'}`}
             style={{
               transform: emerged
-                ? `translateY(0%) scale(${scaleMultiplier})`
-                : `translateY(108%) scale(${scaleMultiplier})`,
+                ? `scale(${scaleMultiplier}) translateY(0%)`
+                : `scale(${scaleMultiplier}) translateY(108%)`,
             }}
           >
             <img

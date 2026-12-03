@@ -44,8 +44,9 @@ export const siteCustomizationSchema = z.object({
   heroRightSub: z.string().trim().min(1).max(160),
   scrollRingText: z.string().trim().min(3).max(40),
   heroPortraitUrl: z.string().trim().max(300).refine(isValidAssetOrHttpUrl, 'Invalid portrait media path or URL').default(''),
-  heroPortraitScale: z.coerce.number().min(0.5).max(1.8).default(1),
+  heroPortraitScale: z.coerce.number().min(0.5).max(2.2).default(1),
   heroTitleSpriteUrl: z.string().trim().max(300).refine(isValidAssetOrHttpUrl, 'Invalid title sprite path or URL').default(''),
+  heroTitleSpriteHash: z.string().trim().max(120).default(''),
   heroBannerUrl: z.string().trim().max(300).refine(isValidAssetOrHttpUrl, 'Invalid banner media path or URL').default(''),
   resumePdfUrl: z.string().trim().max(300).refine(isValidAssetOrHttpUrl, 'Invalid resume media path or URL').default(''),
 
@@ -139,6 +140,7 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   heroPortraitUrl: '',
   heroPortraitScale: 1,
   heroTitleSpriteUrl: '',
+  heroTitleSpriteHash: '',
   heroBannerUrl: '',
   resumePdfUrl: '',
 

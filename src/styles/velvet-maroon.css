@@ -573,16 +573,17 @@ textarea {
   padding: clamp(16px, 3vh, 36px) clamp(16px, 3vw, 36px) clamp(38px, 9vh, 92px);
   z-index: 12;
   opacity: 0;
-  transform: translateY(16px);
+  transform: translateY(22px) scale(0.985);
   pointer-events: none;
-  transition: opacity 650ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 220ms ease, transform 220ms ease;
 }
 
 .vm-hero-scroll-reveal.is-visible {
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
   pointer-events: auto;
+  transition: opacity 1150ms cubic-bezier(0.16, 1, 0.3, 1) 180ms,
+    transform 1150ms cubic-bezier(0.16, 1, 0.3, 1) 180ms;
 }
 
 .vm-hero-reveal-kicker {
@@ -613,8 +614,8 @@ textarea {
   bottom: 0;
   margin-bottom: -1px;
   transform: translateX(-50%);
-  width: min(88vw, 560px);
-  max-height: clamp(240px, 44vh, 430px);
+  width: 100vw;
+  padding-top: 85vh;
   overflow: hidden;
   display: flex;
   align-items: flex-end;
@@ -2006,10 +2007,6 @@ textarea {
 
   .vm-hero-stage {
     min-height: clamp(250px, 44vh, 360px);
-  }
-
-  .vm-hero-portrait-clip {
-    max-height: clamp(200px, 36vh, 310px);
   }
 
   .vm-hero-portrait-img {

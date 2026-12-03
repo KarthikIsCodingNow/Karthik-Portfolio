@@ -10,13 +10,21 @@ export interface TitleSpriteOptions {
   line1: string;
   line2?: string;
   displayFont: SiteCustomization['displayFont'];
+  heroSizeVw?: number;
   textColor: string;
 }
 
-/**
- * Ensures the active display font is loaded in the browser before rasterizing
- * so the pre-baked hero title sprite matches the live heading typography.
- */
+export function computeHeroTitleSpriteHash(options: TitleSpriteOptions): string {
+  return [
+    'v2',
+    options.line1.trim(),
+    (options.line2 || '').trim(),
+    options.displayFont,
+    String(Number(options.heroSizeVw ?? 16)),
+    options.textColor.trim().toUpperCase(),
+  ].join('|');
+}
+
 async function ensureDisplayFontLoaded(
   displayFont: SiteCustomization['displayFont']
 ): Promise<void> {
@@ -30,26 +38,108 @@ async function ensureDisplayFontLoaded(
 }
 
 /**
- * Renders the hero display title (1 or 2 stacked uppercase lines) onto a tight
- * transparent offscreen canvas matching `.vm-hero-title` styling so every visitor
- * sees the exact same Genie animation geometry regardless of viewport, zoom, or font.
+ * Extracts exact visual wrapped lines matching `.vm-hero-title` layout inside
+ * a canonical desktop container so single-line inputs like "Karthikeya Ganugula"
+ * preserve their multi-line stacked visual layout inside the baked sprite.
+ */
+function measureWrappedHeroLines(
+  line1: string,
+  line2: string,
+  fontCssFamily: string,
+  heroSizeVw: number
+): string[] {
+  const explicitLines = [line1.trim().toUpperCase(), line2.trim().toUpperCase()].filter(
+    Boolean
+  );
+  if (explicitLines.length === 0) return ['PORTFOLIO'];
+  if (typeof document === 'undefined' || !document.body) return explicitLines;
+
+  // Canonical desktop reference width (~1280px inside 1440px viewport with 86px..120px rail padding)
+  const refViewportW = 1440;
+  const refInnerW = 1200;
+  const refFontPx = Math.max(40, (refViewportW * Math.max(6, heroSizeVw)) / 100);
+
+  const probe = document.createElement('h1');
+  probe.style.position = 'fixed';
+  probe.style.left = '-99999px';
+  probe.style.top = '0';
+  probe.style.width = `${refInnerW}px`;
+  probe.style.margin = '0';
+  probe.style.padding = '0';
+  probe.style.fontFamily = fontCssFamily;
+  probe.style.fontSize = `${refFontPx}px`;
+  probe.style.fontWeight = '900';
+  probe.style.textTransform = 'uppercase';
+  probe.style.letterSpacing = '-0.04em';
+  probe.style.lineHeight = '0.85';
+  probe.style.wordBreak = 'break-word';
+  probe.style.textAlign = 'center';
+  probe.style.visibility = 'hidden';
+
+  const resultLines: string[] = [];
+
+  for (const segment of explicitLines) {
+    probe.textContent = segment;
+    document.body.appendChild(probe);
+
+    const textNode = probe.firstChild;
+    if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+      const range = document.createRange();
+      let currentTop: number | null = null;
+      let currentLine = '';
+
+      for (let i = 0; i < segment.length; i++) {
+        range.setStart(textNode, i);
+        range.setEnd(textNode, i + 1);
+        const rect = range.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) {
+          currentLine += segment[i];
+          continue;
+        }
+        if (currentTop === null) {
+          currentTop = rect.top;
+          currentLine = segment[i];
+        } else if (Math.abs(rect.top - currentTop) > refFontPx * 0.35) {
+          const trimmed = currentLine.trim();
+          if (trimmed) resultLines.push(trimmed);
+          currentTop = rect.top;
+          currentLine = segment[i];
+        } else {
+          currentLine += segment[i];
+        }
+      }
+      const tail = currentLine.trim();
+      if (tail) resultLines.push(tail);
+    }
+
+    probe.remove();
+  }
+
+  return resultLines.length > 0 ? resultLines : explicitLines;
+}
+
+/**
+ * Renders the hero display title (matching `.vm-hero-title` wrapped lines) onto
+ * a tight transparent offscreen canvas so scroll Genie warps the exact stacked text.
  */
 export async function renderHeroTitleSpriteCanvas(
   options: TitleSpriteOptions
 ): Promise<HTMLCanvasElement> {
   await ensureDisplayFontLoaded(options.displayFont);
 
-  const lines = [options.line1.trim(), (options.line2 || '').trim()]
-    .map((line) => line.toUpperCase())
-    .filter(Boolean);
-  if (lines.length === 0) {
-    lines.push('PORTFOLIO');
-  }
+  const fontCssFamily =
+    FONT_STACK_MAP[options.displayFont] || "'Archivo Black', sans-serif";
+  const lines = measureWrappedHeroLines(
+    options.line1,
+    options.line2 || '',
+    fontCssFamily,
+    Number(options.heroSizeVw ?? 16)
+  );
 
   const fontPx = 150;
   const lineHeightPx = Math.round(fontPx * 0.85);
   const trackingPx = fontPx * -0.04;
-  const fontCss = `900 ${fontPx}px ${FONT_STACK_MAP[options.displayFont] || "'Archivo Black', sans-serif"}`;
+  const fontCss = `900 ${fontPx}px ${fontCssFamily}`;
 
   const scratch = document.createElement('canvas');
   scratch.width = 2400;
@@ -72,7 +162,6 @@ export async function renderHeroTitleSpriteCanvas(
 
   applyFontAndTracking(sctx);
 
-  // Measure tightest required dimensions with generous safety padding before cropping
   let maxLineW = 0;
   for (const line of lines) {
     maxLineW = Math.max(maxLineW, sctx.measureText(line).width);
@@ -92,7 +181,6 @@ export async function renderHeroTitleSpriteCanvas(
     sctx.fillText(lines[i], workW / 2, startY + i * lineHeightPx);
   }
 
-  // Tightly crop transparent outer bounds down to 3px breathing margin
   const imgData = sctx.getImageData(0, 0, workW, workH).data;
   let minX = workW;
   let minY = workH;
@@ -121,7 +209,6 @@ export async function renderHeroTitleSpriteCanvas(
   const sw = Math.min(workW - sx, maxX - minX + 1 + cropPad * 2);
   const sh = Math.min(workH - sy, maxY - minY + 1 + cropPad * 2);
 
-  // Normalize max dimension to 960px for crisp Retina quality & tiny PNG footprint
   const downscale = Math.min(1, 960 / Math.max(sw, sh));
   const outW = Math.max(64, Math.round(sw * downscale));
   const outH = Math.max(32, Math.round(sh * downscale));
@@ -141,7 +228,7 @@ export async function renderHeroTitleSpriteCanvas(
 
 /**
  * Generates a PNG File ready for `/api/admin/site-asset` (`kind = 'titleSprite'`)
- * whenever the hero title text, display font, or alabaster text ink changes.
+ * whenever the hero title text, sizing, font, or text ink changes.
  */
 export async function buildHeroTitleSpriteFile(
   options: TitleSpriteOptions

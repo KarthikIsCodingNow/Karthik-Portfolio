@@ -38,6 +38,7 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   heroPortraitUrl: '',
   heroPortraitScale: 1,
   heroTitleSpriteUrl: '',
+  heroTitleSpriteHash: '',
   heroBannerUrl: '',
   resumePdfUrl: '',
 
@@ -403,10 +404,10 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
     category: 'hero',
     type: 'number',
     min: 0.5,
-    max: 1.8,
+    max: 2.2,
     step: 0.05,
     description:
-      'Controls how large your foreground transparent PNG renders above the hero divider before funneling via the Genie scroll effect (0.5 to 1.8).',
+      'Controls how large your foreground transparent PNG renders above the hero divider before funneling via the Genie scroll effect (0.5 to 2.2).',
     keywords: ['portrait', 'png', 'scale', 'size', 'hero', 'avatar', 'genie', 'photo'],
     relatedKeys: ['heroPortraitUrl', 'heroBannerUrl'],
   },
