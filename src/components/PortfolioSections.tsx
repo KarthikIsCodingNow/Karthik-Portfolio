@@ -49,7 +49,6 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
     title: string;
     meta: string;
     repoUrl?: string;
-    isPng?: boolean;
   } | null>(null);
   const [policyOpen, setPolicyOpen] = useState(false);
   const [geniePhase, setGeniePhase] = useState<
@@ -233,9 +232,6 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               const projectImgSrc = project.image_name
                 ? `/media/projects/${encodeURIComponent(project.image_name)}`
                 : '';
-              const isProjPng =
-                project.image_mime === 'image/png' ||
-                /\.png$/i.test(project.image_name || '');
               const hasRepo = isSafeHttpUrl(project.repo_url);
 
               return (
@@ -273,14 +269,13 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                               title: project.title,
                               meta: `${project.category} · ${project.period}`,
                               repoUrl: hasRepo ? project.repo_url : undefined,
-                              isPng: isProjPng,
                             })
                           }
                         >
                           <img
                             src={projectImgSrc}
                             alt={`${project.title} visual preview`}
-                            className={`vm-project-thumb ${isProjPng ? 'vm-png-halo' : ''}`}
+                            className="vm-project-thumb"
                           />
                         </button>
                       )}
@@ -355,7 +350,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
             <img
               src={expandedProjectImage.src}
               alt={`${expandedProjectImage.title} full preview`}
-              className={`vm-lightbox-img ${expandedProjectImage.isPng ? 'vm-png-halo' : ''}`}
+              className="vm-lightbox-img"
             />
           </div>
         </div>
@@ -482,12 +477,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                         <img
                           src={logoSrc}
                           alt={`${cert.issuer} logo`}
-                          className={`vm-cert-logo ${
-                            cert.logo_mime === 'image/png' ||
-                            /\.png$/i.test(cert.logo_name || '')
-                              ? 'vm-png-halo'
-                              : ''
-                          }`}
+                          className="vm-cert-logo"
                         />
                       )}
                       <div className="vm-cert-media-actions">

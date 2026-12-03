@@ -567,11 +567,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     return formData;
   };
 
+  const getActiveHaloHex = () =>
+    customDraft.accentColor || overview?.customization?.accentColor || '#D96B43';
+
   const handleAddCertificate = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
 
-    const preparedLogo = certLogo ? await prepareImageForUpload(certLogo) : null;
+    const haloHex = getActiveHaloHex();
+    const preparedLogo = certLogo
+      ? await prepareImageForUpload(certLogo, haloHex)
+      : null;
     const preparedFile =
       certFile && certFile.type.startsWith('image/')
         ? await prepareImageForUpload(certFile)
@@ -667,8 +673,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     e.preventDefault();
     clearFeedback();
 
+    const haloHex = getActiveHaloHex();
     const preparedLogo = editCertLogo
-      ? await prepareImageForUpload(editCertLogo)
+      ? await prepareImageForUpload(editCertLogo, haloHex)
       : null;
     const preparedFile =
       editCertFile && editCertFile.type.startsWith('image/')
@@ -781,8 +788,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleAddProject = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
+    const haloHex = getActiveHaloHex();
     const preparedImage = projImage
-      ? await prepareImageForUpload(projImage)
+      ? await prepareImageForUpload(projImage, haloHex)
       : null;
     if (preparedImage && preparedImage.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('PROJECT IMAGE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
@@ -856,8 +864,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleSaveProjectEdit = async (e: React.FormEvent, projectId: number) => {
     e.preventDefault();
     clearFeedback();
+    const haloHex = getActiveHaloHex();
     const preparedImage = editProjImage
-      ? await prepareImageForUpload(editProjImage)
+      ? await prepareImageForUpload(editProjImage, haloHex)
       : null;
     if (preparedImage && preparedImage.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('PROJECT IMAGE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
@@ -1078,8 +1087,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     file: File
   ): Promise<string | null> => {
     clearFeedback();
+    const haloHex = kind === 'portrait' ? getActiveHaloHex() : undefined;
     const preparedFile =
-      kind === 'resume' ? file : await prepareImageForUpload(file);
+      kind === 'resume' ? file : await prepareImageForUpload(file, haloHex);
     if (preparedFile.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('ASSET EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return null;
