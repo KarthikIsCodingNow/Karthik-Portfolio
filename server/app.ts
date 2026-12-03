@@ -77,12 +77,14 @@ export function createApp(db: DbClient, config: AppConfig) {
 
     const certificates = await db.queryAll(
       `SELECT id, title, kind, issuer, issued_date, credential_id, credential_url,
-              description, skills, file_name, file_mime, file_size
+              description, skills, file_name, file_mime, file_size,
+              logo_name, logo_mime, logo_size
        FROM certificates ORDER BY id DESC`
     );
 
     const projects = await db.queryAll(
-      `SELECT id, title, period, category, summary, stack, metric, repo_url
+      `SELECT id, title, period, category, summary, stack, metric, repo_url,
+              image_name, image_mime, image_size
        FROM projects ORDER BY sort_order ASC, id DESC`
     );
 

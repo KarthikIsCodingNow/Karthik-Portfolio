@@ -42,11 +42,18 @@ function getS3Client(): S3Client | null {
   return cachedS3;
 }
 
-export function certificateObjectKey(safeFileName: string): string {
-  return `certificates/${safeFileName}`;
+export type StorageFolder = 'certificates' | 'projects' | 'logos' | 'site';
+
+export function storedObjectKey(folder: StorageFolder, safeFileName: string): string {
+  return `${folder}/${safeFileName}`;
 }
 
-export async function uploadCertificateObject(
+export function certificateObjectKey(safeFileName: string): string {
+  return storedObjectKey('certificates', safeFileName);
+}
+
+export async function uploadStoredObject(
+  folder: StorageFolder,
   safeFileName: string,
   buffer: Buffer,
   contentType: string
@@ -56,7 +63,7 @@ export async function uploadCertificateObject(
   await s3.send(
     new PutObjectCommand({
       Bucket: getBucketName(),
-      Key: certificateObjectKey(safeFileName),
+      Key: storedObjectKey(folder, safeFileName),
       Body: buffer,
       ContentType: contentType,
     })
@@ -64,7 +71,8 @@ export async function uploadCertificateObject(
   return true;
 }
 
-export async function downloadCertificateObject(
+export async function downloadStoredObject(
+  folder: StorageFolder,
   safeFileName: string
 ): Promise<Buffer | null> {
   const s3 = getS3Client();
@@ -72,7 +80,7 @@ export async function downloadCertificateObject(
   const res = await s3.send(
     new GetObjectCommand({
       Bucket: getBucketName(),
-      Key: certificateObjectKey(safeFileName),
+      Key: storedObjectKey(folder, safeFileName),
     })
   );
   if (!res.Body) return null;
@@ -80,7 +88,8 @@ export async function downloadCertificateObject(
   return Buffer.from(bytes);
 }
 
-export async function deleteCertificateObject(
+export async function deleteStoredObject(
+  folder: StorageFolder,
   safeFileName: string
 ): Promise<void> {
   const s3 = getS3Client();
@@ -88,7 +97,27 @@ export async function deleteCertificateObject(
   await s3.send(
     new DeleteObjectCommand({
       Bucket: getBucketName(),
-      Key: certificateObjectKey(safeFileName),
+      Key: storedObjectKey(folder, safeFileName),
     })
   );
+}
+
+export async function uploadCertificateObject(
+  safeFileName: string,
+  buffer: Buffer,
+  contentType: string
+): Promise<boolean> {
+  return uploadStoredObject('certificates', safeFileName, buffer, contentType);
+}
+
+export async function downloadCertificateObject(
+  safeFileName: string
+): Promise<Buffer | null> {
+  return downloadStoredObject('certificates', safeFileName);
+}
+
+export async function deleteCertificateObject(
+  safeFileName: string
+): Promise<void> {
+  return deleteStoredObject('certificates', safeFileName);
 }

@@ -98,6 +98,7 @@ export const certificateCreateSchema = z.object({
 
 export const certificateUpdateSchema = certificateCreateSchema.extend({
   removeFile: z.enum(['true', 'false']).optional(),
+  removeLogo: z.enum(['true', 'false']).optional(),
 });
 
 export const projectCreateSchema = z.object({
@@ -108,6 +109,14 @@ export const projectCreateSchema = z.object({
   stack: z.string().trim().min(2).max(200),
   metric: z.string().trim().min(1).max(80),
   repoUrl: safeHttpUrlSchema.default(''),
+});
+
+export const projectUpdateSchema = projectCreateSchema.extend({
+  removeImage: z.enum(['true', 'false']).optional(),
+});
+
+export const siteAssetKindSchema = z.object({
+  kind: z.enum(['portrait', 'banner', 'resume']),
 });
 
 export const idParamSchema = z.object({

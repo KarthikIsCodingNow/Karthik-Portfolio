@@ -1,20 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
   FileText,
-  Image as ImageIcon,
-  Mail,
-  Phone,
+  X,
 } from 'lucide-react';
 import { PublicPortfolioData } from '../types/portfolio';
 import { RotatingScrollIndicator } from './RotatingScrollIndicator';
 import {
-  GitHubIcon,
-  InstagramIcon,
-  LeetCodeIcon,
-  LinkedInIcon,
-} from './SocialBrandIcons';
+  FloatingProfileDock,
+  HeroPortraitStage,
+} from './HeroPortraitGenie';
 
 interface PortfolioSectionsProps {
   data: PublicPortfolioData;
@@ -31,6 +27,12 @@ function isSafeHttpUrl(url: string): boolean {
   }
 }
 
+function isSafeMediaOrHttpUrl(url: string): boolean {
+  if (!url) return false;
+  if (url.startsWith('/media/')) return true;
+  return isSafeHttpUrl(url);
+}
+
 function splitTags(raw: string): string[] {
   return raw
     .split(',')
@@ -42,8 +44,42 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
   data,
   onNavigate,
 }) => {
-  const [previewCertId, setPreviewCertId] = useState<number | null>(null);
+  const [expandedProjectImage, setExpandedProjectImage] = useState<{
+    src: string;
+    title: string;
+    meta: string;
+    repoUrl?: string;
+  } | null>(null);
+  const [geniePhase, setGeniePhase] = useState<
+    'hero' | 'to-dock' | 'docked' | 'to-hero'
+  >('hero');
+  const dockTargetRef = useRef<HTMLDivElement | null>(null);
+
   const { profile, cgpaHistory, certificates, projects, customization } = data;
+
+  const hasHeroPortrait = isSafeMediaOrHttpUrl(customization.heroPortraitUrl);
+  const hasHeroBanner = isSafeMediaOrHttpUrl(customization.heroBannerUrl);
+
+  useEffect(() => {
+    if (!hasHeroPortrait) {
+      setGeniePhase('docked');
+    } else if (window.scrollY <= 48) {
+      setGeniePhase('hero');
+    } else {
+      setGeniePhase('docked');
+    }
+  }, [hasHeroPortrait]);
+
+  useEffect(() => {
+    if (!expandedProjectImage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setExpandedProjectImage(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [expandedProjectImage]);
 
   const formattedCgpa =
     profile.current_cgpa !== null && profile.current_cgpa !== undefined
@@ -58,106 +94,54 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
     customization.footerNote.trim() ||
     `© 2026 ${profile.full_name.toUpperCase()} · ${profile.location.toUpperCase()} · ${customization.contactPhone} · ${customization.contactEmail.toUpperCase()}`;
 
-  const sanitizedTel = customization.contactPhone.replace(/[^+\d]/g, '');
-
   return (
     <main>
+      {/* FLOATING TOP-RIGHT PROFILE CIRCLE + PILL SOCIAL DOCK */}
+      <FloatingProfileDock
+        customization={customization}
+        fullName={profile.full_name}
+        contactPhone={customization.contactPhone}
+        showPortraitInCircle={!hasHeroPortrait || geniePhase === 'docked'}
+        railExpanded={!hasHeroPortrait || geniePhase === 'docked'}
+        dockTargetRef={dockTargetRef}
+      />
+
       {/* 1. TYPOGRAPHIC HERO SECTION */}
       <section className="vm-hero" aria-label="Introduction">
-        <div
-          className="vm-container"
-          style={{
-            width: '100%',
-            flex: '1 1 auto',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div className="vm-hero-center">
-            <span className="vm-hero-kicker">{heroKickerText}</span>
-            <h1 className="vm-hero-title">
-              {customization.heroTitleLine1}
-              {customization.heroTitleLine2 ? (
-                <>
-                  <br />
-                  {customization.heroTitleLine2}
-                </>
-              ) : null}
-            </h1>
+        {hasHeroBanner && (
+          <div className="vm-hero-banner-wrap" aria-hidden="true">
+            <img
+              src={customization.heroBannerUrl}
+              alt=""
+              className="vm-hero-banner-img"
+            />
+            <div className="vm-hero-banner-scrim" />
           </div>
+        )}
 
-          {customization.showHeroSocialRail && (
-            <aside
-              className="vm-hero-rail"
-              aria-label="Direct social and contact channels"
-            >
-              {isSafeHttpUrl(customization.linkedinUrl) && (
-                <a
-                  href={customization.linkedinUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="vm-hero-rail-btn"
-                  aria-label="LinkedIn"
-                  title="LinkedIn"
-                >
-                  <LinkedInIcon size={18} />
-                </a>
-              )}
-              {isSafeHttpUrl(customization.leetcodeUrl) && (
-                <a
-                  href={customization.leetcodeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="vm-hero-rail-btn"
-                  aria-label="LeetCode"
-                  title="LeetCode"
-                >
-                  <LeetCodeIcon size={18} />
-                </a>
-              )}
-              {isSafeHttpUrl(customization.githubUrl) && (
-                <a
-                  href={customization.githubUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="vm-hero-rail-btn"
-                  aria-label="GitHub"
-                  title="GitHub"
-                >
-                  <GitHubIcon size={18} />
-                </a>
-              )}
-              {isSafeHttpUrl(customization.instagramUrl) && (
-                <a
-                  href={customization.instagramUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="vm-hero-rail-btn"
-                  aria-label="Instagram"
-                  title="Instagram"
-                >
-                  <InstagramIcon size={18} />
-                </a>
-              )}
-              <a
-                href={`mailto:${customization.contactEmail}`}
-                className="vm-hero-rail-btn"
-                aria-label={`Mail ${customization.contactEmail}`}
-                title={customization.contactEmail}
-              >
-                <Mail size={18} />
-              </a>
-              <a
-                href={`tel:${sanitizedTel}`}
-                className="vm-hero-rail-btn"
-                aria-label={`Call ${customization.contactPhone}`}
-                title={customization.contactPhone}
-              >
-                <Phone size={18} />
-              </a>
-            </aside>
-          )}
+        <div className="vm-container vm-hero-inner">
+          <div className="vm-hero-stage">
+            <div className="vm-hero-center">
+              <span className="vm-hero-kicker">{heroKickerText}</span>
+              <h1 className="vm-hero-title">
+                {customization.heroTitleLine1}
+                {customization.heroTitleLine2 ? (
+                  <>
+                    <br />
+                    {customization.heroTitleLine2}
+                  </>
+                ) : null}
+              </h1>
+            </div>
+
+            <HeroPortraitStage
+              customization={customization}
+              fullName={profile.full_name}
+              dockTargetRef={dockTargetRef}
+              phase={geniePhase}
+              onPhaseChange={setGeniePhase}
+            />
+          </div>
 
           <div className="vm-hero-meta-row">
             <div className="vm-meta-col-left">
@@ -242,43 +226,133 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               </div>
             </article>
 
-            {projects.map((project, idx) => (
-              <article key={project.id} className="vm-service-card">
-                <div className="vm-card-index">
-                  {String(idx + 1).padStart(2, '0')}
-                </div>
-                <div>
-                  <h3 className="vm-card-title">{project.title}</h3>
-                  <p className="vm-card-meta-line">
-                    {project.category} · {project.metric} · {project.period}
-                  </p>
-                  <p className="vm-card-body">{project.summary}</p>
-                  <div className="vm-tag-row">
-                    {splitTags(project.stack).map((tech) => (
-                      <span key={tech} className="vm-pill-tag">
-                        {tech}
-                      </span>
-                    ))}
-                    {isSafeHttpUrl(project.repo_url) && (
-                      <a
-                        href={project.repo_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="vm-pill-tag vm-pill-tag-action"
-                      >
-                        REPOSITORY <ArrowUpRight size={12} />
-                      </a>
-                    )}
+            {projects.map((project, idx) => {
+              const projectImgSrc = project.image_name
+                ? `/media/projects/${encodeURIComponent(project.image_name)}`
+                : '';
+              const hasRepo = isSafeHttpUrl(project.repo_url);
+
+              return (
+                <article
+                  key={project.id}
+                  className="vm-service-card vm-service-card-with-media"
+                >
+                  <div className="vm-card-index">
+                    {String(idx + 1).padStart(2, '0')}
                   </div>
-                </div>
-                <div className="vm-card-arrow" aria-hidden="true">
-                  <ArrowRight size={36} />
-                </div>
-              </article>
-            ))}
+                  <div>
+                    <h3 className="vm-card-title">{project.title}</h3>
+                    <p className="vm-card-meta-line">
+                      {project.category} · {project.metric} · {project.period}
+                    </p>
+                    <p className="vm-card-body">{project.summary}</p>
+                    <div className="vm-tag-row">
+                      {splitTags(project.stack).map((tech) => (
+                        <span key={tech} className="vm-pill-tag">
+                          {tech}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  {projectImgSrc || hasRepo ? (
+                    <div className="vm-card-media-col">
+                      {projectImgSrc && (
+                        <button
+                          type="button"
+                          className="vm-project-thumb-btn"
+                          aria-label={`View full image for ${project.title}`}
+                          onClick={() =>
+                            setExpandedProjectImage({
+                              src: projectImgSrc,
+                              title: project.title,
+                              meta: `${project.category} · ${project.period}`,
+                              repoUrl: hasRepo ? project.repo_url : undefined,
+                            })
+                          }
+                        >
+                          <img
+                            src={projectImgSrc}
+                            alt={`${project.title} visual preview`}
+                            className="vm-project-thumb"
+                          />
+                        </button>
+                      )}
+                      {hasRepo && (
+                        <a
+                          href={project.repo_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="vm-pill-tag vm-pill-tag-action vm-media-action-btn"
+                        >
+                          OPEN PROJECT <ArrowUpRight size={12} />
+                        </a>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="vm-card-arrow" aria-hidden="true">
+                      <ArrowRight size={36} />
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         </div>
       </section>
+
+      {/* PROJECT IMAGE BLURRED LIGHTBOX MODAL */}
+      {expandedProjectImage && (
+        <div
+          className="vm-lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${expandedProjectImage.title} full image preview`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setExpandedProjectImage(null);
+            }
+          }}
+        >
+          <div className="vm-lightbox-frame">
+            <div className="vm-lightbox-head">
+              <div>
+                <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.78 }}>
+                  {expandedProjectImage.meta}
+                </div>
+                <strong className="font-mono-meta" style={{ fontSize: '14px' }}>
+                  {expandedProjectImage.title}
+                </strong>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {expandedProjectImage.repoUrl && (
+                  <a
+                    href={expandedProjectImage.repoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="vm-btn-pill-light"
+                  >
+                    OPEN PROJECT <ArrowUpRight size={13} style={{ marginLeft: '4px' }} />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  aria-label="Close image popup"
+                  className="vm-btn-pill-light vm-btn-pill-outline-light"
+                  onClick={() => setExpandedProjectImage(null)}
+                >
+                  <X size={14} style={{ marginRight: '4px' }} />
+                  ESC
+                </button>
+              </div>
+            </div>
+            <img
+              src={expandedProjectImage.src}
+              alt={`${expandedProjectImage.title} full preview`}
+              className="vm-lightbox-img"
+            />
+          </div>
+        </div>
+      )}
 
       {/* 4. CERTIFICATIONS, CGPA & ACADEMICS */}
       <section
@@ -358,17 +432,18 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
 
             {/* Certificates & Badges */}
             {certificates.map((cert, idx) => {
-              const isImage =
-                Boolean(cert.file_mime?.startsWith('image/')) &&
-                Boolean(cert.file_name);
               const fileHref = cert.file_name
                 ? `/media/certificates/${encodeURIComponent(cert.file_name)}`
                 : '';
+              const logoSrc = cert.logo_name
+                ? `/media/logos/${encodeURIComponent(cert.logo_name)}`
+                : '';
+              const hasLink = isSafeHttpUrl(cert.credential_url);
 
               return (
                 <article
                   key={cert.id}
-                  className="vm-service-card vm-service-card-maroon"
+                  className="vm-service-card vm-service-card-maroon vm-service-card-with-media"
                 >
                   <div className="vm-card-index">
                     C{String(idx + 1).padStart(2, '0')}
@@ -392,59 +467,48 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                           {skill}
                         </span>
                       ))}
-                      {isSafeHttpUrl(cert.credential_url) && (
-                        <a
-                          href={cert.credential_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="vm-pill-tag vm-pill-tag-light-action"
-                        >
-                          VERIFY CREDENTIAL <ArrowUpRight size={12} />
-                        </a>
-                      )}
-                      {fileHref && (
-                        <a
-                          href={fileHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="vm-pill-tag vm-pill-tag-light-action"
-                        >
-                          <FileText size={12} />
-                          {cert.file_mime === 'application/pdf'
-                            ? 'OPEN PDF'
-                            : 'OPEN IMAGE'}
-                        </a>
-                      )}
-                      {isImage && (
-                        <button
-                          type="button"
-                          className="vm-pill-tag vm-pill-tag-light"
-                          style={{ background: 'transparent', cursor: 'pointer' }}
-                          onClick={() =>
-                            setPreviewCertId(
-                              previewCertId === cert.id ? null : cert.id
-                            )
-                          }
-                        >
-                          <ImageIcon size={12} />
-                          {previewCertId === cert.id
-                            ? 'HIDE PREVIEW'
-                            : 'PREVIEW'}
-                        </button>
-                      )}
                     </div>
-
-                    {isImage && previewCertId === cert.id && (
-                      <img
-                        src={fileHref}
-                        alt={`${cert.title} certificate`}
-                        className="vm-cert-thumb"
-                      />
-                    )}
                   </div>
-                  <div className="vm-card-arrow" aria-hidden="true">
-                    <ArrowRight size={36} />
-                  </div>
+                  {logoSrc || fileHref || hasLink ? (
+                    <div className="vm-card-media-col vm-card-media-col-cert">
+                      {logoSrc && (
+                        <img
+                          src={logoSrc}
+                          alt={`${cert.issuer} logo`}
+                          className="vm-cert-logo"
+                        />
+                      )}
+                      <div className="vm-cert-media-actions">
+                        {fileHref && (
+                          <a
+                            href={fileHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="vm-pill-tag vm-pill-tag-light-action vm-media-action-btn"
+                          >
+                            <FileText size={12} />
+                            {cert.file_mime === 'application/pdf'
+                              ? 'OPEN PDF'
+                              : 'OPEN FILE'}
+                          </a>
+                        )}
+                        {hasLink && (
+                          <a
+                            href={cert.credential_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="vm-pill-tag vm-pill-tag-light-action vm-media-action-btn"
+                          >
+                            VERIFY LINK <ArrowUpRight size={12} />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="vm-card-arrow" aria-hidden="true">
+                      <ArrowRight size={36} />
+                    </div>
+                  )}
                 </article>
               );
             })}

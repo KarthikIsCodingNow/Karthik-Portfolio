@@ -14,26 +14,66 @@ interface FrontendCustomizerStudioProps {
   onChangeDraft: (next: SiteCustomization) => void;
   onSave: () => Promise<void>;
   onResetAll: () => Promise<void>;
+  onUploadSiteAsset?: (
+    kind: 'portrait' | 'banner' | 'resume',
+    file: File
+  ) => Promise<string | null>;
   saving: boolean;
   initialQuery?: string;
 }
 
 const QUICK_SEARCH_TERMS = [
   'hero title',
+  'portrait',
+  'banner',
+  'resume',
   'colors',
+  'beige',
   'marquee',
   'internship',
   'social links',
-  'scroll ring',
-  'cta button',
 ];
+
+const ASSET_FIELD_META: Partial<
+  Record<
+    keyof SiteCustomization,
+    { kind: 'portrait' | 'banner' | 'resume'; accept: string; buttonLabel: string }
+  >
+> = {
+  heroPortraitUrl: {
+    kind: 'portrait',
+    accept: '.png,.jpg,.jpeg,.webp',
+    buttonLabel: 'UPLOAD PORTRAIT PNG / IMAGE',
+  },
+  heroBannerUrl: {
+    kind: 'banner',
+    accept: '.png,.jpg,.jpeg,.webp',
+    buttonLabel: 'UPLOAD HERO BANNER IMAGE',
+  },
+  resumePdfUrl: {
+    kind: 'resume',
+    accept: '.pdf',
+    buttonLabel: 'UPLOAD RESUME PDF',
+  },
+};
 
 export const FrontendCustomizerStudio: React.FC<
   FrontendCustomizerStudioProps
-> = ({ draft, onChangeDraft, onSave, onResetAll, saving, initialQuery = '' }) => {
+> = ({
+  draft,
+  onChangeDraft,
+  onSave,
+  onResetAll,
+  onUploadSiteAsset,
+  saving,
+  initialQuery = '',
+}) => {
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [activeCategory, setActiveCategory] =
     useState<CustomizerCategory>('all');
+  const [uploadingAssetKind, setUploadingAssetKind] = useState<string | null>(
+    null
+  );
 
   React.useEffect(() => {
     if (initialQuery) {
@@ -133,6 +173,12 @@ export const FrontendCustomizerStudio: React.FC<
           <span className="vm-pill-tag vm-pill-tag-light">
             SECONDARY {draft.secondaryBg.toUpperCase()}
           </span>
+          <span
+            className="vm-pill-tag vm-pill-tag-light"
+            style={{ borderColor: draft.accentColor, color: draft.accentColor }}
+          >
+            ACCENT {(draft.accentColor || '#D96B43').toUpperCase()}
+          </span>
         </div>
       </div>
 
@@ -222,13 +268,16 @@ export const FrontendCustomizerStudio: React.FC<
               style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}
               aria-pressed={
                 draft.primaryBg.toUpperCase() === preset.primaryBg &&
-                draft.secondaryBg.toUpperCase() === preset.secondaryBg
+                draft.secondaryBg.toUpperCase() === preset.secondaryBg &&
+                (draft.accentColor || '').toUpperCase() === preset.accentColor
               }
               onClick={() =>
                 onChangeDraft({
                   ...draft,
                   primaryBg: preset.primaryBg,
                   secondaryBg: preset.secondaryBg,
+                  accentColor: preset.accentColor,
+                  accentSecondary: preset.accentSecondary,
                 })
               }
             >
@@ -312,6 +361,14 @@ export const FrontendCustomizerStudio: React.FC<
                       onClick={() => updateField('secondaryBg', hex)}
                     >
                       2°
+                    </button>
+                    <button
+                      type="button"
+                      className="vm-filter-pill"
+                      style={{ padding: '1px 5px', fontSize: '9px' }}
+                      onClick={() => updateField('accentColor', hex)}
+                    >
+                      3°
                     </button>
                   </div>
                 ))}
@@ -436,21 +493,45 @@ export const FrontendCustomizerStudio: React.FC<
                   )}
 
                   {field.type === 'number' && (
-                    <input
-                      id={inputId}
-                      type="number"
-                      min={field.min}
-                      max={field.max}
-                      step={field.step}
-                      className="vm-input-light"
-                      value={Number(val)}
-                      onChange={(e) =>
-                        updateField(
-                          field.key,
-                          Number(e.target.value) as SiteCustomization[typeof field.key]
-                        )
-                      }
-                    />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      {field.key === 'heroPortraitScale' && (
+                        <input
+                          type="range"
+                          aria-label="Hero Portrait Scale Slider"
+                          min={field.min}
+                          max={field.max}
+                          step={field.step}
+                          value={Number(val)}
+                          onChange={(e) =>
+                            updateField(
+                              field.key,
+                              Number(e.target.value) as SiteCustomization[typeof field.key]
+                            )
+                          }
+                          style={{ flex: '1 1 auto' }}
+                        />
+                      )}
+                      <input
+                        id={inputId}
+                        type="number"
+                        min={field.min}
+                        max={field.max}
+                        step={field.step}
+                        className="vm-input-light"
+                        style={
+                          field.key === 'heroPortraitScale'
+                            ? { width: '92px', flexShrink: 0 }
+                            : undefined
+                        }
+                        value={Number(val)}
+                        onChange={(e) =>
+                          updateField(
+                            field.key,
+                            Number(e.target.value) as SiteCustomization[typeof field.key]
+                          )
+                        }
+                      />
+                    </div>
                   )}
 
                   {field.type === 'textarea' && (
@@ -470,19 +551,80 @@ export const FrontendCustomizerStudio: React.FC<
                   )}
 
                   {(field.type === 'text' || field.type === 'url') && (
-                    <input
-                      id={inputId}
-                      type={field.type}
-                      className="vm-input-light"
-                      placeholder={field.placeholder}
-                      value={String(val)}
-                      onChange={(e) =>
-                        updateField(
-                          field.key,
-                          e.target.value as SiteCustomization[typeof field.key]
-                        )
-                      }
-                    />
+                    <>
+                      <input
+                        id={inputId}
+                        type={field.type}
+                        className="vm-input-light"
+                        placeholder={field.placeholder}
+                        value={String(val)}
+                        onChange={(e) =>
+                          updateField(
+                            field.key,
+                            e.target.value as SiteCustomization[typeof field.key]
+                          )
+                        }
+                      />
+                      {ASSET_FIELD_META[field.key] && onUploadSiteAsset && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: '8px',
+                            alignItems: 'center',
+                            marginTop: '10px',
+                          }}
+                        >
+                          <label
+                            htmlFor={`${inputId}-upload`}
+                            className="vm-filter-pill"
+                            style={{ cursor: 'pointer' }}
+                          >
+                            {uploadingAssetKind === ASSET_FIELD_META[field.key]!.kind
+                              ? 'UPLOADING…'
+                              : ASSET_FIELD_META[field.key]!.buttonLabel}
+                            <input
+                              id={`${inputId}-upload`}
+                              type="file"
+                              accept={ASSET_FIELD_META[field.key]!.accept}
+                              style={{ display: 'none' }}
+                              disabled={uploadingAssetKind !== null}
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                const meta = ASSET_FIELD_META[field.key]!;
+                                setUploadingAssetKind(meta.kind);
+                                try {
+                                  const uploadedUrl = await onUploadSiteAsset(
+                                    meta.kind,
+                                    file
+                                  );
+                                  if (uploadedUrl) {
+                                    updateField(
+                                      field.key,
+                                      uploadedUrl as SiteCustomization[typeof field.key]
+                                    );
+                                  }
+                                } finally {
+                                  setUploadingAssetKind(null);
+                                }
+                              }}
+                            />
+                          </label>
+                          {String(val) && (
+                            <a
+                              href={String(val)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="vm-filter-pill"
+                            >
+                              OPEN FILE ↗
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </>
                   )}
 
                   {field.type === 'boolean' && (

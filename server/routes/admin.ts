@@ -22,6 +22,8 @@ import {
   idParamSchema,
   profileUpdateSchema,
   projectCreateSchema,
+  projectUpdateSchema,
+  siteAssetKindSchema,
 } from '../utils/validation.js';
 import {
   DEFAULT_CUSTOMIZATION,
@@ -31,9 +33,10 @@ import {
 } from '../utils/customization.js';
 import { recordAuditEvent, verifyAuditChain } from '../utils/audit.js';
 import {
-  deleteCertificateObject,
+  deleteStoredObject,
   isNeonObjectStorageConfigured,
-  uploadCertificateObject,
+  StorageFolder,
+  uploadStoredObject,
 } from '../utils/objectStorage.js';
 import { logInfo } from '../logger.js';
 
@@ -47,7 +50,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     storage: multer.memoryStorage(),
     limits: {
       fileSize: config.maxUploadBytes,
-      files: 1,
+      files: 2,
     },
   });
 
@@ -72,13 +75,15 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
 
     const certificates = await db.queryAll(
       `SELECT id, title, kind, issuer, issued_date, credential_id, credential_url,
-              description, skills, file_name, file_mime, file_size, created_at
+              description, skills, file_name, file_mime, file_size,
+              logo_name, logo_mime, logo_size, created_at
        FROM certificates WHERE owner_id = ? ORDER BY id DESC`,
       [ownerId]
     );
 
     const projects = await db.queryAll(
-      `SELECT id, title, period, category, summary, stack, metric, repo_url, sort_order
+      `SELECT id, title, period, category, summary, stack, metric, repo_url,
+              image_name, image_mime, image_size, sort_order
        FROM projects WHERE owner_id = ? ORDER BY sort_order ASC, id DESC`,
       [ownerId]
     );
@@ -329,24 +334,39 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     }
   );
 
-  async function storeUploadedCertificateFile(
+  async function storeUploadedAsset(
+    folder: StorageFolder,
     file: Express.Multer.File,
-    nowIso: string
+    nowIso: string,
+    allowedFormats: ReadonlyArray<'pdf' | 'png' | 'jpg' | 'webp'> = [
+      'pdf',
+      'png',
+      'jpg',
+      'webp',
+    ]
   ): Promise<{ safeFileName: string; fileMime: string; fileSize: number }> {
-    const validated = validateUploadedFile(file, config.maxUploadBytes);
+    const validated = validateUploadedFile(
+      file,
+      config.maxUploadBytes,
+      allowedFormats
+    );
     const safeFileName = validated.safeFilename;
     const fileMime = validated.mimeType;
     const fileSize = validated.sizeBytes;
 
     // Primary cloud storage: Neon Object Storage (S3) when configured
-    if (isNeonObjectStorageConfigured()) {
-      await uploadCertificateObject(safeFileName, file.buffer, fileMime);
-    } else {
-      // Fallback persistent database storage (works on Vercel Postgres & local SQLite)
+    const usedS3 = isNeonObjectStorageConfigured();
+    if (usedS3) {
+      await uploadStoredObject(folder, safeFileName, file.buffer, fileMime);
+    }
+
+    // Persistent DB fallback (or 0-byte authorization record for 'site' when backed by S3)
+    if (!usedS3 || folder === 'site') {
+      const storedBytes = usedS3 ? Buffer.alloc(0) : file.buffer;
       await db.execute(
-        `INSERT INTO certificate_files (file_name, file_mime, file_size, data, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
-        [safeFileName, fileMime, fileSize, file.buffer, nowIso]
+        `INSERT INTO uploaded_assets (file_name, category, file_mime, file_size, data, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [safeFileName, folder, fileMime, fileSize, storedBytes, nowIso]
       );
     }
 
@@ -359,17 +379,25 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     return { safeFileName, fileMime, fileSize };
   }
 
-  async function removeStoredCertificateFile(fileName: string): Promise<void> {
+  async function removeStoredAsset(
+    folder: StorageFolder,
+    fileName: string
+  ): Promise<void> {
     if (isNeonObjectStorageConfigured()) {
       try {
-        await deleteCertificateObject(fileName);
+        await deleteStoredObject(folder, fileName);
       } catch {
         // Ignore missing remote object on delete cleanup
       }
     }
-    await db.execute('DELETE FROM certificate_files WHERE file_name = ?', [
+    await db.execute('DELETE FROM uploaded_assets WHERE file_name = ?', [
       fileName,
     ]);
+    if (folder === 'certificates') {
+      await db.execute('DELETE FROM certificate_files WHERE file_name = ?', [
+        fileName,
+      ]);
+    }
     if (!config.isServerless) {
       const safePath = resolveSafeUploadPath(config.uploadDir, fileName);
       if (safePath && fs.existsSync(safePath)) {
@@ -378,10 +406,19 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     }
   }
 
+  const IMAGE_FORMATS: ReadonlyArray<'png' | 'jpg' | 'webp'> = [
+    'png',
+    'jpg',
+    'webp',
+  ];
+
   router.post(
     '/certificates',
     requirePermission('certificates:write'),
-    upload.single('file'),
+    upload.fields([
+      { name: 'file', maxCount: 1 },
+      { name: 'logo', maxCount: 1 },
+    ]),
     async (req, res) => {
       const parsed = certificateCreateSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -392,24 +429,46 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         return;
       }
 
+      const uploadedMap = (req.files || {}) as Record<
+        string,
+        Express.Multer.File[] | undefined
+      >;
+      const certFile = uploadedMap.file?.[0];
+      const logoFile = uploadedMap.logo?.[0];
+
       let safeFileName: string | null = null;
       let fileMime: string | null = null;
       let fileSize: number | null = null;
+      let logoName: string | null = null;
+      let logoMime: string | null = null;
+      let logoSize: number | null = null;
       const nowIso = new Date().toISOString();
 
-      if (req.file) {
-        try {
-          const stored = await storeUploadedCertificateFile(req.file, nowIso);
+      try {
+        if (certFile) {
+          const stored = await storeUploadedAsset('certificates', certFile, nowIso);
           safeFileName = stored.safeFileName;
           fileMime = stored.fileMime;
           fileSize = stored.fileSize;
-        } catch (err) {
-          res.status(400).json({
-            error:
-              err instanceof Error ? err.message : 'File validation failed.',
-          });
-          return;
         }
+        if (logoFile) {
+          const storedLogo = await storeUploadedAsset(
+            'logos',
+            logoFile,
+            nowIso,
+            IMAGE_FORMATS
+          );
+          logoName = storedLogo.safeFileName;
+          logoMime = storedLogo.fileMime;
+          logoSize = storedLogo.fileSize;
+        }
+      } catch (err) {
+        if (safeFileName) await removeStoredAsset('certificates', safeFileName);
+        if (logoName) await removeStoredAsset('logos', logoName);
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'File validation failed.',
+        });
+        return;
       }
 
       const ownerId = req.user!.id;
@@ -417,8 +476,9 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         `INSERT INTO certificates (
           owner_id, title, kind, issuer, issued_date,
           credential_id, credential_url, description, skills,
-          file_name, file_mime, file_size, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          file_name, file_mime, file_size,
+          logo_name, logo_mime, logo_size, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           ownerId,
           parsed.data.title,
@@ -432,6 +492,9 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
           safeFileName,
           fileMime,
           fileSize,
+          logoName,
+          logoMime,
+          logoSize,
           nowIso,
         ]
       );
@@ -445,22 +508,27 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
           title: parsed.data.title,
           issuer: parsed.data.issuer,
           fileName: safeFileName,
+          logoName,
         },
       });
 
       logInfo('certificate_created', {
         certId: createdId,
         hasFile: Boolean(safeFileName),
+        hasLogo: Boolean(logoName),
       });
 
-      res.status(201).json({ id: createdId, fileName: safeFileName });
+      res.status(201).json({ id: createdId, fileName: safeFileName, logoName });
     }
   );
 
   router.patch(
     '/certificates/:id',
     requirePermission('certificates:write'),
-    upload.single('file'),
+    upload.fields([
+      { name: 'file', maxCount: 1 },
+      { name: 'logo', maxCount: 1 },
+    ]),
     async (req, res) => {
       const parsedId = idParamSchema.safeParse(req.params);
       if (!parsedId.success) {
@@ -491,9 +559,13 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         file_name: string | null;
         file_mime: string | null;
         file_size: number | null;
+        logo_name: string | null;
+        logo_mime: string | null;
+        logo_size: number | null;
       }>(
         `SELECT id, title, kind, issuer, issued_date, credential_id, credential_url,
-                description, skills, file_name, file_mime, file_size
+                description, skills, file_name, file_mime, file_size,
+                logo_name, logo_mime, logo_size
          FROM certificates WHERE id = ? AND owner_id = ? LIMIT 1`,
         [parsedId.data.id, ownerId]
       );
@@ -503,42 +575,79 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         return;
       }
 
+      const uploadedMap = (req.files || {}) as Record<
+        string,
+        Express.Multer.File[] | undefined
+      >;
+      const certFile = uploadedMap.file?.[0];
+      const logoFile = uploadedMap.logo?.[0];
+
       let nextFileName: string | null = existing.file_name;
       let nextFileMime: string | null = existing.file_mime;
       let nextFileSize: number | null = existing.file_size;
       let oldFileToDelete: string | null = null;
+
+      let nextLogoName: string | null = existing.logo_name;
+      let nextLogoMime: string | null = existing.logo_mime;
+      let nextLogoSize: number | null = existing.logo_size;
+      let oldLogoToDelete: string | null = null;
+
       const nowIso = new Date().toISOString();
 
-      if (req.file) {
-        try {
-          const stored = await storeUploadedCertificateFile(req.file, nowIso);
+      try {
+        if (certFile) {
+          const stored = await storeUploadedAsset('certificates', certFile, nowIso);
           nextFileName = stored.safeFileName;
           nextFileMime = stored.fileMime;
           nextFileSize = stored.fileSize;
           if (existing.file_name && existing.file_name !== nextFileName) {
             oldFileToDelete = existing.file_name;
           }
-        } catch (err) {
-          res.status(400).json({
-            error:
-              err instanceof Error ? err.message : 'File validation failed.',
-          });
-          return;
+        } else if (parsed.data.removeFile === 'true') {
+          nextFileName = null;
+          nextFileMime = null;
+          nextFileSize = null;
+          if (existing.file_name) oldFileToDelete = existing.file_name;
         }
-      } else if (parsed.data.removeFile === 'true') {
-        nextFileName = null;
-        nextFileMime = null;
-        nextFileSize = null;
-        if (existing.file_name) {
-          oldFileToDelete = existing.file_name;
+
+        if (logoFile) {
+          const storedLogo = await storeUploadedAsset(
+            'logos',
+            logoFile,
+            nowIso,
+            IMAGE_FORMATS
+          );
+          nextLogoName = storedLogo.safeFileName;
+          nextLogoMime = storedLogo.fileMime;
+          nextLogoSize = storedLogo.fileSize;
+          if (existing.logo_name && existing.logo_name !== nextLogoName) {
+            oldLogoToDelete = existing.logo_name;
+          }
+        } else if (parsed.data.removeLogo === 'true') {
+          nextLogoName = null;
+          nextLogoMime = null;
+          nextLogoSize = null;
+          if (existing.logo_name) oldLogoToDelete = existing.logo_name;
         }
+      } catch (err) {
+        if (nextFileName && nextFileName !== existing.file_name) {
+          await removeStoredAsset('certificates', nextFileName);
+        }
+        if (nextLogoName && nextLogoName !== existing.logo_name) {
+          await removeStoredAsset('logos', nextLogoName);
+        }
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'File validation failed.',
+        });
+        return;
       }
 
       await db.execute(
         `UPDATE certificates
          SET title = ?, kind = ?, issuer = ?, issued_date = ?,
              credential_id = ?, credential_url = ?, description = ?, skills = ?,
-             file_name = ?, file_mime = ?, file_size = ?
+             file_name = ?, file_mime = ?, file_size = ?,
+             logo_name = ?, logo_mime = ?, logo_size = ?
          WHERE id = ? AND owner_id = ?`,
         [
           parsed.data.title,
@@ -552,14 +661,16 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
           nextFileName,
           nextFileMime,
           nextFileSize,
+          nextLogoName,
+          nextLogoMime,
+          nextLogoSize,
           parsedId.data.id,
           ownerId,
         ]
       );
 
-      if (oldFileToDelete) {
-        await removeStoredCertificateFile(oldFileToDelete);
-      }
+      if (oldFileToDelete) await removeStoredAsset('certificates', oldFileToDelete);
+      if (oldLogoToDelete) await removeStoredAsset('logos', oldLogoToDelete);
 
       await recordAuditEvent(db, {
         userId: ownerId,
@@ -570,20 +681,27 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
           title: existing.title,
           issuer: existing.issuer,
           fileName: existing.file_name,
+          logoName: existing.logo_name,
         },
         after: {
           title: parsed.data.title,
           issuer: parsed.data.issuer,
           fileName: nextFileName,
+          logoName: nextLogoName,
         },
       });
 
       logInfo('certificate_updated', {
         certId: parsedId.data.id,
         hasFile: Boolean(nextFileName),
+        hasLogo: Boolean(nextLogoName),
       });
 
-      res.json({ id: parsedId.data.id, fileName: nextFileName });
+      res.json({
+        id: parsedId.data.id,
+        fileName: nextFileName,
+        logoName: nextLogoName,
+      });
     }
   );
 
@@ -602,8 +720,9 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         id: number;
         title: string;
         file_name: string | null;
+        logo_name: string | null;
       }>(
-        'SELECT id, title, file_name FROM certificates WHERE id = ? AND owner_id = ? LIMIT 1',
+        'SELECT id, title, file_name, logo_name FROM certificates WHERE id = ? AND owner_id = ? LIMIT 1',
         [parsedId.data.id, ownerId]
       );
 
@@ -618,7 +737,10 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       );
 
       if (existing.file_name) {
-        await removeStoredCertificateFile(existing.file_name);
+        await removeStoredAsset('certificates', existing.file_name);
+      }
+      if (existing.logo_name) {
+        await removeStoredAsset('logos', existing.logo_name);
       }
 
       await recordAuditEvent(db, {
@@ -636,6 +758,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
   router.post(
     '/projects',
     requirePermission('projects:write'),
+    upload.single('image'),
     async (req, res) => {
       const parsed = projectCreateSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -645,10 +768,37 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         return;
       }
 
+      let imageName: string | null = null;
+      let imageMime: string | null = null;
+      let imageSize: number | null = null;
+      const nowIso = new Date().toISOString();
+
+      if (req.file) {
+        try {
+          const stored = await storeUploadedAsset(
+            'projects',
+            req.file,
+            nowIso,
+            IMAGE_FORMATS
+          );
+          imageName = stored.safeFileName;
+          imageMime = stored.fileMime;
+          imageSize = stored.fileSize;
+        } catch (err) {
+          res.status(400).json({
+            error:
+              err instanceof Error ? err.message : 'Project image validation failed.',
+          });
+          return;
+        }
+      }
+
       const ownerId = req.user!.id;
       const createdId = await db.insertReturningId(
-        `INSERT INTO projects (owner_id, title, period, category, summary, stack, metric, repo_url, sort_order, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        `INSERT INTO projects (
+          owner_id, title, period, category, summary, stack, metric, repo_url,
+          image_name, image_mime, image_size, sort_order, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
         [
           ownerId,
           parsed.data.title,
@@ -658,7 +808,10 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
           parsed.data.stack,
           parsed.data.metric,
           parsed.data.repoUrl,
-          new Date().toISOString(),
+          imageName,
+          imageMime,
+          imageSize,
+          nowIso,
         ]
       );
 
@@ -667,10 +820,120 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         action: 'project_added',
         resourceType: 'projects',
         resourceId: String(createdId),
-        after: { title: parsed.data.title },
+        after: { title: parsed.data.title, imageName },
       });
 
-      res.status(201).json({ id: createdId });
+      res.status(201).json({ id: createdId, imageName });
+    }
+  );
+
+  router.patch(
+    '/projects/:id',
+    requirePermission('projects:write'),
+    upload.single('image'),
+    async (req, res) => {
+      const parsedId = idParamSchema.safeParse(req.params);
+      if (!parsedId.success) {
+        res.status(400).json({ error: 'Invalid project identifier.' });
+        return;
+      }
+
+      const parsed = projectUpdateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message || 'Invalid project data.',
+        });
+        return;
+      }
+
+      const ownerId = req.user!.id;
+      const existing = await db.queryOne<{
+        id: number;
+        title: string;
+        image_name: string | null;
+        image_mime: string | null;
+        image_size: number | null;
+      }>(
+        'SELECT id, title, image_name, image_mime, image_size FROM projects WHERE id = ? AND owner_id = ? LIMIT 1',
+        [parsedId.data.id, ownerId]
+      );
+
+      if (!existing) {
+        res.status(404).json({ error: 'Project not found.' });
+        return;
+      }
+
+      let nextImageName: string | null = existing.image_name;
+      let nextImageMime: string | null = existing.image_mime;
+      let nextImageSize: number | null = existing.image_size;
+      let oldImageToDelete: string | null = null;
+      const nowIso = new Date().toISOString();
+
+      if (req.file) {
+        try {
+          const stored = await storeUploadedAsset(
+            'projects',
+            req.file,
+            nowIso,
+            IMAGE_FORMATS
+          );
+          nextImageName = stored.safeFileName;
+          nextImageMime = stored.fileMime;
+          nextImageSize = stored.fileSize;
+          if (existing.image_name && existing.image_name !== nextImageName) {
+            oldImageToDelete = existing.image_name;
+          }
+        } catch (err) {
+          res.status(400).json({
+            error:
+              err instanceof Error ? err.message : 'Project image validation failed.',
+          });
+          return;
+        }
+      } else if (parsed.data.removeImage === 'true') {
+        nextImageName = null;
+        nextImageMime = null;
+        nextImageSize = null;
+        if (existing.image_name) {
+          oldImageToDelete = existing.image_name;
+        }
+      }
+
+      await db.execute(
+        `UPDATE projects
+         SET title = ?, period = ?, category = ?, summary = ?, stack = ?, metric = ?, repo_url = ?,
+             image_name = ?, image_mime = ?, image_size = ?
+         WHERE id = ? AND owner_id = ?`,
+        [
+          parsed.data.title,
+          parsed.data.period,
+          parsed.data.category,
+          parsed.data.summary,
+          parsed.data.stack,
+          parsed.data.metric,
+          parsed.data.repoUrl,
+          nextImageName,
+          nextImageMime,
+          nextImageSize,
+          parsedId.data.id,
+          ownerId,
+        ]
+      );
+
+      if (oldImageToDelete) {
+        await removeStoredAsset('projects', oldImageToDelete);
+      }
+
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'project_updated',
+        resourceType: 'projects',
+        resourceId: String(parsedId.data.id),
+        before: { title: existing.title, imageName: existing.image_name },
+        after: { title: parsed.data.title, imageName: nextImageName },
+      });
+
+      res.json({ id: parsedId.data.id, imageName: nextImageName });
     }
   );
 
@@ -685,8 +948,12 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       }
 
       const ownerId = req.user!.id;
-      const before = await db.queryOne(
-        'SELECT id, title FROM projects WHERE id = ? AND owner_id = ? LIMIT 1',
+      const before = await db.queryOne<{
+        id: number;
+        title: string;
+        image_name: string | null;
+      }>(
+        'SELECT id, title, image_name FROM projects WHERE id = ? AND owner_id = ? LIMIT 1',
         [parsedId.data.id, ownerId]
       );
 
@@ -700,6 +967,10 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         return;
       }
 
+      if (before?.image_name) {
+        await removeStoredAsset('projects', before.image_name);
+      }
+
       await recordAuditEvent(db, {
         userId: ownerId,
         action: 'project_deleted',
@@ -709,6 +980,53 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       });
 
       res.json({ deleted: true });
+    }
+  );
+
+  router.post(
+    '/site-asset',
+    requirePermission('customization:write'),
+    upload.single('file'),
+    async (req, res) => {
+      const parsedKind = siteAssetKindSchema.safeParse(req.body);
+      if (!parsedKind.success) {
+        res.status(400).json({ error: 'Invalid site asset type.' });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: 'No file provided.' });
+        return;
+      }
+
+      const allowedFormats: ReadonlyArray<'pdf' | 'png' | 'jpg' | 'webp'> =
+        parsedKind.data.kind === 'resume' ? ['pdf'] : IMAGE_FORMATS;
+
+      try {
+        const stored = await storeUploadedAsset(
+          'site',
+          req.file,
+          new Date().toISOString(),
+          allowedFormats
+        );
+        const url = `/media/site/${encodeURIComponent(stored.safeFileName)}`;
+        await recordAuditEvent(db, {
+          userId: req.user!.id,
+          action: 'site_asset_uploaded',
+          resourceType: 'site_customization',
+          resourceId: parsedKind.data.kind,
+          after: { url, mime: stored.fileMime },
+        });
+        res.status(201).json({
+          kind: parsedKind.data.kind,
+          fileName: stored.safeFileName,
+          url,
+        });
+      } catch (err) {
+        res.status(400).json({
+          error:
+            err instanceof Error ? err.message : 'Asset validation failed.',
+        });
+      }
     }
   );
 

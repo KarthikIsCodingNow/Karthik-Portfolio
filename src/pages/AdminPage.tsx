@@ -127,8 +127,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [certSkills, setCertSkills] = useState('');
   const [certDesc, setCertDesc] = useState('');
   const [certFile, setCertFile] = useState<File | null>(null);
+  const [certLogo, setCertLogo] = useState<File | null>(null);
   const [certSubmitting, setCertSubmitting] = useState(false);
   const certFileInputRef = useRef<HTMLInputElement | null>(null);
+  const certLogoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Edit existing certification state
   const [editingCertId, setEditingCertId] = useState<number | null>(null);
@@ -142,8 +144,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [editCertDesc, setEditCertDesc] = useState('');
   const [editCertFile, setEditCertFile] = useState<File | null>(null);
   const [editCertRemoveFile, setEditCertRemoveFile] = useState(false);
+  const [editCertLogo, setEditCertLogo] = useState<File | null>(null);
+  const [editCertRemoveLogo, setEditCertRemoveLogo] = useState(false);
   const [editCertSubmitting, setEditCertSubmitting] = useState(false);
   const editCertFileInputRef = useRef<HTMLInputElement | null>(null);
+  const editCertLogoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Projects state
   const [projTitle, setProjTitle] = useState('');
@@ -153,6 +158,23 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [projStack, setProjStack] = useState('');
   const [projRepoUrl, setProjRepoUrl] = useState('');
   const [projSummary, setProjSummary] = useState('');
+  const [projImage, setProjImage] = useState<File | null>(null);
+  const [projSubmitting, setProjSubmitting] = useState(false);
+  const projImageInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Edit existing project state
+  const [editingProjId, setEditingProjId] = useState<number | null>(null);
+  const [editProjTitle, setEditProjTitle] = useState('');
+  const [editProjPeriod, setEditProjPeriod] = useState('');
+  const [editProjCategory, setEditProjCategory] = useState('');
+  const [editProjMetric, setEditProjMetric] = useState('');
+  const [editProjStack, setEditProjStack] = useState('');
+  const [editProjRepoUrl, setEditProjRepoUrl] = useState('');
+  const [editProjSummary, setEditProjSummary] = useState('');
+  const [editProjImage, setEditProjImage] = useState<File | null>(null);
+  const [editProjRemoveImage, setEditProjRemoveImage] = useState(false);
+  const [editProjSubmitting, setEditProjSubmitting] = useState(false);
+  const editProjImageInputRef = useRef<HTMLInputElement | null>(null);
 
   // Password rotation & customizer state
   const [currPass, setCurrPass] = useState('');
@@ -506,6 +528,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     description: string;
     file: File | null;
     removeFile?: boolean;
+    logo: File | null;
+    removeLogo?: boolean;
   }): FormData => {
     const trimmedUrl = fields.credentialUrl.trim();
     const normalizedUrl =
@@ -527,6 +551,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     } else if (fields.removeFile) {
       formData.append('removeFile', 'true');
     }
+    if (fields.logo) {
+      formData.append('logo', fields.logo);
+    } else if (fields.removeLogo) {
+      formData.append('removeLogo', 'true');
+    }
     return formData;
   };
 
@@ -535,7 +564,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     clearFeedback();
 
     if (certFile && certFile.size > MAX_UPLOAD_BYTES) {
-      setErrorMsg('FILE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
+      setErrorMsg('CERTIFICATE FILE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
+      return;
+    }
+    if (certLogo && certLogo.size > MAX_UPLOAD_BYTES) {
+      setErrorMsg('LOGO IMAGE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return;
     }
 
@@ -552,6 +585,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         skills: certSkills,
         description: certDesc,
         file: certFile,
+        logo: certLogo,
       });
 
       const res = await fetch('/api/admin/certificates', {
@@ -573,9 +607,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       setCertSkills('');
       setCertDesc('');
       setCertFile(null);
-      if (certFileInputRef.current) {
-        certFileInputRef.current.value = '';
-      }
+      setCertLogo(null);
+      if (certFileInputRef.current) certFileInputRef.current.value = '';
+      if (certLogoInputRef.current) certLogoInputRef.current.value = '';
       await loadOverview();
       await onPortfolioUpdated();
       setStatusMsg('CERTIFICATE / BADGE PUBLISHED TO LIVE PORTFOLIO.');
@@ -599,18 +633,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setEditCertDesc(cert.description || '');
     setEditCertFile(null);
     setEditCertRemoveFile(false);
-    if (editCertFileInputRef.current) {
-      editCertFileInputRef.current.value = '';
-    }
+    setEditCertLogo(null);
+    setEditCertRemoveLogo(false);
+    if (editCertFileInputRef.current) editCertFileInputRef.current.value = '';
+    if (editCertLogoInputRef.current) editCertLogoInputRef.current.value = '';
   };
 
   const cancelEditCertificate = () => {
     setEditingCertId(null);
     setEditCertFile(null);
     setEditCertRemoveFile(false);
-    if (editCertFileInputRef.current) {
-      editCertFileInputRef.current.value = '';
-    }
+    setEditCertLogo(null);
+    setEditCertRemoveLogo(false);
+    if (editCertFileInputRef.current) editCertFileInputRef.current.value = '';
+    if (editCertLogoInputRef.current) editCertLogoInputRef.current.value = '';
   };
 
   const handleSaveCertificateEdit = async (e: React.FormEvent, certId: number) => {
@@ -619,6 +655,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
     if (editCertFile && editCertFile.size > MAX_UPLOAD_BYTES) {
       setErrorMsg('REPLACEMENT FILE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
+      return;
+    }
+    if (editCertLogo && editCertLogo.size > MAX_UPLOAD_BYTES) {
+      setErrorMsg('REPLACEMENT LOGO EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return;
     }
 
@@ -636,6 +676,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         description: editCertDesc,
         file: editCertFile,
         removeFile: editCertRemoveFile,
+        logo: editCertLogo,
+        removeLogo: editCertRemoveLogo,
       });
 
       const res = await fetch(`/api/admin/certificates/${certId}`, {
@@ -681,33 +723,66 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setStatusMsg('CERTIFICATE REMOVED.');
   };
 
+  const buildProjectFormData = (fields: {
+    title: string;
+    period: string;
+    category: string;
+    metric: string;
+    stack: string;
+    repoUrl: string;
+    summary: string;
+    image: File | null;
+    removeImage?: boolean;
+  }): FormData => {
+    const trimmedRepo = fields.repoUrl.trim();
+    const normalizedRepo =
+      trimmedRepo && !/^https?:\/\//i.test(trimmedRepo)
+        ? `https://${trimmedRepo}`
+        : trimmedRepo;
+
+    const formData = new FormData();
+    formData.append('title', fields.title.trim());
+    formData.append('period', fields.period.trim());
+    formData.append('category', fields.category.trim());
+    formData.append('metric', fields.metric.trim());
+    formData.append('stack', fields.stack.trim());
+    formData.append('repoUrl', normalizedRepo);
+    formData.append('summary', fields.summary.trim());
+    if (fields.image) {
+      formData.append('image', fields.image);
+    } else if (fields.removeImage) {
+      formData.append('removeImage', 'true');
+    }
+    return formData;
+  };
+
   const handleAddProject = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
+    if (projImage && projImage.size > MAX_UPLOAD_BYTES) {
+      setErrorMsg('PROJECT IMAGE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
+      return;
+    }
+
+    setProjSubmitting(true);
     try {
       const token = csrfToken || (await refreshCsrf()).csrfToken;
-      const trimmedRepo = projRepoUrl.trim();
-      const normalizedRepo =
-        trimmedRepo && !/^https?:\/\//i.test(trimmedRepo)
-          ? `https://${trimmedRepo}`
-          : trimmedRepo;
+      const formData = buildProjectFormData({
+        title: projTitle,
+        period: projPeriod,
+        category: projCategory,
+        metric: projMetric,
+        stack: projStack,
+        repoUrl: projRepoUrl,
+        summary: projSummary,
+        image: projImage,
+      });
 
       const res = await fetch('/api/admin/projects', {
         method: 'POST',
         credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': token,
-        },
-        body: JSON.stringify({
-          title: projTitle,
-          period: projPeriod,
-          category: projCategory,
-          metric: projMetric,
-          stack: projStack,
-          repoUrl: normalizedRepo,
-          summary: projSummary,
-        }),
+        headers: { 'X-CSRF-Token': token },
+        body: formData,
       });
       const data = (await safeParseJson(res)) as { error?: string };
       if (!res.ok) {
@@ -719,24 +794,100 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       setProjStack('');
       setProjRepoUrl('');
       setProjSummary('');
+      setProjImage(null);
+      if (projImageInputRef.current) projImageInputRef.current.value = '';
       await loadOverview();
       await onPortfolioUpdated();
       setStatusMsg('PROJECT ADDED TO PUBLIC PORTFOLIO.');
     } catch {
       setErrorMsg('NETWORK ERROR ADDING PROJECT.');
+    } finally {
+      setProjSubmitting(false);
+    }
+  };
+
+  const startEditProject = (project: ProjectItem) => {
+    clearFeedback();
+    setEditingProjId(project.id);
+    setEditProjTitle(project.title);
+    setEditProjPeriod(project.period);
+    setEditProjCategory(project.category);
+    setEditProjMetric(project.metric);
+    setEditProjStack(project.stack);
+    setEditProjRepoUrl(project.repo_url || '');
+    setEditProjSummary(project.summary);
+    setEditProjImage(null);
+    setEditProjRemoveImage(false);
+    if (editProjImageInputRef.current) editProjImageInputRef.current.value = '';
+  };
+
+  const cancelEditProject = () => {
+    setEditingProjId(null);
+    setEditProjImage(null);
+    setEditProjRemoveImage(false);
+    if (editProjImageInputRef.current) editProjImageInputRef.current.value = '';
+  };
+
+  const handleSaveProjectEdit = async (e: React.FormEvent, projectId: number) => {
+    e.preventDefault();
+    clearFeedback();
+    if (editProjImage && editProjImage.size > MAX_UPLOAD_BYTES) {
+      setErrorMsg('PROJECT IMAGE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
+      return;
+    }
+
+    setEditProjSubmitting(true);
+    try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      const formData = buildProjectFormData({
+        title: editProjTitle,
+        period: editProjPeriod,
+        category: editProjCategory,
+        metric: editProjMetric,
+        stack: editProjStack,
+        repoUrl: editProjRepoUrl,
+        summary: editProjSummary,
+        image: editProjImage,
+        removeImage: editProjRemoveImage,
+      });
+
+      const res = await fetch(`/api/admin/projects/${projectId}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'X-CSRF-Token': token },
+        body: formData,
+      });
+      const data = (await safeParseJson(res)) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Failed to update project.');
+        return;
+      }
+
+      cancelEditProject();
+      await loadOverview();
+      await onPortfolioUpdated();
+      setStatusMsg('PROJECT UPDATED ON LIVE PORTFOLIO.');
+    } catch {
+      setErrorMsg('NETWORK OR UPLOAD ERROR WHILE UPDATING PROJECT.');
+    } finally {
+      setEditProjSubmitting(false);
     }
   };
 
   const handleDeleteProject = async (id: number) => {
     clearFeedback();
+    const token = csrfToken || (await refreshCsrf()).csrfToken;
     const res = await fetch(`/api/admin/projects/${id}`, {
       method: 'DELETE',
       credentials: 'include',
-      headers: { 'X-CSRF-Token': csrfToken },
+      headers: { 'X-CSRF-Token': token },
     });
     if (!res.ok) {
       setErrorMsg('Unable to delete project.');
       return;
+    }
+    if (editingProjId === id) {
+      cancelEditProject();
     }
     await loadOverview();
     await onPortfolioUpdated();
@@ -891,6 +1042,44 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       setStatusMsg('FRONTEND AESTHETICS & COPY SAVED TO LIVE PORTFOLIO.');
     } finally {
       setSavingCustom(false);
+    }
+  };
+
+  const handleUploadSiteAsset = async (
+    kind: 'portrait' | 'banner' | 'resume',
+    file: File
+  ): Promise<string | null> => {
+    clearFeedback();
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setErrorMsg('ASSET EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
+      return null;
+    }
+    try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      const formData = new FormData();
+      formData.append('kind', kind);
+      formData.append('file', file);
+      const res = await fetch('/api/admin/site-asset', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-CSRF-Token': token },
+        body: formData,
+      });
+      const data = (await safeParseJson(res)) as {
+        url?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.url) {
+        setErrorMsg(data.error || 'Unable to upload asset.');
+        return null;
+      }
+      setStatusMsg(
+        `${kind.toUpperCase()} ASSET UPLOADED — CLICK "SAVE & PUBLISH" TO APPLY LIVE.`
+      );
+      return data.url;
+    } catch {
+      setErrorMsg('NETWORK OR UPLOAD ERROR WHILE UPLOADING ASSET.');
+      return null;
     }
   };
 
@@ -1989,6 +2178,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   onChange={(e) => setCertFile(e.target.files?.[0] || null)}
                 />
               </div>
+              <div className="vm-field-group">
+                <label htmlFor="cert-logo" className="vm-field-label">
+                  SMALL ISSUER / COURSE LOGO IMAGE (PNG/JPG/WEBP, OPTIONAL, MAX 4 MB)
+                </label>
+                <input
+                  ref={certLogoInputRef}
+                  id="cert-logo"
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.webp"
+                  className="vm-input-light"
+                  onChange={(e) => setCertLogo(e.target.files?.[0] || null)}
+                />
+              </div>
               <button
                 type="submit"
                 disabled={certSubmitting}
@@ -2204,6 +2406,64 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             </label>
                           )}
                         </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-cert-logo-${cert.id}`}
+                            className="vm-field-label"
+                          >
+                            {cert.logo_name
+                              ? 'REPLACE COURSE / ISSUER LOGO (PNG/JPG/WEBP, MAX 4 MB)'
+                              : 'ATTACH SMALL COURSE / ISSUER LOGO (PNG/JPG/WEBP, MAX 4 MB)'}
+                          </label>
+                          <div
+                            className="font-mono-meta"
+                            style={{ fontSize: '11px', marginBottom: '8px' }}
+                          >
+                            {cert.logo_name ? (
+                              <>
+                                CURRENT LOGO:{' '}
+                                <a
+                                  href={`/media/logos/${encodeURIComponent(
+                                    cert.logo_name
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="vm-pill-tag vm-pill-tag-light-action"
+                                >
+                                  INSPECT LOGO ↗
+                                </a>
+                              </>
+                            ) : (
+                              'CURRENT LOGO: NONE UPLOADED YET'
+                            )}
+                          </div>
+                          <input
+                            ref={editCertLogoInputRef}
+                            id={`edit-cert-logo-${cert.id}`}
+                            type="file"
+                            accept=".png,.jpg,.jpeg,.webp"
+                            className="vm-input-dark"
+                            onChange={(e) => {
+                              const picked = e.target.files?.[0] || null;
+                              setEditCertLogo(picked);
+                              if (picked) {
+                                setEditCertRemoveLogo(false);
+                              }
+                            }}
+                          />
+                          {cert.logo_name && !editCertLogo && (
+                            <label className="vm-checkbox-inline">
+                              <input
+                                type="checkbox"
+                                checked={editCertRemoveLogo}
+                                onChange={(e) =>
+                                  setEditCertRemoveLogo(e.target.checked)
+                                }
+                              />
+                              REMOVE CURRENT LOGO ON SAVE
+                            </label>
+                          )}
+                        </div>
                         <div className="vm-admin-row-actions">
                           <button
                             type="submit"
@@ -2240,18 +2500,32 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                               ID: {cert.credential_id}
                             </div>
                           )}
-                          {cert.file_name && (
-                            <div style={{ marginTop: '8px' }}>
-                              <a
-                                href={`/media/certificates/${encodeURIComponent(
-                                  cert.file_name
-                                )}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="vm-pill-tag vm-pill-tag-light-action"
-                              >
-                                INSPECT FILE ↗
-                              </a>
+                          {(cert.file_name || cert.logo_name) && (
+                            <div style={{ marginTop: '8px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                              {cert.file_name && (
+                                <a
+                                  href={`/media/certificates/${encodeURIComponent(
+                                    cert.file_name
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="vm-pill-tag vm-pill-tag-light-action"
+                                >
+                                  INSPECT FILE ↗
+                                </a>
+                              )}
+                              {cert.logo_name && (
+                                <a
+                                  href={`/media/logos/${encodeURIComponent(
+                                    cert.logo_name
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="vm-pill-tag vm-pill-tag-light"
+                                >
+                                  LOGO ↗
+                                </a>
+                              )}
                             </div>
                           )}
                         </div>
@@ -2384,8 +2658,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   onChange={(e) => setProjSummary(e.target.value)}
                 />
               </div>
-              <button type="submit" className="vm-btn-pill-dark">
-                ADD PROJECT
+              <div className="vm-field-group">
+                <label htmlFor="proj-image" className="vm-field-label">
+                  PROJECT IMAGE / SCREENSHOT OR LOGO (PNG/JPG/WEBP, MAX 4 MB)
+                </label>
+                <input
+                  ref={projImageInputRef}
+                  id="proj-image"
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.webp"
+                  className="vm-input-light"
+                  onChange={(e) => setProjImage(e.target.files?.[0] || null)}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={projSubmitting}
+                className="vm-btn-pill-dark"
+              >
+                {projSubmitting ? 'ADDING…' : 'ADD PROJECT'}
               </button>
             </form>
 
@@ -2393,23 +2684,258 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <span className="vm-section-kicker">
                 EXISTING PROJECTS ({overview?.projects.length || 0})
               </span>
-              {overview?.projects.map((p) => (
-                <div key={p.id} className="vm-admin-row-light">
-                  <div>
-                    <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.75 }}>
-                      {p.category} · {p.period}
-                    </div>
-                    <strong>{p.title}</strong>
+              {overview?.projects.map((p) => {
+                const isEditingProj = editingProjId === p.id;
+                return (
+                  <div key={p.id} className="vm-admin-row-light">
+                    {isEditingProj ? (
+                      <form
+                        className="vm-admin-edit-panel"
+                        onSubmit={(e) => handleSaveProjectEdit(e, p.id)}
+                      >
+                        <span className="vm-section-kicker">
+                          EDIT PROJECT (#{p.id})
+                        </span>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-proj-title-${p.id}`}
+                            className="vm-field-label"
+                          >
+                            PROJECT TITLE
+                          </label>
+                          <input
+                            id={`edit-proj-title-${p.id}`}
+                            type="text"
+                            required
+                            className="vm-input-dark"
+                            value={editProjTitle}
+                            onChange={(e) => setEditProjTitle(e.target.value)}
+                          />
+                        </div>
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: '1fr 1fr',
+                            gap: '12px',
+                          }}
+                        >
+                          <div className="vm-field-group">
+                            <label
+                              htmlFor={`edit-proj-period-${p.id}`}
+                              className="vm-field-label"
+                            >
+                              PERIOD
+                            </label>
+                            <input
+                              id={`edit-proj-period-${p.id}`}
+                              type="text"
+                              required
+                              className="vm-input-dark"
+                              value={editProjPeriod}
+                              onChange={(e) => setEditProjPeriod(e.target.value)}
+                            />
+                          </div>
+                          <div className="vm-field-group">
+                            <label
+                              htmlFor={`edit-proj-cat-${p.id}`}
+                              className="vm-field-label"
+                            >
+                              CATEGORY
+                            </label>
+                            <input
+                              id={`edit-proj-cat-${p.id}`}
+                              type="text"
+                              required
+                              className="vm-input-dark"
+                              value={editProjCategory}
+                              onChange={(e) => setEditProjCategory(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-proj-metric-${p.id}`}
+                            className="vm-field-label"
+                          >
+                            HEADLINE METRIC / TAG
+                          </label>
+                          <input
+                            id={`edit-proj-metric-${p.id}`}
+                            type="text"
+                            required
+                            className="vm-input-dark"
+                            value={editProjMetric}
+                            onChange={(e) => setEditProjMetric(e.target.value)}
+                          />
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-proj-stack-${p.id}`}
+                            className="vm-field-label"
+                          >
+                            TECH STACK (COMMA SEPARATED)
+                          </label>
+                          <input
+                            id={`edit-proj-stack-${p.id}`}
+                            type="text"
+                            required
+                            className="vm-input-dark"
+                            value={editProjStack}
+                            onChange={(e) => setEditProjStack(e.target.value)}
+                          />
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-proj-url-${p.id}`}
+                            className="vm-field-label"
+                          >
+                            PROJECT / REPO URL (OPTIONAL)
+                          </label>
+                          <input
+                            id={`edit-proj-url-${p.id}`}
+                            type="text"
+                            placeholder="https://..."
+                            className="vm-input-dark"
+                            value={editProjRepoUrl}
+                            onChange={(e) => setEditProjRepoUrl(e.target.value)}
+                          />
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-proj-sum-${p.id}`}
+                            className="vm-field-label"
+                          >
+                            SUMMARY
+                          </label>
+                          <textarea
+                            id={`edit-proj-sum-${p.id}`}
+                            rows={3}
+                            required
+                            className="vm-input-dark"
+                            value={editProjSummary}
+                            onChange={(e) => setEditProjSummary(e.target.value)}
+                          />
+                        </div>
+                        <div className="vm-field-group">
+                          <label
+                            htmlFor={`edit-proj-image-${p.id}`}
+                            className="vm-field-label"
+                          >
+                            {p.image_name
+                              ? 'REPLACE PROJECT IMAGE / SCREENSHOT (MAX 4 MB)'
+                              : 'ATTACH PROJECT IMAGE / SCREENSHOT (MAX 4 MB)'}
+                          </label>
+                          <div
+                            className="font-mono-meta"
+                            style={{ fontSize: '11px', marginBottom: '8px' }}
+                          >
+                            {p.image_name ? (
+                              <>
+                                CURRENT IMAGE:{' '}
+                                <a
+                                  href={`/media/projects/${encodeURIComponent(
+                                    p.image_name
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="vm-pill-tag vm-pill-tag-light-action"
+                                >
+                                  INSPECT IMAGE ↗
+                                </a>
+                              </>
+                            ) : (
+                              'CURRENT IMAGE: NONE UPLOADED YET'
+                            )}
+                          </div>
+                          <input
+                            ref={editProjImageInputRef}
+                            id={`edit-proj-image-${p.id}`}
+                            type="file"
+                            accept=".png,.jpg,.jpeg,.webp"
+                            className="vm-input-dark"
+                            onChange={(e) => {
+                              const picked = e.target.files?.[0] || null;
+                              setEditProjImage(picked);
+                              if (picked) setEditProjRemoveImage(false);
+                            }}
+                          />
+                          {p.image_name && !editProjImage && (
+                            <label className="vm-checkbox-inline">
+                              <input
+                                type="checkbox"
+                                checked={editProjRemoveImage}
+                                onChange={(e) =>
+                                  setEditProjRemoveImage(e.target.checked)
+                                }
+                              />
+                              REMOVE CURRENT IMAGE ON SAVE
+                            </label>
+                          )}
+                        </div>
+                        <div className="vm-admin-row-actions">
+                          <button
+                            type="submit"
+                            disabled={editProjSubmitting}
+                            className="vm-btn-pill-light"
+                          >
+                            {editProjSubmitting ? 'SAVING…' : 'SAVE CHANGES'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={editProjSubmitting}
+                            className="vm-btn-pill-light vm-btn-pill-outline-light"
+                            onClick={cancelEditProject}
+                          >
+                            CANCEL
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <div>
+                          <div
+                            className="font-mono-meta"
+                            style={{ fontSize: '11px', opacity: 0.75 }}
+                          >
+                            {p.category} · {p.period}
+                          </div>
+                          <strong>{p.title}</strong>
+                          {p.image_name && (
+                            <div style={{ marginTop: '8px' }}>
+                              <a
+                                href={`/media/projects/${encodeURIComponent(
+                                  p.image_name
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="vm-pill-tag vm-pill-tag-light-action"
+                              >
+                                INSPECT IMAGE ↗
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                        <div className="vm-admin-row-actions">
+                          <button
+                            type="button"
+                            className="vm-btn-pill-light"
+                            onClick={() => startEditProject(p)}
+                          >
+                            EDIT
+                          </button>
+                          <button
+                            type="button"
+                            className="vm-btn-pill-light vm-btn-pill-outline-light"
+                            onClick={() => handleDeleteProject(p.id)}
+                          >
+                            DELETE
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    className="vm-btn-pill-light vm-btn-pill-outline-light"
-                    onClick={() => handleDeleteProject(p.id)}
-                  >
-                    DELETE
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -2421,6 +2947,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             onChangeDraft={handleDraftCustomizationChange}
             onSave={handleSaveCustomization}
             onResetAll={handleResetCustomization}
+            onUploadSiteAsset={handleUploadSiteAsset}
             saving={savingCustom}
             initialQuery={initialCustomQuery}
           />

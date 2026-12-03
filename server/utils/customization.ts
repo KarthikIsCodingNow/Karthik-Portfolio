@@ -8,6 +8,8 @@ export const siteCustomizationSchema = z.object({
   // Colors
   primaryBg: z.string().regex(HEX_COLOR_RE, 'Primary color must be a 6-digit hex color (e.g. #380B12).'),
   secondaryBg: z.string().regex(HEX_COLOR_RE, 'Secondary color must be a 6-digit hex color (e.g. #F5EFEA).'),
+  accentColor: z.string().regex(HEX_COLOR_RE, 'Primary accent must be a 6-digit hex color.').default('#D96B43'),
+  accentSecondary: z.string().regex(HEX_COLOR_RE, 'Secondary accent must be a 6-digit hex color.').default('#8E3B46'),
 
   // Typography & Sizing
   displayFont: z.enum(['Archivo Black', 'Space Mono', 'Inter']),
@@ -33,13 +35,17 @@ export const siteCustomizationSchema = z.object({
   contactPhone: z.string().trim().regex(PHONE_RE, 'Invalid phone number format'),
   showHeroSocialRail: z.boolean().default(true),
 
-  // Hero
+  // Hero & Profile Media
   heroKicker: z.string().trim().max(180),
   heroTitleLine1: z.string().trim().min(1).max(40),
   heroTitleLine2: z.string().trim().max(40),
   heroLocationLabel: z.string().trim().min(1).max(120),
   heroRightSub: z.string().trim().min(1).max(160),
   scrollRingText: z.string().trim().min(3).max(40),
+  heroPortraitUrl: z.string().trim().max(300).refine(isValidAssetOrHttpUrl, 'Invalid portrait media path or URL').default(''),
+  heroPortraitScale: z.coerce.number().min(0.5).max(1.8).default(1),
+  heroBannerUrl: z.string().trim().max(300).refine(isValidAssetOrHttpUrl, 'Invalid banner media path or URL').default(''),
+  resumePdfUrl: z.string().trim().max(300).refine(isValidAssetOrHttpUrl, 'Invalid resume media path or URL').default(''),
 
   // Marquee
   marqueeRow1: z.string().trim().min(4).max(300),
@@ -85,9 +91,19 @@ function isValidHttpUrl(val: string): boolean {
   }
 }
 
+function isValidAssetOrHttpUrl(val: string): boolean {
+  if (!val) return true;
+  if (/^\/media\/(site|projects|logos|certificates)\/[a-f0-9-]{36}\.(pdf|png|jpg|webp)$/.test(val)) {
+    return true;
+  }
+  return isValidHttpUrl(val);
+}
+
 export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   primaryBg: '#380B12',
   secondaryBg: '#F5EFEA',
+  accentColor: '#D96B43',
+  accentSecondary: '#8E3B46',
 
   displayFont: 'Archivo Black',
   monoFont: 'Space Mono',
@@ -117,6 +133,10 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   heroLocationLabel: 'BASED IN VIJAYAWADA / AMARAVATI',
   heroRightSub: 'FOREST ECOLOGY LAB · PYTORCH · TENSORFLOW.JS · REACT',
   scrollRingText: 'SCROLL DOWN • ',
+  heroPortraitUrl: '',
+  heroPortraitScale: 1,
+  heroBannerUrl: '',
+  resumePdfUrl: '',
 
   marqueeRow1:
     'AI/ML • COMPUTER VISION • 3D POINT CLOUDS • PYTORCH • TENSORFLOW.JS • FULL-STACK •',

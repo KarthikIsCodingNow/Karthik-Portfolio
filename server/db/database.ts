@@ -140,11 +140,23 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
       file_name TEXT NULL,
       file_mime TEXT NULL,
       file_size INTEGER NULL,
+      logo_name TEXT NULL,
+      logo_mime TEXT NULL,
+      logo_size INTEGER NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE TABLE IF NOT EXISTS certificate_files (
       file_name TEXT PRIMARY KEY,
+      file_mime TEXT NOT NULL,
+      file_size INTEGER NOT NULL,
+      data BLOB NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS uploaded_assets (
+      file_name TEXT PRIMARY KEY,
+      category TEXT NOT NULL,
       file_mime TEXT NOT NULL,
       file_size INTEGER NOT NULL,
       data BLOB NOT NULL,
@@ -161,6 +173,9 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
       stack TEXT NOT NULL,
       metric TEXT NOT NULL,
       repo_url TEXT NOT NULL DEFAULT '',
+      image_name TEXT NULL,
+      image_mime TEXT NULL,
+      image_size INTEGER NULL,
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -202,18 +217,27 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
     { table: 'portfolio_profile', col: 'school_board', sql: "ALTER TABLE portfolio_profile ADD COLUMN school_board TEXT NOT NULL DEFAULT 'Secondary (X) · BSEAP'" },
     { table: 'portfolio_profile', col: 'school_score', sql: "ALTER TABLE portfolio_profile ADD COLUMN school_score TEXT NOT NULL DEFAULT '95.83%'" },
     { table: 'portfolio_profile', col: 'school_year', sql: "ALTER TABLE portfolio_profile ADD COLUMN school_year TEXT NOT NULL DEFAULT '2022'" },
+    { table: 'certificates', col: 'logo_name', sql: 'ALTER TABLE certificates ADD COLUMN logo_name TEXT NULL' },
+    { table: 'certificates', col: 'logo_mime', sql: 'ALTER TABLE certificates ADD COLUMN logo_mime TEXT NULL' },
+    { table: 'certificates', col: 'logo_size', sql: 'ALTER TABLE certificates ADD COLUMN logo_size INTEGER NULL' },
+    { table: 'projects', col: 'image_name', sql: 'ALTER TABLE projects ADD COLUMN image_name TEXT NULL' },
+    { table: 'projects', col: 'image_mime', sql: 'ALTER TABLE projects ADD COLUMN image_mime TEXT NULL' },
+    { table: 'projects', col: 'image_size', sql: 'ALTER TABLE projects ADD COLUMN image_size INTEGER NULL' },
   ];
+
+  const PRAGMA_BY_TABLE: Record<string, string> = {
+    users: 'PRAGMA table_info(users)',
+    audit_logs: 'PRAGMA table_info(audit_logs)',
+    portfolio_profile: 'PRAGMA table_info(portfolio_profile)',
+    certificates: 'PRAGMA table_info(certificates)',
+    projects: 'PRAGMA table_info(projects)',
+  };
 
   const tableColsCache = new Map<string, Set<string>>();
   for (const m of MIGRATIONS) {
     let cols = tableColsCache.get(m.table);
     if (!cols) {
-      const pragmaSql =
-        m.table === 'users'
-          ? 'PRAGMA table_info(users)'
-          : m.table === 'audit_logs'
-            ? 'PRAGMA table_info(audit_logs)'
-            : 'PRAGMA table_info(portfolio_profile)';
+      const pragmaSql = PRAGMA_BY_TABLE[m.table];
       const rows = await db.queryAll<{ name: string }>(pragmaSql);
       cols = new Set(rows.map((r) => r.name));
       tableColsCache.set(m.table, cols);
@@ -310,11 +334,23 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
       file_name TEXT NULL,
       file_mime TEXT NULL,
       file_size INTEGER NULL,
+      logo_name TEXT NULL,
+      logo_mime TEXT NULL,
+      logo_size INTEGER NULL,
       created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
     );
 
     CREATE TABLE IF NOT EXISTS certificate_files (
       file_name TEXT PRIMARY KEY,
+      file_mime TEXT NOT NULL,
+      file_size INTEGER NOT NULL,
+      data BYTEA NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
+    );
+
+    CREATE TABLE IF NOT EXISTS uploaded_assets (
+      file_name TEXT PRIMARY KEY,
+      category TEXT NOT NULL,
       file_mime TEXT NOT NULL,
       file_size INTEGER NOT NULL,
       data BYTEA NOT NULL,
@@ -331,6 +367,9 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
       stack TEXT NOT NULL,
       metric TEXT NOT NULL,
       repo_url TEXT NOT NULL DEFAULT '',
+      image_name TEXT NULL,
+      image_mime TEXT NULL,
+      image_size INTEGER NULL,
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
     );
@@ -370,5 +409,11 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
     ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS school_board TEXT NOT NULL DEFAULT 'Secondary (X) · BSEAP';
     ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS school_score TEXT NOT NULL DEFAULT '95.83%';
     ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS school_year TEXT NOT NULL DEFAULT '2022';
+    ALTER TABLE certificates ADD COLUMN IF NOT EXISTS logo_name TEXT NULL;
+    ALTER TABLE certificates ADD COLUMN IF NOT EXISTS logo_mime TEXT NULL;
+    ALTER TABLE certificates ADD COLUMN IF NOT EXISTS logo_size INTEGER NULL;
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_name TEXT NULL;
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_mime TEXT NULL;
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_size INTEGER NULL;
   `);
 }

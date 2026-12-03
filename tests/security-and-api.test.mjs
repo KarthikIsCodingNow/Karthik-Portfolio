@@ -787,6 +787,155 @@ test('Existing certificates can be edited: attach missing PDF, preserve file, re
   }
 });
 
+test('Projects media editing, certificate issuer logos, and site asset uploads', async () => {
+  const ctx = await createTestServer(false);
+  try {
+    const csrfRes = await fetch(`${ctx.baseUrl}/api/auth/csrf`);
+    const { csrfToken } = await csrfRes.json();
+    let cookieJar = mergeCookies('', csrfRes.headers.getSetCookie());
+
+    const loginRes = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'StrongPass!2026#Test',
+      }),
+    });
+    assert.equal(loginRes.status, 200);
+    const { csrfToken: activeCsrf } = await loginRes.json();
+    cookieJar = mergeCookies(cookieJar, loginRes.headers.getSetCookie());
+
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x00,
+    ]);
+    const pdfBlob = new Blob(['%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF'], {
+      type: 'application/pdf',
+    });
+
+    // 1. Add project with screenshot PNG
+    const projForm = new FormData();
+    projForm.append('title', 'MailGuard Visual');
+    projForm.append('period', 'Nov 2026');
+    projForm.append('category', 'Security');
+    projForm.append('metric', '99.2% F1');
+    projForm.append('stack', 'React, Python, TypeScript');
+    projForm.append('repoUrl', 'https://github.com/KarthikIsCodingNow/MailGuard');
+    projForm.append('summary', 'Email security analyzer with live inspection dashboard.');
+    projForm.append('image', new Blob([pngBytes], { type: 'image/png' }), 'mailguard.png');
+
+    const projCreateRes = await fetch(`${ctx.baseUrl}/api/admin/projects`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+      body: projForm,
+    });
+    assert.equal(projCreateRes.status, 201);
+    const projCreated = await projCreateRes.json();
+    assert.match(projCreated.imageName, /^[a-f0-9-]{36}\.png$/);
+
+    const projImgRes = await fetch(
+      `${ctx.baseUrl}/media/projects/${projCreated.imageName}`
+    );
+    assert.equal(projImgRes.status, 200);
+    assert.equal(projImgRes.headers.get('content-type'), 'image/png');
+
+    // 2. Remove project image via PATCH removeImage=true
+    const projEditForm = new FormData();
+    projEditForm.append('title', 'MailGuard Visual Updated');
+    projEditForm.append('period', 'Dec 2026');
+    projEditForm.append('category', 'Security');
+    projEditForm.append('metric', '99.5% F1');
+    projEditForm.append('stack', 'React, TypeScript');
+    projEditForm.append('repoUrl', 'https://github.com/KarthikIsCodingNow/MailGuard');
+    projEditForm.append('summary', 'Updated dashboard summary text here.');
+    projEditForm.append('removeImage', 'true');
+    const projEditRes = await fetch(
+      `${ctx.baseUrl}/api/admin/projects/${projCreated.id}`,
+      {
+        method: 'PATCH',
+        headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+        body: projEditForm,
+      }
+    );
+    assert.equal(projEditRes.status, 200);
+    const projEdited = await projEditRes.json();
+    assert.equal(projEdited.imageName, null);
+
+    // 3. Certificate with both credential PDF and small issuer logo
+    const certBothForm = new FormData();
+    certBothForm.append('title', 'Cloud Architecture Cert');
+    certBothForm.append('kind', 'certificate');
+    certBothForm.append('issuer', 'Google Cloud');
+    certBothForm.append('issuedDate', 'Dec 2026');
+    certBothForm.append('credentialUrl', 'https://cloud.google.com/verify');
+    certBothForm.append('file', pdfBlob, 'cert.pdf');
+    certBothForm.append('logo', new Blob([pngBytes], { type: 'image/png' }), 'gcp.png');
+
+    const certBothRes = await fetch(`${ctx.baseUrl}/api/admin/certificates`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+      body: certBothForm,
+    });
+    assert.equal(certBothRes.status, 201);
+    const certBoth = await certBothRes.json();
+    assert.match(certBoth.fileName, /^[a-f0-9-]{36}\.pdf$/);
+    assert.match(certBoth.logoName, /^[a-f0-9-]{36}\.png$/);
+
+    const logoRes = await fetch(
+      `${ctx.baseUrl}/media/logos/${certBoth.logoName}`
+    );
+    assert.equal(logoRes.status, 200);
+    assert.equal(logoRes.headers.get('content-type'), 'image/png');
+
+    // 4. Site asset uploads (portrait PNG allowed, PDF rejected as portrait, resume PDF allowed)
+    const badPortraitForm = new FormData();
+    badPortraitForm.append('kind', 'portrait');
+    badPortraitForm.append('file', pdfBlob, 'not-an-image.pdf');
+    const badPortraitRes = await fetch(`${ctx.baseUrl}/api/admin/site-asset`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+      body: badPortraitForm,
+    });
+    assert.equal(badPortraitRes.status, 400);
+
+    const portraitForm = new FormData();
+    portraitForm.append('kind', 'portrait');
+    portraitForm.append('file', new Blob([pngBytes], { type: 'image/png' }), 'me.png');
+    const portraitRes = await fetch(`${ctx.baseUrl}/api/admin/site-asset`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+      body: portraitForm,
+    });
+    assert.equal(portraitRes.status, 201);
+    const portraitJson = await portraitRes.json();
+    assert.match(portraitJson.url, /^\/media\/site\/[a-f0-9-]{36}\.png$/);
+
+    const resumeForm = new FormData();
+    resumeForm.append('kind', 'resume');
+    resumeForm.append('file', pdfBlob, 'resume.pdf');
+    const resumeRes = await fetch(`${ctx.baseUrl}/api/admin/site-asset`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+      body: resumeForm,
+    });
+    assert.equal(resumeRes.status, 201);
+    const resumeJson = await resumeRes.json();
+    assert.match(resumeJson.url, /^\/media\/site\/[a-f0-9-]{36}\.pdf$/);
+
+    const servedPortrait = await fetch(`${ctx.baseUrl}${portraitJson.url}`);
+    assert.equal(servedPortrait.status, 200);
+    const servedResume = await fetch(`${ctx.baseUrl}${resumeJson.url}`);
+    assert.equal(servedResume.status, 200);
+    assert.equal(servedResume.headers.get('content-type'), 'application/pdf');
+  } finally {
+    await ctx.close();
+  }
+});
+
 test('PostgreSQL placeholder converter ignores ? inside single-quoted literals', async () => {
   const { convertPlaceholdersToPg } = await import('../dist-server/db/client.js');
   const pgSql = convertPlaceholdersToPg(

@@ -3,6 +3,8 @@ import { SiteCustomization } from '../types/portfolio';
 export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   primaryBg: '#380B12',
   secondaryBg: '#F5EFEA',
+  accentColor: '#D96B43',
+  accentSecondary: '#8E3B46',
 
   displayFont: 'Archivo Black',
   monoFont: 'Space Mono',
@@ -32,6 +34,10 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   heroLocationLabel: 'BASED IN VIJAYAWADA / AMARAVATI',
   heroRightSub: 'FOREST ECOLOGY LAB · PYTORCH · TENSORFLOW.JS · REACT',
   scrollRingText: 'SCROLL DOWN • ',
+  heroPortraitUrl: '',
+  heroPortraitScale: 1,
+  heroBannerUrl: '',
+  resumePdfUrl: '',
 
   marqueeRow1:
     'AI/ML • COMPUTER VISION • 3D POINT CLOUDS • PYTORCH • TENSORFLOW.JS • FULL-STACK •',
@@ -110,49 +116,81 @@ export const PALETTE_PRESETS: Array<{
   name: string;
   primaryBg: string;
   secondaryBg: string;
+  accentColor: string;
+  accentSecondary: string;
   swatches: string[];
 }> = [
   {
-    name: 'VELVET MAROON (DEFAULT)',
+    name: 'VELVET MAROON & TERRACOTTA (DEFAULT)',
     primaryBg: '#380B12',
     secondaryBg: '#F5EFEA',
-    swatches: ['#380B12', '#F5EFEA'],
+    accentColor: '#D96B43',
+    accentSecondary: '#8E3B46',
+    swatches: ['#380B12', '#F5EFEA', '#D96B43', '#8E3B46'],
   },
   {
-    name: 'DUSK HORIZON',
-    primaryBg: '#232A2F',
-    secondaryBg: '#B7C4B8',
-    swatches: ['#232A2F', '#8D9092', '#6B7474', '#6B6C74', '#B7C4B8'],
+    name: 'ESPRESSO & WARM LINEN (BEIGE / BROWN)',
+    primaryBg: '#3B2314',
+    secondaryBg: '#F5EBDD',
+    accentColor: '#C68B59',
+    accentSecondary: '#8C5A3C',
+    swatches: ['#3B2314', '#F5EBDD', '#C68B59', '#8C5A3C'],
+  },
+  {
+    name: 'SANDSTONE & UMBER (BEIGE / OLIVE)',
+    primaryBg: '#4A3423',
+    secondaryBg: '#EFE4D2',
+    accentColor: '#B86F38',
+    accentSecondary: '#5F7453',
+    swatches: ['#4A3423', '#EFE4D2', '#B86F38', '#5F7453'],
+  },
+  {
+    name: 'TOASTED ALMOND & COCOA',
+    primaryBg: '#2E1E17',
+    secondaryBg: '#E8D8C3',
+    accentColor: '#D49A6A',
+    accentSecondary: '#4E7A74',
+    swatches: ['#2E1E17', '#E8D8C3', '#D49A6A', '#4E7A74'],
   },
   {
     name: 'LA PLAGE ET LA MER',
     primaryBg: '#105783',
-    secondaryBg: '#DAC390',
-    swatches: ['#CDAE72', '#D5B981', '#0D7BA4', '#DAC390', '#105783'],
+    secondaryBg: '#F4EAD2',
+    accentColor: '#0D7BA4',
+    accentSecondary: '#CDAE72',
+    swatches: ['#105783', '#F4EAD2', '#0D7BA4', '#CDAE72', '#D5B981'],
   },
   {
-    name: 'BLIND LIGHT',
+    name: 'BLIND LIGHT COASTAL',
     primaryBg: '#3A6D89',
     secondaryBg: '#F8F5EA',
-    swatches: ['#669AA8', '#3A6D89', '#A2B8BF', '#F8F5EA', '#E1CEAB'],
+    accentColor: '#C97B53',
+    accentSecondary: '#669AA8',
+    swatches: ['#3A6D89', '#F8F5EA', '#C97B53', '#669AA8', '#E1CEAB'],
   },
   {
-    name: 'INK & PAPER',
-    primaryBg: '#141C2B',
-    secondaryBg: '#EFE9DD',
-    swatches: ['#141C2B', '#EFE9DD'],
+    name: 'DUSK HORIZON',
+    primaryBg: '#232A2F',
+    secondaryBg: '#EAE6DF',
+    accentColor: '#7B9E89',
+    accentSecondary: '#C7826B',
+    swatches: ['#232A2F', '#EAE6DF', '#7B9E89', '#C7826B', '#8D9092'],
   },
   {
-    name: 'FOREST SLATE',
-    primaryBg: '#0E241C',
-    secondaryBg: '#F2EFE9',
-    swatches: ['#0E241C', '#F2EFE9'],
+    name: 'FOREST & TERRACOTTA',
+    primaryBg: '#132A20',
+    secondaryBg: '#F3ECE1',
+    accentColor: '#D1603D',
+    accentSecondary: '#588157',
+    swatches: ['#132A20', '#F3ECE1', '#D1603D', '#588157'],
   },
   {
     name: 'COBALT ARCHIVE',
     primaryBg: '#10244A',
     secondaryBg: '#F4F1EA',
-    swatches: ['#10244A', '#F4F1EA'],
+    accentColor: '#E07A5F',
+    accentSecondary: '#3D5A80',
+    swatches: ['#10244A', '#F4F1EA', '#E07A5F', '#3D5A80'],
   },
 ];
 
@@ -170,40 +208,71 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
       'palette',
       'theme',
       'maroon',
-      'oxblood',
-      'red',
+      'brown',
       'primary',
       'background',
       'dark',
-      'hero background',
-      'footer background',
-      'accent',
     ],
-    relatedKeys: ['secondaryBg', 'borderWidthPx'],
+    relatedKeys: ['secondaryBg', 'accentColor', 'accentSecondary', 'borderWidthPx'],
   },
   {
     key: 'secondaryBg',
-    label: 'Secondary Light Color (Alabaster / Foreground)',
+    label: 'Secondary Light Color (Beige / Alabaster Surface)',
     category: 'colors',
     type: 'color',
     description:
-      'High-contrast light background for Marquee, Work & Builds, Benchmarks, floating Nav Pill, and light text on dark sections.',
+      'Warm light surface color for Marquee, Projects, Skills, floating Nav Pill, and light typography on dark sections.',
     keywords: [
       'color',
       'colors',
       'palette',
       'theme',
       'alabaster',
+      'beige',
       'cream',
+      'linen',
       'light',
       'foreground',
-      'text',
-      'secondary',
-      'background',
-      'pill',
-      'contrast',
     ],
-    relatedKeys: ['primaryBg', 'borderWidthPx'],
+    relatedKeys: ['primaryBg', 'accentColor', 'accentSecondary', 'borderWidthPx'],
+  },
+  {
+    key: 'accentColor',
+    label: 'Primary Vivid Accent (Tags, Kickers & Highlights)',
+    category: 'colors',
+    type: 'color',
+    description:
+      'Pop accent color used for section kickers, metric highlights, active hover states, profile halo, and pill accents.',
+    keywords: [
+      'accent',
+      'highlight',
+      'colorful',
+      'vivid',
+      'badge',
+      'kicker',
+      'color',
+      'theme',
+      'palette',
+    ],
+    relatedKeys: ['accentSecondary', 'primaryBg', 'secondaryBg'],
+  },
+  {
+    key: 'accentSecondary',
+    label: 'Secondary Accent (Borders, Labels & Contrast)',
+    category: 'colors',
+    type: 'color',
+    description:
+      'Supporting color tone used for secondary tags, subtle divider highlights, and multi-tone card metadata.',
+    keywords: [
+      'accent',
+      'secondary accent',
+      'colorful',
+      'tone',
+      'color',
+      'theme',
+      'palette',
+    ],
+    relatedKeys: ['accentColor', 'primaryBg', 'secondaryBg'],
   },
   {
     key: 'heroTitleLine1',
@@ -315,6 +384,52 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
       'arrow',
     ],
     relatedKeys: ['scrollSpinSeconds', 'heroLocationLabel'],
+  },
+  {
+    key: 'heroPortraitScale',
+    label: 'Hero Portrait PNG Scale Multiplier',
+    category: 'hero',
+    type: 'number',
+    min: 0.5,
+    max: 1.8,
+    step: 0.05,
+    description:
+      'Controls how large your foreground transparent PNG renders above the hero divider before funneling via the Genie scroll effect (0.5 to 1.8).',
+    keywords: ['portrait', 'png', 'scale', 'size', 'hero', 'avatar', 'genie', 'photo'],
+    relatedKeys: ['heroPortraitUrl', 'heroBannerUrl'],
+  },
+  {
+    key: 'heroPortraitUrl',
+    label: 'Hero Foreground Portrait PNG URL',
+    category: 'hero',
+    type: 'text',
+    placeholder: 'Upload a transparent PNG below or paste /media/site/...',
+    description:
+      'Portrait PNG that emerges upward in front of the hero title and funnels via Genie animation into the top-right profile circle on scroll.',
+    keywords: ['portrait', 'png', 'photo', 'avatar', 'profile', 'genie', 'hero'],
+    relatedKeys: ['heroPortraitScale', 'resumePdfUrl'],
+  },
+  {
+    key: 'heroBannerUrl',
+    label: 'Hero Background Banner Image URL',
+    category: 'hero',
+    type: 'text',
+    placeholder: 'Upload a banner image below or paste /media/site/...',
+    description:
+      'Optional atmospheric banner image layered cleanly behind the hero display title.',
+    keywords: ['banner', 'hero', 'background', 'image', 'cover'],
+    relatedKeys: ['heroTitleLine1', 'heroPortraitUrl'],
+  },
+  {
+    key: 'resumePdfUrl',
+    label: 'Resume PDF File URL (Profile Hover Card)',
+    category: 'hero',
+    type: 'text',
+    placeholder: 'Upload Resume PDF below or paste /media/site/...',
+    description:
+      'Resume PDF opened directly when visitors hover on your top-right circular profile icon.',
+    keywords: ['resume', 'cv', 'pdf', 'profile', 'hover', 'download'],
+    relatedKeys: ['contactEmail', 'heroPortraitUrl'],
   },
   {
     key: 'displayFont',
@@ -906,9 +1021,17 @@ export function applyCustomizationToRoot(config: SiteCustomization): void {
   const root = document.documentElement;
   const primaryRgb = hexToRgbTriplet(config.primaryBg);
   const secondaryRgb = hexToRgbTriplet(config.secondaryBg);
+  const accentHex = config.accentColor || '#D96B43';
+  const accent2Hex = config.accentSecondary || '#8E3B46';
+  const accentRgb = hexToRgbTriplet(accentHex);
+  const accent2Rgb = hexToRgbTriplet(accent2Hex);
 
   root.style.setProperty('--maroon', config.primaryBg);
   root.style.setProperty('--alabaster', config.secondaryBg);
+  root.style.setProperty('--accent', accentHex);
+  root.style.setProperty('--accent-2', accent2Hex);
+  root.style.setProperty('--accent-20', `rgba(${accentRgb}, 0.2)`);
+  root.style.setProperty('--accent-2-20', `rgba(${accent2Rgb}, 0.2)`);
   root.style.setProperty('--maroon-70', `rgba(${primaryRgb}, 0.7)`);
   root.style.setProperty('--maroon-20', `rgba(${primaryRgb}, 0.2)`);
   root.style.setProperty('--maroon-05', `rgba(${primaryRgb}, 0.05)`);

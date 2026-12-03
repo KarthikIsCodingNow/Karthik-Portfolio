@@ -58,7 +58,13 @@ function detectMagicType(
 
 export function validateUploadedFile(
   file: Express.Multer.File,
-  maxBytes: number
+  maxBytes: number,
+  allowedFormats: ReadonlyArray<'pdf' | 'png' | 'jpg' | 'webp'> = [
+    'pdf',
+    'png',
+    'jpg',
+    'webp',
+  ]
 ): ValidatedUpload {
   if (!file.buffer || file.buffer.length === 0) {
     throw new Error('Uploaded file is empty.');
@@ -68,14 +74,22 @@ export function validateUploadedFile(
   }
 
   const originalExt = path.extname(file.originalname || '').toLowerCase();
-  const allowedExts = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.webp']);
-  if (!allowedExts.has(originalExt)) {
-    throw new Error('Unsupported file extension. Allowed: PDF, PNG, JPG, WEBP.');
+  const allowedExtStrings = new Set(
+    allowedFormats.flatMap((fmt) =>
+      fmt === 'jpg' ? ['.jpg', '.jpeg'] : [`.${fmt}`]
+    )
+  );
+  if (!allowedExtStrings.has(originalExt)) {
+    throw new Error(
+      `Unsupported file extension. Allowed: ${allowedFormats.map((f) => f.toUpperCase()).join(', ')}.`
+    );
   }
 
   const detected = detectMagicType(file.buffer);
-  if (!detected) {
-    throw new Error('File signature does not match an allowed PDF or image format.');
+  if (!detected || !allowedFormats.includes(detected.ext)) {
+    throw new Error(
+      `File signature does not match an allowed ${allowedFormats.map((f) => f.toUpperCase()).join('/')} format.`
+    );
   }
 
   // Ensure declared extension matches actual magic-byte signature

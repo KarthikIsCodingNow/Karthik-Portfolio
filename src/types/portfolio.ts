@@ -46,6 +46,9 @@ export interface CertificateItem {
   file_name: string | null;
   file_mime: string | null;
   file_size: number | null;
+  logo_name?: string | null;
+  logo_mime?: string | null;
+  logo_size?: number | null;
 }
 
 export interface ProjectItem {
@@ -57,6 +60,9 @@ export interface ProjectItem {
   stack: string;
   metric: string;
   repo_url: string;
+  image_name?: string | null;
+  image_mime?: string | null;
+  image_size?: number | null;
 }
 
 export interface AuditLogItem {
@@ -72,6 +78,8 @@ export interface AuditLogItem {
 export interface SiteCustomization {
   primaryBg: string;
   secondaryBg: string;
+  accentColor: string;
+  accentSecondary: string;
   displayFont: 'Archivo Black' | 'Space Mono' | 'Inter';
   monoFont: 'Space Mono' | 'Inter';
   bodyFont: 'Inter' | 'Space Mono';
@@ -98,6 +106,10 @@ export interface SiteCustomization {
   heroLocationLabel: string;
   heroRightSub: string;
   scrollRingText: string;
+  heroPortraitUrl: string;
+  heroPortraitScale: number;
+  heroBannerUrl: string;
+  resumePdfUrl: string;
   marqueeRow1: string;
   marqueeRow2: string;
   marqueeSkewDeg: number;
