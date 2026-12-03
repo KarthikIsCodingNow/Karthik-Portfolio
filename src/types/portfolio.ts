@@ -109,6 +109,7 @@ export interface SiteCustomization {
   scrollRingText: string;
   heroPortraitUrl: string;
   heroPortraitScale: number;
+  heroTitleSpriteUrl?: string;
   heroBannerUrl: string;
   resumePdfUrl: string;
   marqueeRow1: string;

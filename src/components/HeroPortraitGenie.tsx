@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FileText, Mail, Phone } from 'lucide-react';
 import { SiteCustomization } from '../types/portfolio';
+import { renderHeroTitleSpriteCanvas } from '../utils/titleSpritePrepare';
 import {
   GitHubIcon,
   InstagramIcon,
@@ -85,42 +86,43 @@ function drawGenieSprite(
   ctx.restore();
 }
 
-function buildTitleOffscreenCanvas(
-  titleEl: HTMLElement,
-  rect: RectFrame
-): HTMLCanvasElement | null {
-  if (rect.w < 20 || rect.h < 16) return null;
-  const scale = Math.min(1, 140 / Math.max(1, rect.h));
-  const w = Math.max(60, Math.round(rect.w * scale));
-  const h = Math.max(24, Math.round(rect.h * scale));
+/**
+ * Fits an aspect-locked title sprite box inside the measured `<h1>` container
+ * so short or long 2-line titles keep identical visual proportions at any zoom.
+ */
+function fitTitleFrameToSprite(
+  rawBox: RectFrame,
+  sprite: HTMLCanvasElement
+): RectFrame {
+  if (sprite.width <= 0 || sprite.height <= 0) return rawBox;
+  const spriteAspect = sprite.width / sprite.height;
+  const fitH = Math.min(rawBox.h, rawBox.w / spriteAspect);
+  const fitW = fitH * spriteAspect;
+  return {
+    x: rawBox.x + (rawBox.w - fitW) / 2,
+    y: rawBox.y + (rawBox.h - fitH) / 2,
+    w: fitW,
+    h: fitH,
+  };
+}
 
+function downscaleCanvasToHeight(
+  source: HTMLCanvasElement | HTMLImageElement,
+  naturalW: number,
+  naturalH: number,
+  targetH: number
+): HTMLCanvasElement | null {
+  const aspect =
+    naturalW > 0 && naturalH > 0 ? naturalW / naturalH : 2.5;
+  const targetW = Math.max(48, Math.round(targetH * aspect));
   const off = document.createElement('canvas');
-  off.width = w;
-  off.height = h;
+  off.width = targetW;
+  off.height = targetH;
   const ctx = off.getContext('2d');
   if (!ctx) return null;
-
-  const cs = getComputedStyle(titleEl);
-  const fontSizePx = Math.max(12, Number.parseFloat(cs.fontSize || '48') * scale);
-  const fontFamily = cs.fontFamily || "'Archivo Black', sans-serif";
-  const fontWeight = cs.fontWeight || '900';
-  const color = cs.color || '#F5EFEA';
-
-  const rawLines = (titleEl.innerText || titleEl.textContent || '')
-    .split(/\n+/)
-    .map((s) => s.trim().toUpperCase())
-    .filter(Boolean);
-  if (rawLines.length === 0) return null;
-
-  ctx.font = `${fontWeight} ${fontSizePx}px ${fontFamily}`;
-  ctx.fillStyle = color;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  const lineSlot = h / rawLines.length;
-  for (let i = 0; i < rawLines.length; i++) {
-    ctx.fillText(rawLines[i], w / 2, lineSlot * (i + 0.52), w * 0.96);
-  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, targetW, targetH);
   return off;
 }
 
@@ -370,6 +372,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
   const portraitImgRef = useRef<HTMLImageElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
+  const titleOffscreenRef = useRef<HTMLCanvasElement | null>(null);
 
   const rafRef = useRef<number>(0);
   const clearRafRef = useRef<number>(0);
@@ -379,11 +382,68 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
   const portraitUrl = isSafeMediaOrHttpUrl(customization.heroPortraitUrl)
     ? customization.heroPortraitUrl
     : '';
+  const titleSpriteUrl = isSafeMediaOrHttpUrl(customization.heroTitleSpriteUrl || '')
+    ? customization.heroTitleSpriteUrl || ''
+    : '';
   const scaleMultiplier = clamp(
     Number(customization.heroPortraitScale || 1),
     0.5,
     1.8
   );
+
+  // Pre-load the Admin-baked hero title sprite PNG (or bake once if legacy DB record lacks one)
+  useEffect(() => {
+    titleOffscreenRef.current = null;
+    let cancelled = false;
+
+    if (titleSpriteUrl) {
+      const spriteImg = new Image();
+      spriteImg.crossOrigin = 'anonymous';
+      spriteImg.onload = () => {
+        if (cancelled) return;
+        const off = downscaleCanvasToHeight(
+          spriteImg,
+          spriteImg.naturalWidth,
+          spriteImg.naturalHeight,
+          140
+        );
+        if (off) titleOffscreenRef.current = off;
+      };
+      spriteImg.onerror = () => {
+        if (!cancelled) titleOffscreenRef.current = null;
+      };
+      spriteImg.src = titleSpriteUrl;
+    } else {
+      renderHeroTitleSpriteCanvas({
+        line1: customization.heroTitleLine1,
+        line2: customization.heroTitleLine2,
+        displayFont: customization.displayFont,
+        textColor: customization.secondaryBg,
+      })
+        .then((baked) => {
+          if (cancelled) return;
+          titleOffscreenRef.current = downscaleCanvasToHeight(
+            baked,
+            baked.width,
+            baked.height,
+            140
+          );
+        })
+        .catch(() => {
+          if (!cancelled) titleOffscreenRef.current = null;
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    titleSpriteUrl,
+    customization.heroTitleLine1,
+    customization.heroTitleLine2,
+    customization.displayFont,
+    customization.secondaryBg,
+  ]);
 
   // Pre-rasterize uploaded PNG into compact 160px offscreen canvas + compute exact bottom alignment
   useEffect(() => {
@@ -481,17 +541,18 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const portraitOff = offscreenRef.current;
+      const titleOff = titleOffscreenRef.current;
       const cvs = canvasRef.current;
 
-      const titleFrame = getRectOrFallback(titleRef.current, {
+      const rawTitleFrame = getRectOrFallback(titleRef.current, {
         x: window.innerWidth * 0.12,
         y: 110,
         w: window.innerWidth * 0.76,
         h: 160,
       });
-      const titleOff = titleRef.current
-        ? buildTitleOffscreenCanvas(titleRef.current, titleFrame)
-        : null;
+      const titleFrame = titleOff
+        ? fitTitleFrameToSprite(rawTitleFrame, titleOff)
+        : rawTitleFrame;
 
       if ((!portraitOff && !titleOff) || !cvs || reducedMotion) {
         progressRef.current = nextTarget;
@@ -503,9 +564,12 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       cancelAnimationFrame(clearRafRef.current);
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;
-      if (cvs.width !== viewW || cvs.height !== viewH) {
-        cvs.width = viewW;
-        cvs.height = viewH;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const backingW = Math.max(1, Math.round(viewW * dpr));
+      const backingH = Math.max(1, Math.round(viewH * dpr));
+      if (cvs.width !== backingW || cvs.height !== backingH) {
+        cvs.width = backingW;
+        cvs.height = backingH;
       }
       const ctx = cvs.getContext('2d');
       if (!ctx) {
@@ -513,6 +577,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         onPhaseChange(desiredSettledPhase);
         return;
       }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = true;
 
       const portraitFrame = getRectOrFallback(
@@ -529,13 +594,14 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       // Paint frame at current progress BEFORE hiding DOM nodes so 0 frames go blank
       ctx.clearRect(0, 0, viewW, viewH);
       if (titleOff) {
+        const titleFade = Math.pow(clamp(1 - progressRef.current * 1.15, 0, 1), 1.35);
         drawGenieSprite(
           ctx,
           titleOff,
           progressRef.current,
           dockPt,
           titleFrame,
-          1 - progressRef.current * 0.85
+          titleFade
         );
       }
       if (portraitOff) {
@@ -564,8 +630,11 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
 
         // Refresh title & portrait base coords on restore so scrolling back to 0 aligns pixel-perfect
         const activeTitleFrame =
-          nextTarget === 0
-            ? getRectOrFallback(titleRef.current, titleFrame)
+          nextTarget === 0 && titleOff
+            ? fitTitleFrameToSprite(
+                getRectOrFallback(titleRef.current, rawTitleFrame),
+                titleOff
+              )
             : titleFrame;
         const activePortraitFrame =
           nextTarget === 0
@@ -576,13 +645,14 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
             : portraitFrame;
 
         if (titleOff) {
+          const titleFade = Math.pow(clamp(1 - clamped * 1.15, 0, 1), 1.35);
           drawGenieSprite(
             ctx,
             titleOff,
             clamped,
             dockPt,
             activeTitleFrame,
-            1 - clamped * 0.85
+            titleFade
           );
         }
         if (portraitOff) {

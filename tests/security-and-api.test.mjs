@@ -993,6 +993,64 @@ test('Projects media editing, certificate issuer logos, and site asset uploads',
       pubAfterOrder.projects.map((p) => p.id),
       reversedProjIds
     );
+
+    // 7. Hero title sprite asset saves to customization and replaces prior sprite on update
+    const spriteForm1 = new FormData();
+    spriteForm1.append('kind', 'titleSprite');
+    spriteForm1.append('file', new Blob([pngBytes], { type: 'image/png' }), 'title-1.png');
+    const spriteRes1 = await fetch(`${ctx.baseUrl}/api/admin/site-asset`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+      body: spriteForm1,
+    });
+    assert.equal(spriteRes1.status, 201);
+    const spriteJson1 = await spriteRes1.json();
+    assert.match(spriteJson1.url, /^\/media\/site\/[a-f0-9-]{36}\.png$/);
+
+    const saveCustRes1 = await fetch(`${ctx.baseUrl}/api/admin/customization`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        ...pubAfterOrder.customization,
+        heroTitleSpriteUrl: spriteJson1.url,
+      }),
+    });
+    assert.equal(saveCustRes1.status, 200);
+    assert.equal((await fetch(`${ctx.baseUrl}${spriteJson1.url}`)).status, 200);
+
+    // Upload replacement title sprite and publish again -> prior sprite should be purged (404)
+    const spriteForm2 = new FormData();
+    spriteForm2.append('kind', 'titleSprite');
+    spriteForm2.append('file', new Blob([pngBytes], { type: 'image/png' }), 'title-2.png');
+    const spriteRes2 = await fetch(`${ctx.baseUrl}/api/admin/site-asset`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+      body: spriteForm2,
+    });
+    assert.equal(spriteRes2.status, 201);
+    const spriteJson2 = await spriteRes2.json();
+
+    const saveCustRes2 = await fetch(`${ctx.baseUrl}/api/admin/customization`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        ...pubAfterOrder.customization,
+        heroTitleLine1: 'KARTHIKEYA',
+        heroTitleLine2: 'GANUGULA',
+        heroTitleSpriteUrl: spriteJson2.url,
+      }),
+    });
+    assert.equal(saveCustRes2.status, 200);
+    assert.equal((await fetch(`${ctx.baseUrl}${spriteJson1.url}`)).status, 404);
+    assert.equal((await fetch(`${ctx.baseUrl}${spriteJson2.url}`)).status, 200);
   } finally {
     await ctx.close();
   }

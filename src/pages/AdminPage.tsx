@@ -12,6 +12,7 @@ import { DEFAULT_CUSTOMIZATION } from '../utils/customizerCatalog';
 import { FrontendCustomizerStudio } from '../components/FrontendCustomizerStudio';
 import { searchAdminRecommendations } from '../utils/adminSearchIndex';
 import { prepareImageForUpload } from '../utils/imagePrepare';
+import { buildHeroTitleSpriteFile } from '../utils/titleSpritePrepare';
 import { ReorderModal, ReorderableItem } from '../components/ReorderModal';
 
 interface AdminPageProps {
@@ -184,6 +185,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [customDraft, setCustomDraft] = useState<SiteCustomization>(
     DEFAULT_CUSTOMIZATION
   );
+  const [savedCustomization, setSavedCustomization] = useState<SiteCustomization>(
+    DEFAULT_CUSTOMIZATION
+  );
   const [savingCustom, setSavingCustom] = useState(false);
 
   // List reorder modal state
@@ -276,6 +280,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     if (data.customization) {
       const merged = { ...DEFAULT_CUSTOMIZATION, ...data.customization };
       setCustomDraft(merged);
+      setSavedCustomization(merged);
       onPreviewCustomization(merged);
     }
   }, [onPreviewCustomization]);
@@ -1053,14 +1058,55 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     clearFeedback();
     setSavingCustom(true);
     try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      let payloadToSave: SiteCustomization = customDraft;
+
+      const titleDirty =
+        !customDraft.heroTitleSpriteUrl ||
+        customDraft.heroTitleLine1 !== savedCustomization.heroTitleLine1 ||
+        customDraft.heroTitleLine2 !== savedCustomization.heroTitleLine2 ||
+        customDraft.displayFont !== savedCustomization.displayFont ||
+        customDraft.secondaryBg !== savedCustomization.secondaryBg;
+
+      if (titleDirty) {
+        try {
+          const spriteFile = await buildHeroTitleSpriteFile({
+            line1: customDraft.heroTitleLine1,
+            line2: customDraft.heroTitleLine2,
+            displayFont: customDraft.displayFont,
+            textColor: customDraft.secondaryBg,
+          });
+          if (spriteFile.size <= MAX_UPLOAD_BYTES) {
+            const formData = new FormData();
+            formData.append('kind', 'titleSprite');
+            formData.append('file', spriteFile);
+            const uploadRes = await fetch('/api/admin/site-asset', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'X-CSRF-Token': token },
+              body: formData,
+            });
+            const uploadData = (await safeParseJson(uploadRes)) as { url?: string };
+            if (uploadRes.ok && uploadData.url) {
+              payloadToSave = {
+                ...customDraft,
+                heroTitleSpriteUrl: uploadData.url,
+              };
+            }
+          }
+        } catch {
+          // Proceed cleanly if browser cannot pre-bake canvas sprite
+        }
+      }
+
       const res = await fetch('/api/admin/customization', {
         method: 'PUT',
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
+          'X-CSRF-Token': token,
         },
-        body: JSON.stringify(customDraft),
+        body: JSON.stringify(payloadToSave),
       });
       const data = (await safeParseJson(res)) as {
         error?: string;
@@ -1072,11 +1118,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       }
       if (data.customization) {
         setCustomDraft(data.customization);
+        setSavedCustomization(data.customization);
         onPreviewCustomization(data.customization);
       }
       await loadOverview();
       await onPortfolioUpdated();
-      setStatusMsg('FRONTEND AESTHETICS & COPY SAVED TO LIVE PORTFOLIO.');
+      setStatusMsg('FRONTEND AESTHETICS, HERO TITLE SPRITE & COPY SAVED TO LIVE PORTFOLIO.');
     } finally {
       setSavingCustom(false);
     }
@@ -1183,6 +1230,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       }
       const next = data.customization || DEFAULT_CUSTOMIZATION;
       setCustomDraft(next);
+      setSavedCustomization(next);
       onPreviewCustomization(next);
       await loadOverview();
       await onPortfolioUpdated();

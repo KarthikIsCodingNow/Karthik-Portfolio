@@ -37,6 +37,7 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   scrollRingText: 'SCROLL DOWN • ',
   heroPortraitUrl: '',
   heroPortraitScale: 1,
+  heroTitleSpriteUrl: '',
   heroBannerUrl: '',
   resumePdfUrl: '',
 

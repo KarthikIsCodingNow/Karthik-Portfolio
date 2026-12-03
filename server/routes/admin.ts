@@ -30,6 +30,7 @@ import {
   DEFAULT_CUSTOMIZATION,
   getSiteCustomization,
   saveSiteCustomization,
+  SiteCustomization,
   siteCustomizationSchema,
 } from '../utils/customization.js';
 import { recordAuditEvent, verifyAuditChain } from '../utils/audit.js';
@@ -1101,6 +1102,36 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     }
   );
 
+  function extractManagedSiteFileName(url: string): string | null {
+    const match = /^\/media\/site\/([a-f0-9-]{36}\.(?:pdf|png|jpg|webp))$/.exec(
+      url.trim()
+    );
+    return match ? match[1] : null;
+  }
+
+  async function cleanupReplacedSiteAssets(
+    before: SiteCustomization,
+    after: SiteCustomization
+  ): Promise<void> {
+    const trackedKeys = [
+      'heroPortraitUrl',
+      'heroBannerUrl',
+      'resumePdfUrl',
+      'heroTitleSpriteUrl',
+    ] as const;
+
+    for (const key of trackedKeys) {
+      const prevUrl = before[key] || '';
+      const nextUrl = after[key] || '';
+      if (prevUrl && prevUrl !== nextUrl) {
+        const oldFile = extractManagedSiteFileName(prevUrl);
+        if (oldFile) {
+          await removeStoredAsset('site', oldFile);
+        }
+      }
+    }
+  }
+
   router.put(
     '/customization',
     requirePermission('customization:write'),
@@ -1118,6 +1149,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       const ownerId = req.user!.id;
       const before = await getSiteCustomization(db, ownerId);
       await saveSiteCustomization(db, ownerId, parsed.data);
+      await cleanupReplacedSiteAssets(before, parsed.data);
 
       await recordAuditEvent(db, {
         userId: ownerId,
@@ -1145,6 +1177,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       const ownerId = req.user!.id;
       const before = await getSiteCustomization(db, ownerId);
       await saveSiteCustomization(db, ownerId, DEFAULT_CUSTOMIZATION);
+      await cleanupReplacedSiteAssets(before, DEFAULT_CUSTOMIZATION);
 
       await recordAuditEvent(db, {
         userId: ownerId,
