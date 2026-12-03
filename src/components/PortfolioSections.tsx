@@ -165,7 +165,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                 {customization.heroLocationLabel}
               </p>
               <p className="vm-meta-sub">
-                CGPA: {formattedCgpa} · XII: 94.90% · X: 95.83%
+                CGPA: {formattedCgpa} · XII: {profile.inter_score || '94.90%'} · X: {profile.school_score || '95.83%'}
               </p>
             </div>
 
@@ -313,10 +313,10 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                     CGPA: {formattedCgpa}
                   </span>
                   <span className="vm-pill-tag vm-pill-tag-light">
-                    XII BIEAP: 94.90% (2024)
+                    {profile.inter_institution || 'Sr Junior College'} ({profile.inter_board || 'XII BIEAP'}): {profile.inter_score || '94.90%'} ({profile.inter_year || '2024'})
                   </span>
                   <span className="vm-pill-tag vm-pill-tag-light">
-                    X BSEAP: 95.83% (2022)
+                    {profile.school_institution || "Nri's Indian Springs"} ({profile.school_board || 'X BSEAP'}): {profile.school_score || '95.83%'} ({profile.school_year || '2022'})
                   </span>
                 </div>
               </div>

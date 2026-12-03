@@ -6,6 +6,10 @@ import {
   mimeFromSafeFilename,
   resolveSafeUploadPath,
 } from '../utils/fileValidation.js';
+import {
+  certificateObjectKey,
+  getNeonFilesClient,
+} from '../utils/objectStorage.js';
 
 export function buildMediaRouter(db: DbClient, config: AppConfig) {
   const router = express.Router();
@@ -35,7 +39,22 @@ export function buildMediaRouter(db: DbClient, config: AppConfig) {
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('Cache-Control', 'public, max-age=3600');
 
-    // Primary source: persistent database storage (works on Vercel serverless & local)
+    // 1. Neon Object Storage when configured
+    const neonFiles = getNeonFilesClient();
+    if (neonFiles) {
+      try {
+        const remoteFile = await neonFiles.download(
+          certificateObjectKey(requested)
+        );
+        const buf = Buffer.from(await remoteFile.arrayBuffer());
+        res.send(buf);
+        return;
+      } catch {
+        // Fall through to DB / local storage fallback if file predates object storage
+      }
+    }
+
+    // 2. Database storage fallback
     const fileRow = await db.queryOne<{ data: Buffer | Uint8Array }>(
       'SELECT data FROM certificate_files WHERE file_name = ? LIMIT 1',
       [requested]
@@ -46,7 +65,7 @@ export function buildMediaRouter(db: DbClient, config: AppConfig) {
       return;
     }
 
-    // Fallback for legacy local disk uploads
+    // 3. Local disk fallback
     if (!config.isServerless && fs.existsSync(safePath)) {
       res.sendFile(safePath);
       return;

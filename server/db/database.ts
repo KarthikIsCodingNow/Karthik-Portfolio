@@ -102,6 +102,15 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
       current_semester TEXT NOT NULL,
       availability_status TEXT NOT NULL,
       objective TEXT NOT NULL,
+      inter_institution TEXT NOT NULL DEFAULT 'Sr Junior College',
+      inter_board TEXT NOT NULL DEFAULT 'Senior Secondary (XII) · BIEAP',
+      inter_stream TEXT NOT NULL DEFAULT 'Science',
+      inter_score TEXT NOT NULL DEFAULT '94.90%',
+      inter_year TEXT NOT NULL DEFAULT '2024',
+      school_institution TEXT NOT NULL DEFAULT 'Nri''s Indian Springs',
+      school_board TEXT NOT NULL DEFAULT 'Secondary (X) · BSEAP',
+      school_score TEXT NOT NULL DEFAULT '95.83%',
+      school_year TEXT NOT NULL DEFAULT '2022',
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -184,6 +193,15 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
     { table: 'audit_logs', col: 'after_json', sql: 'ALTER TABLE audit_logs ADD COLUMN after_json TEXT NULL' },
     { table: 'audit_logs', col: 'prev_hash', sql: 'ALTER TABLE audit_logs ADD COLUMN prev_hash TEXT NULL' },
     { table: 'audit_logs', col: 'entry_hash', sql: 'ALTER TABLE audit_logs ADD COLUMN entry_hash TEXT NULL' },
+    { table: 'portfolio_profile', col: 'inter_institution', sql: "ALTER TABLE portfolio_profile ADD COLUMN inter_institution TEXT NOT NULL DEFAULT 'Sr Junior College'" },
+    { table: 'portfolio_profile', col: 'inter_board', sql: "ALTER TABLE portfolio_profile ADD COLUMN inter_board TEXT NOT NULL DEFAULT 'Senior Secondary (XII) · BIEAP'" },
+    { table: 'portfolio_profile', col: 'inter_stream', sql: "ALTER TABLE portfolio_profile ADD COLUMN inter_stream TEXT NOT NULL DEFAULT 'Science'" },
+    { table: 'portfolio_profile', col: 'inter_score', sql: "ALTER TABLE portfolio_profile ADD COLUMN inter_score TEXT NOT NULL DEFAULT '94.90%'" },
+    { table: 'portfolio_profile', col: 'inter_year', sql: "ALTER TABLE portfolio_profile ADD COLUMN inter_year TEXT NOT NULL DEFAULT '2024'" },
+    { table: 'portfolio_profile', col: 'school_institution', sql: "ALTER TABLE portfolio_profile ADD COLUMN school_institution TEXT NOT NULL DEFAULT 'Nri''s Indian Springs'" },
+    { table: 'portfolio_profile', col: 'school_board', sql: "ALTER TABLE portfolio_profile ADD COLUMN school_board TEXT NOT NULL DEFAULT 'Secondary (X) · BSEAP'" },
+    { table: 'portfolio_profile', col: 'school_score', sql: "ALTER TABLE portfolio_profile ADD COLUMN school_score TEXT NOT NULL DEFAULT '95.83%'" },
+    { table: 'portfolio_profile', col: 'school_year', sql: "ALTER TABLE portfolio_profile ADD COLUMN school_year TEXT NOT NULL DEFAULT '2022'" },
   ];
 
   const tableColsCache = new Map<string, Set<string>>();
@@ -193,7 +211,9 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
       const pragmaSql =
         m.table === 'users'
           ? 'PRAGMA table_info(users)'
-          : 'PRAGMA table_info(audit_logs)';
+          : m.table === 'audit_logs'
+            ? 'PRAGMA table_info(audit_logs)'
+            : 'PRAGMA table_info(portfolio_profile)';
       const rows = await db.queryAll<{ name: string }>(pragmaSql);
       cols = new Set(rows.map((r) => r.name));
       tableColsCache.set(m.table, cols);
@@ -252,6 +272,15 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
       current_semester TEXT NOT NULL,
       availability_status TEXT NOT NULL,
       objective TEXT NOT NULL,
+      inter_institution TEXT NOT NULL DEFAULT 'Sr Junior College',
+      inter_board TEXT NOT NULL DEFAULT 'Senior Secondary (XII) · BIEAP',
+      inter_stream TEXT NOT NULL DEFAULT 'Science',
+      inter_score TEXT NOT NULL DEFAULT '94.90%',
+      inter_year TEXT NOT NULL DEFAULT '2024',
+      school_institution TEXT NOT NULL DEFAULT 'Nri''s Indian Springs',
+      school_board TEXT NOT NULL DEFAULT 'Secondary (X) · BSEAP',
+      school_score TEXT NOT NULL DEFAULT '95.83%',
+      school_year TEXT NOT NULL DEFAULT '2022',
       updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
     );
 

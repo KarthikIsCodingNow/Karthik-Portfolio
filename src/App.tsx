@@ -8,9 +8,22 @@ import {
   applyCustomizationToRoot,
 } from './utils/customizerCatalog';
 
+function normalizeRoute(fullPathWithSearch: string): string {
+  const [pathname, search] = fullPathWithSearch.split('?');
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return search ? `${pathname}?${search}` : pathname;
+  }
+  return '/';
+}
+
+function isAdminLocation(route: string): boolean {
+  const pathname = route.split('?')[0];
+  return pathname === '/admin' || pathname.startsWith('/admin/');
+}
+
 export const App: React.FC = () => {
-  const [path, setPath] = useState<string>(() =>
-    window.location.pathname === '/admin' ? '/admin' : '/'
+  const [route, setRoute] = useState<string>(() =>
+    normalizeRoute(`${window.location.pathname}${window.location.search}`)
   );
   const [portfolioData, setPortfolioData] =
     useState<PublicPortfolioData | null>(null);
@@ -49,30 +62,36 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const onPopState = () => {
-      setPath(window.location.pathname === '/admin' ? '/admin' : '/');
+      setRoute(
+        normalizeRoute(`${window.location.pathname}${window.location.search}`)
+      );
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const handleNavigate = useCallback((nextPath: string) => {
-    const normalized = nextPath === '/admin' ? '/admin' : '/';
-    if (window.location.pathname !== normalized) {
+    const normalized = normalizeRoute(nextPath);
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (current !== normalized) {
       window.history.pushState({}, '', normalized);
     }
-    setPath(normalized);
+    setRoute(normalized);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
+
+  const onAdmin = isAdminLocation(route);
 
   return (
     <>
       <NavBar
-        currentPath={path}
+        currentPath={route}
         onNavigate={handleNavigate}
         customization={liveCustomization}
       />
-      {path === '/admin' ? (
+      {onAdmin ? (
         <AdminPage
+          currentRoute={route}
           onNavigate={handleNavigate}
           onPortfolioUpdated={fetchPortfolio}
           onPreviewCustomization={setLiveCustomization}

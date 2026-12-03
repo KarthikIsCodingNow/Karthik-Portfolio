@@ -15,6 +15,7 @@ interface FrontendCustomizerStudioProps {
   onSave: () => Promise<void>;
   onResetAll: () => Promise<void>;
   saving: boolean;
+  initialQuery?: string;
 }
 
 const QUICK_SEARCH_TERMS = [
@@ -29,10 +30,17 @@ const QUICK_SEARCH_TERMS = [
 
 export const FrontendCustomizerStudio: React.FC<
   FrontendCustomizerStudioProps
-> = ({ draft, onChangeDraft, onSave, onResetAll, saving }) => {
-  const [searchQuery, setSearchQuery] = useState('');
+> = ({ draft, onChangeDraft, onSave, onResetAll, saving, initialQuery = '' }) => {
+  const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [activeCategory, setActiveCategory] =
     useState<CustomizerCategory>('all');
+
+  React.useEffect(() => {
+    if (initialQuery) {
+      setSearchQuery(initialQuery);
+      setActiveCategory('all');
+    }
+  }, [initialQuery]);
 
   const rankedFields = useMemo(
     () => searchCustomizableFields(searchQuery, activeCategory, draft),

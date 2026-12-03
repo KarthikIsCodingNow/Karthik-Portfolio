@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Search } from 'lucide-react';
 import {
   AuditLogItem,
   CertificateItem,
@@ -9,8 +10,10 @@ import {
 } from '../types/portfolio';
 import { DEFAULT_CUSTOMIZATION } from '../utils/customizerCatalog';
 import { FrontendCustomizerStudio } from '../components/FrontendCustomizerStudio';
+import { searchAdminRecommendations } from '../utils/adminSearchIndex';
 
 interface AdminPageProps {
+  currentRoute: string;
   onNavigate: (path: string) => void;
   onPortfolioUpdated: () => Promise<void>;
   onPreviewCustomization: (next: SiteCustomization) => void;
@@ -27,11 +30,36 @@ interface AdminOverview {
   mfaEnabled?: boolean;
 }
 
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+async function safeParseJson(res: Response): Promise<Record<string, unknown>> {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return {
+      error:
+        res.status === 413
+          ? 'File exceeds maximum upload limit (4 MB).'
+          : `Server returned status ${res.status}.`,
+    };
+  }
+}
+
 export const AdminPage: React.FC<AdminPageProps> = ({
+  currentRoute,
   onNavigate,
   onPortfolioUpdated,
   onPreviewCustomization,
 }) => {
+  const [pathname, searchPart] = currentRoute.split('?');
+  const searchParams = useMemo(
+    () => new URLSearchParams(searchPart || ''),
+    [searchPart]
+  );
+  const initialCustomQuery = searchParams.get('q') || '';
+
   const [csrfToken, setCsrfToken] = useState<string>('');
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
@@ -41,6 +69,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Global Google-style Admin search state
+  const [globalQuery, setGlobalQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(0);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+
+  // Auth & MFA state
   const [authMode, setAuthMode] = useState<'login' | 'reset'>('login');
   const [loginEmail, setLoginEmail] = useState('karthikeyaganugula07@gmail.com');
   const [loginPassword, setLoginPassword] = useState('');
@@ -56,12 +91,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [mfaDisablePass, setMfaDisablePass] = useState('');
   const [mfaDisableCode, setMfaDisableCode] = useState('');
 
+  // Education state (B.Tech, Inter, School)
   const [currentCgpa, setCurrentCgpa] = useState('');
   const [cgpaScale, setCgpaScale] = useState('10');
   const [currentSemester, setCurrentSemester] = useState('');
   const [availabilityStatus, setAvailabilityStatus] = useState('');
   const [objective, setObjective] = useState('');
 
+  const [interInstitution, setInterInstitution] = useState('Sr Junior College');
+  const [interBoard, setInterBoard] = useState('Senior Secondary (XII) · BIEAP');
+  const [interStream, setInterStream] = useState('Science');
+  const [interScore, setInterScore] = useState('94.90%');
+  const [interYear, setInterYear] = useState('2024');
+
+  const [schoolInstitution, setSchoolInstitution] = useState("Nri's Indian Springs");
+  const [schoolBoard, setSchoolBoard] = useState('Secondary (X) · BSEAP');
+  const [schoolScore, setSchoolScore] = useState('95.83%');
+  const [schoolYear, setSchoolYear] = useState('2022');
+
+  // Semester CGPA state
   const [semLabel, setSemLabel] = useState('');
   const [semSgpa, setSemSgpa] = useState('');
   const [semCgpa, setSemCgpa] = useState('');
@@ -69,6 +117,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [semDate, setSemDate] = useState('Nov 2026');
   const [semNotes, setSemNotes] = useState('');
 
+  // Certifications state
   const [certTitle, setCertTitle] = useState('');
   const [certKind, setCertKind] = useState<'certificate' | 'badge'>('certificate');
   const [certIssuer, setCertIssuer] = useState('');
@@ -78,7 +127,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [certSkills, setCertSkills] = useState('');
   const [certDesc, setCertDesc] = useState('');
   const [certFile, setCertFile] = useState<File | null>(null);
+  const [certSubmitting, setCertSubmitting] = useState(false);
+  const certFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Projects state
   const [projTitle, setProjTitle] = useState('');
   const [projPeriod, setProjPeriod] = useState('Nov 2026');
   const [projCategory, setProjCategory] = useState('Engineering');
@@ -87,13 +139,40 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [projRepoUrl, setProjRepoUrl] = useState('');
   const [projSummary, setProjSummary] = useState('');
 
+  // Password rotation & customizer state
   const [currPass, setCurrPass] = useState('');
   const [nextPass, setNextPass] = useState('');
-
   const [customDraft, setCustomDraft] = useState<SiteCustomization>(
     DEFAULT_CUSTOMIZATION
   );
   const [savingCustom, setSavingCustom] = useState(false);
+
+  const recommendations = useMemo(
+    () =>
+      searchAdminRecommendations(
+        globalQuery,
+        overview?.certificates || [],
+        overview?.projects || []
+      ),
+    [globalQuery, overview?.certificates, overview?.projects]
+  );
+
+  useEffect(() => {
+    setHighlightedIdx(0);
+  }, [globalQuery]);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        searchBoxRef.current &&
+        !searchBoxRef.current.contains(e.target as Node)
+      ) {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
 
   const refreshCsrf = useCallback(async (): Promise<{
     csrfToken: string;
@@ -101,13 +180,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     email?: string;
   }> => {
     const res = await fetch('/api/auth/csrf', { credentials: 'include' });
-    const body = (await res.json()) as {
-      csrfToken: string;
-      authenticated: boolean;
+    const body = (await safeParseJson(res)) as {
+      csrfToken?: string;
+      authenticated?: boolean;
       email?: string;
     };
-    setCsrfToken(body.csrfToken);
-    return body;
+    const token = body.csrfToken || '';
+    setCsrfToken(token);
+    return {
+      csrfToken: token,
+      authenticated: Boolean(body.authenticated),
+      email: body.email,
+    };
   }, []);
 
   const loadOverview = useCallback(async () => {
@@ -128,6 +212,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setCurrentSemester(data.profile.current_semester);
     setAvailabilityStatus(data.profile.availability_status);
     setObjective(data.profile.objective);
+
+    setInterInstitution(data.profile.inter_institution || 'Sr Junior College');
+    setInterBoard(
+      data.profile.inter_board || 'Senior Secondary (XII) · BIEAP'
+    );
+    setInterStream(data.profile.inter_stream || 'Science');
+    setInterScore(data.profile.inter_score || '94.90%');
+    setInterYear(data.profile.inter_year || '2024');
+
+    setSchoolInstitution(
+      data.profile.school_institution || "Nri's Indian Springs"
+    );
+    setSchoolBoard(data.profile.school_board || 'Secondary (X) · BSEAP');
+    setSchoolScore(data.profile.school_score || '95.83%');
+    setSchoolYear(data.profile.school_year || '2022');
+
     if (data.customization) {
       const merged = { ...DEFAULT_CUSTOMIZATION, ...data.customization };
       setCustomDraft(merged);
@@ -162,6 +262,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setErrorMsg(null);
   };
 
+  // Clear banners when switching pages
+  useEffect(() => {
+    clearFeedback();
+  }, [pathname]);
+
+  const handleSelectRecommendation = (targetRoute: string) => {
+    setSearchFocused(false);
+    setGlobalQuery('');
+    onNavigate(targetRoute);
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
@@ -180,7 +291,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           ...(mfaChallenge && loginTotp ? { totpCode: loginTotp } : {}),
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await safeParseJson(res)) as {
         authenticated?: boolean;
         mfaRequired?: boolean;
         csrfToken?: string;
@@ -222,7 +333,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       },
       body: JSON.stringify({ email: resetEmail }),
     });
-    const data = (await res.json()) as { message?: string; error?: string };
+    const data = (await safeParseJson(res)) as { message?: string; error?: string };
     if (!res.ok) {
       setErrorMsg(data.error || 'Unable to request reset.');
       return;
@@ -248,7 +359,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         newPassword: resetNewPassword,
       }),
     });
-    const data = (await res.json()) as { reset?: boolean; error?: string };
+    const data = (await safeParseJson(res)) as { reset?: boolean; error?: string };
     if (!res.ok) {
       setErrorMsg(data.error || 'Password reset failed.');
       return;
@@ -269,68 +380,88 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setAuthenticated(false);
     setOverview(null);
     await refreshCsrf();
+    onNavigate('/admin');
   };
 
   const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
-    const res = await fetch('/api/admin/profile', {
-      method: 'PATCH',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
-      body: JSON.stringify({
-        currentCgpa: Number(currentCgpa),
-        cgpaScale: Number(cgpaScale),
-        currentSemester,
-        availabilityStatus,
-        objective,
-      }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setErrorMsg(data.error || 'Failed to update profile.');
-      return;
+    try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      const res = await fetch('/api/admin/profile', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': token,
+        },
+        body: JSON.stringify({
+          currentCgpa: currentCgpa.trim() === '' ? null : Number(currentCgpa),
+          cgpaScale: Number(cgpaScale),
+          currentSemester,
+          availabilityStatus,
+          objective,
+          interInstitution,
+          interBoard,
+          interStream,
+          interScore,
+          interYear,
+          schoolInstitution,
+          schoolBoard,
+          schoolScore,
+          schoolYear,
+        }),
+      });
+      const data = (await safeParseJson(res)) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Failed to save academic changes.');
+        return;
+      }
+      await loadOverview();
+      await onPortfolioUpdated();
+      setStatusMsg('CHANGES SAVED & SYNCED TO LIVE PORTFOLIO.');
+    } catch {
+      setErrorMsg('NETWORK ERROR WHILE SAVING CHANGES.');
     }
-    await loadOverview();
-    await onPortfolioUpdated();
-    setStatusMsg('ACADEMIC PROFILE & CGPA SYNCED TO PUBLIC PORTFOLIO.');
   };
 
   const handleAddCgpa = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
-    const res = await fetch('/api/admin/cgpa', {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
-      body: JSON.stringify({
-        semesterLabel: semLabel,
-        sgpa: Number(semSgpa),
-        cgpa: Number(semCgpa),
-        credits: semCredits ? Number(semCredits) : undefined,
-        recordedDate: semDate,
-        notes: semNotes,
-      }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setErrorMsg(data.error || 'Failed to record semester CGPA.');
-      return;
+    try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      const res = await fetch('/api/admin/cgpa', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': token,
+        },
+        body: JSON.stringify({
+          semesterLabel: semLabel,
+          sgpa: Number(semSgpa),
+          cgpa: Number(semCgpa),
+          credits: semCredits ? Number(semCredits) : undefined,
+          recordedDate: semDate,
+          notes: semNotes,
+        }),
+      });
+      const data = (await safeParseJson(res)) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Failed to record semester CGPA.');
+        return;
+      }
+      setSemLabel('');
+      setSemSgpa('');
+      setSemCgpa('');
+      setSemCredits('');
+      setSemNotes('');
+      await loadOverview();
+      await onPortfolioUpdated();
+      setStatusMsg('SEMESTER CGPA RECORDED & SYNCED.');
+    } catch {
+      setErrorMsg('NETWORK ERROR RECORDING SEMESTER CGPA.');
     }
-    setSemLabel('');
-    setSemSgpa('');
-    setSemCgpa('');
-    setSemCredits('');
-    setSemNotes('');
-    await loadOverview();
-    await onPortfolioUpdated();
-    setStatusMsg('SEMESTER CGPA RECORDED.');
   };
 
   const handleDeleteCgpa = async (id: number) => {
@@ -352,40 +483,64 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleAddCertificate = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
-    const formData = new FormData();
-    formData.append('title', certTitle);
-    formData.append('kind', certKind);
-    formData.append('issuer', certIssuer);
-    formData.append('issuedDate', certDate);
-    formData.append('credentialId', certCredId);
-    formData.append('credentialUrl', certCredUrl);
-    formData.append('skills', certSkills);
-    formData.append('description', certDesc);
-    if (certFile) {
-      formData.append('file', certFile);
-    }
 
-    const res = await fetch('/api/admin/certificates', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'X-CSRF-Token': csrfToken },
-      body: formData,
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setErrorMsg(data.error || 'Failed to publish certificate.');
+    if (certFile && certFile.size > MAX_UPLOAD_BYTES) {
+      setErrorMsg('FILE EXCEEDS MAXIMUM ALLOWED SIZE OF 4 MB.');
       return;
     }
-    setCertTitle('');
-    setCertIssuer('');
-    setCertCredId('');
-    setCertCredUrl('');
-    setCertSkills('');
-    setCertDesc('');
-    setCertFile(null);
-    await loadOverview();
-    await onPortfolioUpdated();
-    setStatusMsg('CERTIFICATE / BADGE PUBLISHED.');
+
+    const trimmedUrl = certCredUrl.trim();
+    const normalizedUrl =
+      trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)
+        ? `https://${trimmedUrl}`
+        : trimmedUrl;
+
+    setCertSubmitting(true);
+    try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      const formData = new FormData();
+      formData.append('title', certTitle.trim());
+      formData.append('kind', certKind);
+      formData.append('issuer', certIssuer.trim());
+      formData.append('issuedDate', certDate.trim());
+      formData.append('credentialId', certCredId.trim());
+      formData.append('credentialUrl', normalizedUrl);
+      formData.append('skills', certSkills.trim());
+      formData.append('description', certDesc.trim());
+      if (certFile) {
+        formData.append('file', certFile);
+      }
+
+      const res = await fetch('/api/admin/certificates', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-CSRF-Token': token },
+        body: formData,
+      });
+      const data = (await safeParseJson(res)) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Failed to publish certificate.');
+        return;
+      }
+
+      setCertTitle('');
+      setCertIssuer('');
+      setCertCredId('');
+      setCertCredUrl('');
+      setCertSkills('');
+      setCertDesc('');
+      setCertFile(null);
+      if (certFileInputRef.current) {
+        certFileInputRef.current.value = '';
+      }
+      await loadOverview();
+      await onPortfolioUpdated();
+      setStatusMsg('CERTIFICATE / BADGE PUBLISHED TO LIVE PORTFOLIO.');
+    } catch {
+      setErrorMsg('NETWORK OR UPLOAD ERROR WHILE PUBLISHING CERTIFICATE.');
+    } finally {
+      setCertSubmitting(false);
+    }
   };
 
   const handleDeleteCertificate = async (id: number) => {
@@ -407,36 +562,47 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleAddProject = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
-    const res = await fetch('/api/admin/projects', {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
-      body: JSON.stringify({
-        title: projTitle,
-        period: projPeriod,
-        category: projCategory,
-        metric: projMetric,
-        stack: projStack,
-        repoUrl: projRepoUrl,
-        summary: projSummary,
-      }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setErrorMsg(data.error || 'Unable to add project.');
-      return;
+    try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      const trimmedRepo = projRepoUrl.trim();
+      const normalizedRepo =
+        trimmedRepo && !/^https?:\/\//i.test(trimmedRepo)
+          ? `https://${trimmedRepo}`
+          : trimmedRepo;
+
+      const res = await fetch('/api/admin/projects', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': token,
+        },
+        body: JSON.stringify({
+          title: projTitle,
+          period: projPeriod,
+          category: projCategory,
+          metric: projMetric,
+          stack: projStack,
+          repoUrl: normalizedRepo,
+          summary: projSummary,
+        }),
+      });
+      const data = (await safeParseJson(res)) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Unable to add project.');
+        return;
+      }
+      setProjTitle('');
+      setProjMetric('');
+      setProjStack('');
+      setProjRepoUrl('');
+      setProjSummary('');
+      await loadOverview();
+      await onPortfolioUpdated();
+      setStatusMsg('PROJECT ADDED TO PUBLIC PORTFOLIO.');
+    } catch {
+      setErrorMsg('NETWORK ERROR ADDING PROJECT.');
     }
-    setProjTitle('');
-    setProjMetric('');
-    setProjStack('');
-    setProjRepoUrl('');
-    setProjSummary('');
-    await loadOverview();
-    await onPortfolioUpdated();
-    setStatusMsg('PROJECT ADDED TO PUBLIC PORTFOLIO.');
   };
 
   const handleDeleteProject = async (id: number) => {
@@ -470,7 +636,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         newPassword: nextPass,
       }),
     });
-    const data = (await res.json()) as { error?: string };
+    const data = (await safeParseJson(res)) as { error?: string };
     if (!res.ok) {
       setErrorMsg(data.error || 'Password change failed.');
       return;
@@ -480,44 +646,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setStatusMsg('ADMIN PASSWORD ROTATED. OTHER SESSIONS REVOKED.');
   };
 
-  const handleDraftCustomizationChange = (next: SiteCustomization) => {
-    setCustomDraft(next);
-    onPreviewCustomization(next);
-  };
-
-  const handleSaveCustomization = async () => {
-    clearFeedback();
-    setSavingCustom(true);
-    try {
-      const res = await fetch('/api/admin/customization', {
-        method: 'PUT',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify(customDraft),
-      });
-      const data = (await res.json()) as {
-        error?: string;
-        customization?: SiteCustomization;
-      };
-      if (!res.ok) {
-        setErrorMsg(data.error || 'Unable to save frontend customization.');
-        return;
-      }
-      if (data.customization) {
-        setCustomDraft(data.customization);
-        onPreviewCustomization(data.customization);
-      }
-      await loadOverview();
-      await onPortfolioUpdated();
-      setStatusMsg('FRONTEND AESTHETICS & COPY SAVED TO LIVE PORTFOLIO.');
-    } finally {
-      setSavingCustom(false);
-    }
-  };
-
   const handleRefreshSession = async () => {
     clearFeedback();
     const res = await fetch('/api/auth/refresh', {
@@ -525,7 +653,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       credentials: 'include',
       headers: { 'X-CSRF-Token': csrfToken },
     });
-    const data = (await res.json()) as { csrfToken?: string; error?: string };
+    const data = (await safeParseJson(res)) as { csrfToken?: string; error?: string };
     if (!res.ok) {
       setErrorMsg(data.error || 'Unable to refresh session.');
       return;
@@ -542,7 +670,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       credentials: 'include',
       headers: { 'X-CSRF-Token': csrfToken },
     });
-    const data = (await res.json()) as {
+    const data = (await safeParseJson(res)) as {
       secret?: string;
       otpauthUri?: string;
       error?: string;
@@ -568,7 +696,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       },
       body: JSON.stringify({ code: mfaVerifyCode }),
     });
-    const data = (await res.json()) as { error?: string };
+    const data = (await safeParseJson(res)) as { error?: string };
     if (!res.ok) {
       setErrorMsg(data.error || 'Unable to enable MFA.');
       return;
@@ -595,7 +723,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         code: mfaDisableCode,
       }),
     });
-    const data = (await res.json()) as { error?: string };
+    const data = (await safeParseJson(res)) as { error?: string };
     if (!res.ok) {
       setErrorMsg(data.error || 'Unable to disable MFA.');
       return;
@@ -604,6 +732,44 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setMfaDisableCode('');
     await loadOverview();
     setStatusMsg('TOTP MFA DISABLED.');
+  };
+
+  const handleDraftCustomizationChange = (next: SiteCustomization) => {
+    setCustomDraft(next);
+    onPreviewCustomization(next);
+  };
+
+  const handleSaveCustomization = async () => {
+    clearFeedback();
+    setSavingCustom(true);
+    try {
+      const res = await fetch('/api/admin/customization', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify(customDraft),
+      });
+      const data = (await safeParseJson(res)) as {
+        error?: string;
+        customization?: SiteCustomization;
+      };
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Unable to save frontend customization.');
+        return;
+      }
+      if (data.customization) {
+        setCustomDraft(data.customization);
+        onPreviewCustomization(data.customization);
+      }
+      await loadOverview();
+      await onPortfolioUpdated();
+      setStatusMsg('FRONTEND AESTHETICS & COPY SAVED TO LIVE PORTFOLIO.');
+    } finally {
+      setSavingCustom(false);
+    }
   };
 
   const handleResetCustomization = async () => {
@@ -615,7 +781,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         credentials: 'include',
         headers: { 'X-CSRF-Token': csrfToken },
       });
-      const data = (await res.json()) as {
+      const data = (await safeParseJson(res)) as {
         error?: string;
         customization?: SiteCustomization;
       };
@@ -654,8 +820,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           </h1>
           <p style={{ marginBottom: '28px', opacity: 0.85 }}>
             Sign in with administrator credentials to record new CGPAs, upload
-            certificate PDFs or badge images, and manage projects. Protected by
-            HttpOnly cookies, CSRF tokens, rate limiting, and account lockout.
+            certificate PDFs or badge images, customize frontend aesthetics, and
+            manage projects.
           </p>
 
           {statusMsg && <div className="vm-banner">{statusMsg}</div>}
@@ -823,21 +989,41 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     );
   }
 
+  const displayCgpa =
+    overview?.profile.current_cgpa !== null &&
+    overview?.profile.current_cgpa !== undefined
+      ? `${overview.profile.current_cgpa.toFixed(2)} / ${overview.profile.cgpa_scale}`
+      : 'NOT RECORDED';
+
+  const breadcrumbs: Array<{ label: string; route: string }> = [
+    { label: 'ADMIN', route: '/admin' },
+  ];
+  if (pathname.startsWith('/admin/education')) {
+    breadcrumbs.push({ label: 'EDUCATION', route: '/admin/education' });
+    if (pathname === '/admin/education/btech') {
+      breadcrumbs.push({ label: 'B.TECH CSE (SRM AP)', route: '/admin/education/btech' });
+    } else if (pathname === '/admin/education/inter') {
+      breadcrumbs.push({ label: 'INTER (XII)', route: '/admin/education/inter' });
+    } else if (pathname === '/admin/education/school') {
+      breadcrumbs.push({ label: 'SCHOOL (X)', route: '/admin/education/school' });
+    }
+  } else if (pathname === '/admin/certifications') {
+    breadcrumbs.push({ label: 'CERTIFICATIONS', route: '/admin/certifications' });
+  } else if (pathname === '/admin/projects') {
+    breadcrumbs.push({ label: 'PROJECTS', route: '/admin/projects' });
+  } else if (pathname === '/admin/customizer') {
+    breadcrumbs.push({ label: 'APPEARANCE & TEXT', route: '/admin/customizer' });
+  } else if (pathname === '/admin/security') {
+    breadcrumbs.push({ label: 'SECURITY & MFA', route: '/admin/security' });
+  } else if (pathname === '/admin/audit') {
+    breadcrumbs.push({ label: 'AUDIT LOGS', route: '/admin/audit' });
+  }
+
   return (
     <main className="vm-admin-shell">
       <div className="vm-container">
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'flex-end',
-            gap: '20px',
-            marginBottom: '32px',
-            paddingBottom: '22px',
-            borderBottom: '2px solid var(--alabaster)',
-          }}
-        >
+        {/* TOP HEADER BAR */}
+        <div className="vm-admin-topbar">
           <div>
             <span className="vm-section-kicker">
               AUTHENTICATED ADMINISTRATOR // {adminEmail}
@@ -862,423 +1048,885 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           </div>
         </div>
 
+        {/* GLOBAL GOOGLE-STYLE AUTOCOMPLETE SEARCH */}
+        <div ref={searchBoxRef} className="vm-global-search-box">
+          <Search size={18} className="vm-global-search-icon" aria-hidden="true" />
+          <input
+            id="admin-global-search"
+            type="search"
+            role="combobox"
+            aria-expanded={searchFocused}
+            aria-controls="admin-search-listbox"
+            aria-label="Find any setting, education record, certificate, project, or theme element"
+            className="vm-global-search-input"
+            placeholder="Find anything in Admin (e.g. cgpa, b.tech, inter, school, certifications, hero title, colors, mfa)..."
+            value={globalQuery}
+            onFocus={() => setSearchFocused(true)}
+            onChange={(e) => {
+              setGlobalQuery(e.target.value);
+              setSearchFocused(true);
+            }}
+            onKeyDown={(e) => {
+              if (!searchFocused || recommendations.length === 0) return;
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setHighlightedIdx((prev) =>
+                  prev + 1 < recommendations.length ? prev + 1 : 0
+                );
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setHighlightedIdx((prev) =>
+                  prev - 1 >= 0 ? prev - 1 : recommendations.length - 1
+                );
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                const picked = recommendations[highlightedIdx];
+                if (picked) handleSelectRecommendation(picked.targetRoute);
+              } else if (e.key === 'Escape') {
+                setSearchFocused(false);
+              }
+            }}
+          />
+
+          {searchFocused && recommendations.length > 0 && (
+            <div
+              id="admin-search-listbox"
+              role="listbox"
+              className="vm-search-dropdown"
+            >
+              {recommendations.map((rec, idx) => (
+                <button
+                  key={rec.id}
+                  type="button"
+                  role="option"
+                  aria-selected={idx === highlightedIdx}
+                  className="vm-search-option"
+                  onMouseEnter={() => setHighlightedIdx(idx)}
+                  onClick={() => handleSelectRecommendation(rec.targetRoute)}
+                >
+                  <div>
+                    <div
+                      className="font-mono-meta"
+                      style={{ fontSize: '10px', opacity: 0.75 }}
+                    >
+                      {rec.breadcrumb}
+                    </div>
+                    <strong style={{ display: 'block', fontSize: '13px' }}>
+                      {rec.title}
+                    </strong>
+                    <span style={{ fontSize: '12px', opacity: 0.85 }}>
+                      {rec.description}
+                    </span>
+                  </div>
+                  <span
+                    className="vm-pill-tag"
+                    style={{
+                      borderColor: 'currentColor',
+                      color: 'inherit',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {rec.categoryTag} →
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* BREADCRUMB & BACK NAVIGATION */}
+        {pathname !== '/admin' && (
+          <div className="vm-admin-breadcrumb">
+            <button
+              type="button"
+              className="vm-btn-pill-light vm-btn-pill-outline-light"
+              style={{ padding: '8px 16px' }}
+              onClick={() => window.history.back()}
+            >
+              <ArrowLeft size={14} style={{ marginRight: '6px' }} />
+              BACK
+            </button>
+
+            <div className="vm-tag-row">
+              {breadcrumbs.map((crumb, idx) => (
+                <React.Fragment key={crumb.route}>
+                  <button
+                    type="button"
+                    className="vm-pill-tag vm-pill-tag-light"
+                    style={{
+                      background:
+                        idx === breadcrumbs.length - 1
+                          ? 'var(--alabaster)'
+                          : 'transparent',
+                      color:
+                        idx === breadcrumbs.length - 1
+                          ? 'var(--maroon)'
+                          : 'var(--alabaster)',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => onNavigate(crumb.route)}
+                  >
+                    {crumb.label}
+                  </button>
+                  {idx < breadcrumbs.length - 1 && (
+                    <span className="font-mono-meta">/</span>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+        )}
+
         {statusMsg && <div className="vm-banner">{statusMsg}</div>}
         {errorMsg && (
           <div className="vm-banner vm-banner-inverted">ERROR // {errorMsg}</div>
         )}
 
-        {/* ROW 0: FRONTEND CUSTOMIZER STUDIO */}
-        <FrontendCustomizerStudio
-          draft={customDraft}
-          onChangeDraft={handleDraftCustomizationChange}
-          onSave={handleSaveCustomization}
-          onResetAll={handleResetCustomization}
-          saving={savingCustom}
-        />
+        {/* ==================== PAGE: COMPACT ADMIN HUB (/admin) ==================== */}
+        {pathname === '/admin' && (
+          <section aria-label="Admin sections">
+            <div className="vm-hub-grid">
+              <button
+                type="button"
+                className="vm-hub-card"
+                onClick={() => onNavigate('/admin/education')}
+              >
+                <div>
+                  <span className="vm-section-kicker">01 // ACADEMICS</span>
+                  <h2 className="vm-hub-card-title">EDUCATION</h2>
+                  <p style={{ margin: '10px 0 0 0', fontSize: '13px', opacity: 0.85 }}>
+                    B.Tech CSE (SRM AP) CGPA, Semester SGPA ledger, Inter (XII),
+                    and School (X) records.
+                  </p>
+                </div>
+                <div className="vm-hub-card-foot">
+                  <span>CGPA: {displayCgpa}</span>
+                  <ArrowRight size={16} />
+                </div>
+              </button>
 
-        {/* ROW 1: CGPA & ACADEMIC PROFILE */}
-        <div className="vm-admin-grid" style={{ marginBottom: '36px' }}>
-          <form className="vm-admin-box-alabaster" onSubmit={handleProfileSave}>
-            <span className="vm-section-kicker">
-              01 // ACADEMIC PROFILE &amp; CURRENT CGPA
-            </span>
-            <div className="vm-field-group">
-              <label htmlFor="prof-cgpa" className="vm-field-label">
-                CURRENT CUMULATIVE CGPA
-              </label>
-              <input
-                id="prof-cgpa"
-                type="number"
-                step="0.01"
-                min="0"
-                max="10"
-                required
-                className="vm-input-light"
-                value={currentCgpa}
-                onChange={(e) => setCurrentCgpa(e.target.value)}
-              />
-            </div>
-            <div className="vm-field-group">
-              <label htmlFor="prof-scale" className="vm-field-label">
-                CGPA SCALE
-              </label>
-              <input
-                id="prof-scale"
-                type="number"
-                step="1"
-                min="4"
-                max="10"
-                required
-                className="vm-input-light"
-                value={cgpaScale}
-                onChange={(e) => setCgpaScale(e.target.value)}
-              />
-            </div>
-            <div className="vm-field-group">
-              <label htmlFor="prof-sem" className="vm-field-label">
-                CURRENT SEMESTER / STANDING
-              </label>
-              <input
-                id="prof-sem"
-                type="text"
-                required
-                className="vm-input-light"
-                value={currentSemester}
-                onChange={(e) => setCurrentSemester(e.target.value)}
-              />
-            </div>
-            <div className="vm-field-group">
-              <label htmlFor="prof-avail" className="vm-field-label">
-                AVAILABILITY HEADLINE
-              </label>
-              <input
-                id="prof-avail"
-                type="text"
-                required
-                className="vm-input-light"
-                value={availabilityStatus}
-                onChange={(e) => setAvailabilityStatus(e.target.value)}
-              />
-            </div>
-            <div className="vm-field-group">
-              <label htmlFor="prof-obj" className="vm-field-label">
-                CAREER OBJECTIVE
-              </label>
-              <textarea
-                id="prof-obj"
-                rows={3}
-                required
-                className="vm-input-light"
-                value={objective}
-                onChange={(e) => setObjective(e.target.value)}
-              />
-            </div>
-            <button type="submit" className="vm-btn-pill-dark">
-              UPDATE PROFILE &amp; CGPA
-            </button>
-          </form>
+              <button
+                type="button"
+                className="vm-hub-card"
+                onClick={() => onNavigate('/admin/certifications')}
+              >
+                <div>
+                  <span className="vm-section-kicker">02 // CREDENTIALS</span>
+                  <h2 className="vm-hub-card-title">CERTIFICATIONS</h2>
+                  <p style={{ margin: '10px 0 0 0', fontSize: '13px', opacity: 0.85 }}>
+                    Add certificates or digital badges, upload PDF/image files,
+                    and manage credential links.
+                  </p>
+                </div>
+                <div className="vm-hub-card-foot">
+                  <span>{overview?.certificates.length || 0} PUBLISHED</span>
+                  <ArrowRight size={16} />
+                </div>
+              </button>
 
-          <div className="vm-admin-box-maroon">
-            <form
-              onSubmit={handleAddCgpa}
-              style={{
-                paddingBottom: '24px',
-                marginBottom: '24px',
-                borderBottom: '2px solid var(--alabaster)',
-              }}
-            >
+              <button
+                type="button"
+                className="vm-hub-card"
+                onClick={() => onNavigate('/admin/projects')}
+              >
+                <div>
+                  <span className="vm-section-kicker">03 // PORTFOLIO</span>
+                  <h2 className="vm-hub-card-title">PROJECTS</h2>
+                  <p style={{ margin: '10px 0 0 0', fontSize: '13px', opacity: 0.85 }}>
+                    Add engineering builds, tech stacks, headline metrics, and
+                    GitHub repository URLs.
+                  </p>
+                </div>
+                <div className="vm-hub-card-foot">
+                  <span>{overview?.projects.length || 0} PROJECTS</span>
+                  <ArrowRight size={16} />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="vm-hub-card"
+                onClick={() => onNavigate('/admin/customizer')}
+              >
+                <div>
+                  <span className="vm-section-kicker">04 // FRONTEND STUDIO</span>
+                  <h2 className="vm-hub-card-title">APPEARANCE &amp; TEXT</h2>
+                  <p style={{ margin: '10px 0 0 0', fontSize: '13px', opacity: 0.85 }}>
+                    Theme presets, hex colors, fonts, hero headlines, marquee,
+                    floating icon rail, and footer.
+                  </p>
+                </div>
+                <div className="vm-hub-card-foot">
+                  <span>
+                    {customDraft.primaryBg} / {customDraft.secondaryBg}
+                  </span>
+                  <ArrowRight size={16} />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="vm-hub-card"
+                onClick={() => onNavigate('/admin/security')}
+              >
+                <div>
+                  <span className="vm-section-kicker">05 // PROTECTION</span>
+                  <h2 className="vm-hub-card-title">SECURITY &amp; MFA</h2>
+                  <p style={{ margin: '10px 0 0 0', fontSize: '13px', opacity: 0.85 }}>
+                    Authenticator TOTP 2FA setup, admin password rotation, and
+                    session token refresh.
+                  </p>
+                </div>
+                <div className="vm-hub-card-foot">
+                  <span>MFA: {overview?.mfaEnabled ? 'ENABLED' : 'DISABLED'}</span>
+                  <ArrowRight size={16} />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="vm-hub-card"
+                onClick={() => onNavigate('/admin/audit')}
+              >
+                <div>
+                  <span className="vm-section-kicker">06 // COMPLIANCE</span>
+                  <h2 className="vm-hub-card-title">AUDIT LOGS</h2>
+                  <p style={{ margin: '10px 0 0 0', fontSize: '13px', opacity: 0.85 }}>
+                    Verify tamper-evident SHA-256 hash chain integrity and export
+                    audit trail JSON.
+                  </p>
+                </div>
+                <div className="vm-hub-card-foot">
+                  <span>
+                    CHAIN:{' '}
+                    {overview?.auditChainStatus?.valid ? 'VERIFIED' : 'CHECK'}
+                  </span>
+                  <ArrowRight size={16} />
+                </div>
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* ==================== PAGE: EDUCATION HUB (/admin/education) ==================== */}
+        {pathname === '/admin/education' && (
+          <section aria-label="Education stages">
+            <h2 className="vm-section-title" style={{ fontSize: 'clamp(28px, 4vw, 52px)', marginBottom: '22px' }}>
+              EDUCATION
+            </h2>
+            <div className="vm-hub-grid">
+              <button
+                type="button"
+                className="vm-hub-card"
+                onClick={() => onNavigate('/admin/education/btech')}
+              >
+                <div>
+                  <span className="vm-section-kicker">UNDERGRADUATE // 2024–2028</span>
+                  <h3 className="vm-hub-card-title">B.TECH CSE (SRM AP)</h3>
+                  <p style={{ margin: '10px 0 0 0', fontSize: '13px', opacity: 0.85 }}>
+                    {overview?.profile.institution} — Current CGPA, semester
+                    SGPA/CGPA ledger, availability, and career objective.
+                  </p>
+                </div>
+                <div className="vm-hub-card-foot">
+                  <span>CGPA: {displayCgpa}</span>
+                  <ArrowRight size={16} />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="vm-hub-card"
+                onClick={() => onNavigate('/admin/education/inter')}
+              >
+                <div>
+                  <span className="vm-section-kicker">CLASS XII // {interYear}</span>
+                  <h3 className="vm-hub-card-title">INTER (XII)</h3>
+                  <p style={{ margin: '10px 0 0 0', fontSize: '13px', opacity: 0.85 }}>
+                    {interInstitution} · {interBoard} · {interStream}
+                  </p>
+                </div>
+                <div className="vm-hub-card-foot">
+                  <span>SCORE: {interScore}</span>
+                  <ArrowRight size={16} />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="vm-hub-card"
+                onClick={() => onNavigate('/admin/education/school')}
+              >
+                <div>
+                  <span className="vm-section-kicker">CLASS X // {schoolYear}</span>
+                  <h3 className="vm-hub-card-title">SCHOOL (X)</h3>
+                  <p style={{ margin: '10px 0 0 0', fontSize: '13px', opacity: 0.85 }}>
+                    {schoolInstitution} · {schoolBoard}
+                  </p>
+                </div>
+                <div className="vm-hub-card-foot">
+                  <span>SCORE: {schoolScore}</span>
+                  <ArrowRight size={16} />
+                </div>
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* ==================== PAGE: B.TECH CSE (/admin/education/btech) ==================== */}
+        {pathname === '/admin/education/btech' && (
+          <div className="vm-admin-grid">
+            <form className="vm-admin-box-alabaster" onSubmit={handleProfileSave}>
               <span className="vm-section-kicker">
-                02 // APPEND SEMESTER SGPA &amp; CGPA
+                B.TECH CSE // SRM UNIVERSITY AP — CGPA &amp; STANDING
               </span>
               <div className="vm-field-group">
-                <label htmlFor="sem-label" className="vm-field-label">
-                  SEMESTER LABEL (E.G. SEMESTER IV)
+                <label htmlFor="prof-cgpa" className="vm-field-label">
+                  CURRENT CUMULATIVE CGPA
                 </label>
                 <input
-                  id="sem-label"
-                  type="text"
+                  id="prof-cgpa"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="10"
                   required
-                  className="vm-input-dark"
-                  value={semLabel}
-                  onChange={(e) => setSemLabel(e.target.value)}
-                />
-              </div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr 1fr',
-                  gap: '12px',
-                }}
-              >
-                <div className="vm-field-group">
-                  <label htmlFor="sem-sgpa" className="vm-field-label">
-                    SGPA
-                  </label>
-                  <input
-                    id="sem-sgpa"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="10"
-                    required
-                    className="vm-input-dark"
-                    value={semSgpa}
-                    onChange={(e) => setSemSgpa(e.target.value)}
-                  />
-                </div>
-                <div className="vm-field-group">
-                  <label htmlFor="sem-cgpa" className="vm-field-label">
-                    CGPA
-                  </label>
-                  <input
-                    id="sem-cgpa"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="10"
-                    required
-                    className="vm-input-dark"
-                    value={semCgpa}
-                    onChange={(e) => setSemCgpa(e.target.value)}
-                  />
-                </div>
-                <div className="vm-field-group">
-                  <label htmlFor="sem-credits" className="vm-field-label">
-                    CREDITS
-                  </label>
-                  <input
-                    id="sem-credits"
-                    type="number"
-                    min="1"
-                    max="60"
-                    className="vm-input-dark"
-                    value={semCredits}
-                    onChange={(e) => setSemCredits(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="vm-field-group">
-                <label htmlFor="sem-date" className="vm-field-label">
-                  RECORDED DATE
-                </label>
-                <input
-                  id="sem-date"
-                  type="text"
-                  required
-                  className="vm-input-dark"
-                  value={semDate}
-                  onChange={(e) => setSemDate(e.target.value)}
+                  className="vm-input-light"
+                  value={currentCgpa}
+                  onChange={(e) => setCurrentCgpa(e.target.value)}
                 />
               </div>
               <div className="vm-field-group">
-                <label htmlFor="sem-notes" className="vm-field-label">
-                  NOTES (OPTIONAL)
+                <label htmlFor="prof-scale" className="vm-field-label">
+                  CGPA SCALE
                 </label>
                 <input
-                  id="sem-notes"
-                  type="text"
-                  className="vm-input-dark"
-                  value={semNotes}
-                  onChange={(e) => setSemNotes(e.target.value)}
+                  id="prof-scale"
+                  type="number"
+                  step="1"
+                  min="4"
+                  max="10"
+                  required
+                  className="vm-input-light"
+                  value={cgpaScale}
+                  onChange={(e) => setCgpaScale(e.target.value)}
                 />
               </div>
-              <button type="submit" className="vm-btn-pill-light">
-                RECORD SEMESTER CGPA
+              <div className="vm-field-group">
+                <label htmlFor="prof-sem" className="vm-field-label">
+                  CURRENT SEMESTER / STANDING
+                </label>
+                <input
+                  id="prof-sem"
+                  type="text"
+                  required
+                  className="vm-input-light"
+                  value={currentSemester}
+                  onChange={(e) => setCurrentSemester(e.target.value)}
+                />
+              </div>
+              <div className="vm-field-group">
+                <label htmlFor="prof-avail" className="vm-field-label">
+                  AVAILABILITY HEADLINE
+                </label>
+                <input
+                  id="prof-avail"
+                  type="text"
+                  required
+                  className="vm-input-light"
+                  value={availabilityStatus}
+                  onChange={(e) => setAvailabilityStatus(e.target.value)}
+                />
+              </div>
+              <div className="vm-field-group">
+                <label htmlFor="prof-obj" className="vm-field-label">
+                  CAREER OBJECTIVE
+                </label>
+                <textarea
+                  id="prof-obj"
+                  rows={3}
+                  required
+                  className="vm-input-light"
+                  value={objective}
+                  onChange={(e) => setObjective(e.target.value)}
+                />
+              </div>
+              <button type="submit" className="vm-btn-pill-dark">
+                SAVE CHANGES
               </button>
             </form>
 
-            <span className="vm-section-kicker">RECORDED SEMESTER LEDGER</span>
-            {overview?.cgpaHistory.length === 0 ? (
-              <p className="font-mono-meta" style={{ opacity: 0.75 }}>
-                NO SEMESTER ENTRIES RECORDED YET.
-              </p>
-            ) : (
-              <div>
-                {overview?.cgpaHistory.map((item) => (
-                  <div key={item.id} className="vm-admin-row-light">
-                    <div>
-                      <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.75 }}>
-                        {item.recorded_date}
-                      </div>
-                      <strong>{item.semester_label}</strong> — SGPA{' '}
-                      {item.sgpa.toFixed(2)} · CGPA {item.cgpa.toFixed(2)}
-                    </div>
-                    <button
-                      type="button"
-                      className="vm-btn-pill-light vm-btn-pill-outline-light"
-                      onClick={() => handleDeleteCgpa(item.id)}
-                    >
-                      DELETE
-                    </button>
+            <div className="vm-admin-box-maroon">
+              <form
+                onSubmit={handleAddCgpa}
+                style={{
+                  paddingBottom: '24px',
+                  marginBottom: '24px',
+                  borderBottom: '2px solid var(--alabaster)',
+                }}
+              >
+                <span className="vm-section-kicker">
+                  APPEND SEMESTER SGPA &amp; CGPA
+                </span>
+                <div className="vm-field-group">
+                  <label htmlFor="sem-label" className="vm-field-label">
+                    SEMESTER LABEL (E.G. SEMESTER IV)
+                  </label>
+                  <input
+                    id="sem-label"
+                    type="text"
+                    required
+                    className="vm-input-dark"
+                    value={semLabel}
+                    onChange={(e) => setSemLabel(e.target.value)}
+                  />
+                </div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr 1fr',
+                    gap: '12px',
+                  }}
+                >
+                  <div className="vm-field-group">
+                    <label htmlFor="sem-sgpa" className="vm-field-label">
+                      SGPA
+                    </label>
+                    <input
+                      id="sem-sgpa"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="10"
+                      required
+                      className="vm-input-dark"
+                      value={semSgpa}
+                      onChange={(e) => setSemSgpa(e.target.value)}
+                    />
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+                  <div className="vm-field-group">
+                    <label htmlFor="sem-cgpa" className="vm-field-label">
+                      CGPA
+                    </label>
+                    <input
+                      id="sem-cgpa"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="10"
+                      required
+                      className="vm-input-dark"
+                      value={semCgpa}
+                      onChange={(e) => setSemCgpa(e.target.value)}
+                    />
+                  </div>
+                  <div className="vm-field-group">
+                    <label htmlFor="sem-credits" className="vm-field-label">
+                      CREDITS
+                    </label>
+                    <input
+                      id="sem-credits"
+                      type="number"
+                      min="1"
+                      max="60"
+                      className="vm-input-dark"
+                      value={semCredits}
+                      onChange={(e) => setSemCredits(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="vm-field-group">
+                  <label htmlFor="sem-date" className="vm-field-label">
+                    RECORDED DATE
+                  </label>
+                  <input
+                    id="sem-date"
+                    type="text"
+                    required
+                    className="vm-input-dark"
+                    value={semDate}
+                    onChange={(e) => setSemDate(e.target.value)}
+                  />
+                </div>
+                <div className="vm-field-group">
+                  <label htmlFor="sem-notes" className="vm-field-label">
+                    NOTES (OPTIONAL)
+                  </label>
+                  <input
+                    id="sem-notes"
+                    type="text"
+                    className="vm-input-dark"
+                    value={semNotes}
+                    onChange={(e) => setSemNotes(e.target.value)}
+                  />
+                </div>
+                <button type="submit" className="vm-btn-pill-light">
+                  RECORD SEMESTER CGPA
+                </button>
+              </form>
 
-        {/* ROW 2: CERTIFICATES & BADGES */}
-        <div className="vm-admin-grid" style={{ marginBottom: '36px' }}>
-          <form className="vm-admin-box-alabaster" onSubmit={handleAddCertificate}>
+              <span className="vm-section-kicker">RECORDED SEMESTER LEDGER</span>
+              {overview?.cgpaHistory.length === 0 ? (
+                <p className="font-mono-meta" style={{ opacity: 0.75 }}>
+                  NO SEMESTER ENTRIES RECORDED YET.
+                </p>
+              ) : (
+                <div>
+                  {overview?.cgpaHistory.map((item) => (
+                    <div key={item.id} className="vm-admin-row-light">
+                      <div>
+                        <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.75 }}>
+                          {item.recorded_date}
+                        </div>
+                        <strong>{item.semester_label}</strong> — SGPA{' '}
+                        {item.sgpa.toFixed(2)} · CGPA {item.cgpa.toFixed(2)}
+                      </div>
+                      <button
+                        type="button"
+                        className="vm-btn-pill-light vm-btn-pill-outline-light"
+                        onClick={() => handleDeleteCgpa(item.id)}
+                      >
+                        DELETE
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== PAGE: INTER (XII) (/admin/education/inter) ==================== */}
+        {pathname === '/admin/education/inter' && (
+          <form
+            className="vm-admin-box-alabaster"
+            style={{ maxWidth: '680px' }}
+            onSubmit={handleProfileSave}
+          >
             <span className="vm-section-kicker">
-              03 // ADD CERTIFICATE OR BADGE + PDF / IMAGE
+              INTERMEDIATE / SENIOR SECONDARY (XII)
             </span>
             <div className="vm-field-group">
-              <label htmlFor="cert-kind" className="vm-field-label">
-                ARTIFACT TYPE
-              </label>
-              <select
-                id="cert-kind"
-                className="vm-input-light"
-                value={certKind}
-                onChange={(e) =>
-                  setCertKind(e.target.value as 'certificate' | 'badge')
-                }
-              >
-                <option value="certificate">CERTIFICATE</option>
-                <option value="badge">DIGITAL BADGE</option>
-              </select>
-            </div>
-            <div className="vm-field-group">
-              <label htmlFor="cert-title" className="vm-field-label">
-                TITLE
+              <label htmlFor="inter-inst" className="vm-field-label">
+                COLLEGE / INSTITUTION
               </label>
               <input
-                id="cert-title"
+                id="inter-inst"
                 type="text"
                 required
                 className="vm-input-light"
-                value={certTitle}
-                onChange={(e) => setCertTitle(e.target.value)}
+                value={interInstitution}
+                onChange={(e) => setInterInstitution(e.target.value)}
               />
             </div>
             <div className="vm-field-group">
-              <label htmlFor="cert-issuer" className="vm-field-label">
-                ISSUER (E.G. IBM, COURSERA, AWS)
+              <label htmlFor="inter-board" className="vm-field-label">
+                BOARD / QUALIFICATION
               </label>
               <input
-                id="cert-issuer"
+                id="inter-board"
                 type="text"
                 required
                 className="vm-input-light"
-                value={certIssuer}
-                onChange={(e) => setCertIssuer(e.target.value)}
+                value={interBoard}
+                onChange={(e) => setInterBoard(e.target.value)}
               />
             </div>
             <div className="vm-field-group">
-              <label htmlFor="cert-date" className="vm-field-label">
-                ISSUED DATE
+              <label htmlFor="inter-stream" className="vm-field-label">
+                STREAM
               </label>
               <input
-                id="cert-date"
+                id="inter-stream"
                 type="text"
                 required
                 className="vm-input-light"
-                value={certDate}
-                onChange={(e) => setCertDate(e.target.value)}
+                value={interStream}
+                onChange={(e) => setInterStream(e.target.value)}
               />
             </div>
             <div className="vm-field-group">
-              <label htmlFor="cert-cred-id" className="vm-field-label">
-                CREDENTIAL ID
+              <label htmlFor="inter-score" className="vm-field-label">
+                PERCENTAGE / GRADE
               </label>
               <input
-                id="cert-cred-id"
+                id="inter-score"
                 type="text"
+                required
                 className="vm-input-light"
-                value={certCredId}
-                onChange={(e) => setCertCredId(e.target.value)}
+                value={interScore}
+                onChange={(e) => setInterScore(e.target.value)}
               />
             </div>
             <div className="vm-field-group">
-              <label htmlFor="cert-cred-url" className="vm-field-label">
-                VERIFICATION URL (HTTPS://...)
+              <label htmlFor="inter-year" className="vm-field-label">
+                PASSING YEAR
               </label>
               <input
-                id="cert-cred-url"
-                type="url"
-                placeholder="https://..."
-                className="vm-input-light"
-                value={certCredUrl}
-                onChange={(e) => setCertCredUrl(e.target.value)}
-              />
-            </div>
-            <div className="vm-field-group">
-              <label htmlFor="cert-skills" className="vm-field-label">
-                SKILLS COVERED (COMMA SEPARATED)
-              </label>
-              <input
-                id="cert-skills"
+                id="inter-year"
                 type="text"
+                required
                 className="vm-input-light"
-                value={certSkills}
-                onChange={(e) => setCertSkills(e.target.value)}
-              />
-            </div>
-            <div className="vm-field-group">
-              <label htmlFor="cert-desc" className="vm-field-label">
-                DESCRIPTION
-              </label>
-              <textarea
-                id="cert-desc"
-                rows={3}
-                className="vm-input-light"
-                value={certDesc}
-                onChange={(e) => setCertDesc(e.target.value)}
-              />
-            </div>
-            <div className="vm-field-group">
-              <label htmlFor="cert-file" className="vm-field-label">
-                UPLOAD CERTIFICATE PDF OR IMAGE (PNG/JPG/WEBP, MAX 4 MB)
-              </label>
-              <input
-                id="cert-file"
-                type="file"
-                accept=".pdf,.png,.jpg,.jpeg,.webp"
-                className="vm-input-light"
-                onChange={(e) => setCertFile(e.target.files?.[0] || null)}
+                value={interYear}
+                onChange={(e) => setInterYear(e.target.value)}
               />
             </div>
             <button type="submit" className="vm-btn-pill-dark">
-              PUBLISH CERTIFICATE / BADGE
+              SAVE CHANGES
             </button>
           </form>
+        )}
 
-          <div className="vm-admin-box-maroon">
-            <span className="vm-section-kicker">
-              PUBLISHED CERTIFICATES &amp; BADGES
-            </span>
-            {overview?.certificates.map((cert) => (
-              <div key={cert.id} className="vm-admin-row-light">
-                <div>
-                  <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.75 }}>
-                    {cert.kind} · {cert.issuer} · {cert.issued_date}
-                  </div>
-                  <strong>{cert.title}</strong>
-                  {cert.credential_id && (
-                    <div className="font-mono-meta" style={{ fontSize: '11px', marginTop: '4px' }}>
-                      ID: {cert.credential_id}
-                    </div>
-                  )}
-                  {cert.file_name && (
-                    <div style={{ marginTop: '8px' }}>
-                      <a
-                        href={`/media/certificates/${encodeURIComponent(
-                          cert.file_name
-                        )}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="vm-pill-tag vm-pill-tag-light-action"
-                      >
-                        INSPECT FILE ↗
-                      </a>
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="vm-btn-pill-light vm-btn-pill-outline-light"
-                  onClick={() => handleDeleteCertificate(cert.id)}
+        {/* ==================== PAGE: SCHOOL (X) (/admin/education/school) ==================== */}
+        {pathname === '/admin/education/school' && (
+          <form
+            className="vm-admin-box-alabaster"
+            style={{ maxWidth: '680px' }}
+            onSubmit={handleProfileSave}
+          >
+            <span className="vm-section-kicker">SECONDARY SCHOOL (CLASS X)</span>
+            <div className="vm-field-group">
+              <label htmlFor="school-inst" className="vm-field-label">
+                SCHOOL NAME
+              </label>
+              <input
+                id="school-inst"
+                type="text"
+                required
+                className="vm-input-light"
+                value={schoolInstitution}
+                onChange={(e) => setSchoolInstitution(e.target.value)}
+              />
+            </div>
+            <div className="vm-field-group">
+              <label htmlFor="school-board" className="vm-field-label">
+                BOARD / QUALIFICATION
+              </label>
+              <input
+                id="school-board"
+                type="text"
+                required
+                className="vm-input-light"
+                value={schoolBoard}
+                onChange={(e) => setSchoolBoard(e.target.value)}
+              />
+            </div>
+            <div className="vm-field-group">
+              <label htmlFor="school-score" className="vm-field-label">
+                PERCENTAGE / GRADE
+              </label>
+              <input
+                id="school-score"
+                type="text"
+                required
+                className="vm-input-light"
+                value={schoolScore}
+                onChange={(e) => setSchoolScore(e.target.value)}
+              />
+            </div>
+            <div className="vm-field-group">
+              <label htmlFor="school-year" className="vm-field-label">
+                PASSING YEAR
+              </label>
+              <input
+                id="school-year"
+                type="text"
+                required
+                className="vm-input-light"
+                value={schoolYear}
+                onChange={(e) => setSchoolYear(e.target.value)}
+              />
+            </div>
+            <button type="submit" className="vm-btn-pill-dark">
+              SAVE CHANGES
+            </button>
+          </form>
+        )}
+
+        {/* ==================== PAGE: CERTIFICATIONS (/admin/certifications) ==================== */}
+        {pathname === '/admin/certifications' && (
+          <div className="vm-admin-grid">
+            <form className="vm-admin-box-alabaster" onSubmit={handleAddCertificate}>
+              <span className="vm-section-kicker">
+                ADD CERTIFICATE OR BADGE + CREDENTIAL FILE
+              </span>
+              <div className="vm-field-group">
+                <label htmlFor="cert-kind" className="vm-field-label">
+                  ARTIFACT TYPE
+                </label>
+                <select
+                  id="cert-kind"
+                  className="vm-input-light"
+                  value={certKind}
+                  onChange={(e) =>
+                    setCertKind(e.target.value as 'certificate' | 'badge')
+                  }
                 >
-                  DELETE
-                </button>
+                  <option value="certificate">CERTIFICATE</option>
+                  <option value="badge">DIGITAL BADGE</option>
+                </select>
               </div>
-            ))}
-          </div>
-        </div>
+              <div className="vm-field-group">
+                <label htmlFor="cert-title" className="vm-field-label">
+                  TITLE
+                </label>
+                <input
+                  id="cert-title"
+                  type="text"
+                  required
+                  className="vm-input-light"
+                  value={certTitle}
+                  onChange={(e) => setCertTitle(e.target.value)}
+                />
+              </div>
+              <div className="vm-field-group">
+                <label htmlFor="cert-issuer" className="vm-field-label">
+                  ISSUER (E.G. IBM, COURSERA, AWS)
+                </label>
+                <input
+                  id="cert-issuer"
+                  type="text"
+                  required
+                  className="vm-input-light"
+                  value={certIssuer}
+                  onChange={(e) => setCertIssuer(e.target.value)}
+                />
+              </div>
+              <div className="vm-field-group">
+                <label htmlFor="cert-date" className="vm-field-label">
+                  ISSUED DATE
+                </label>
+                <input
+                  id="cert-date"
+                  type="text"
+                  required
+                  className="vm-input-light"
+                  value={certDate}
+                  onChange={(e) => setCertDate(e.target.value)}
+                />
+              </div>
+              <div className="vm-field-group">
+                <label htmlFor="cert-cred-id" className="vm-field-label">
+                  CREDENTIAL ID
+                </label>
+                <input
+                  id="cert-cred-id"
+                  type="text"
+                  className="vm-input-light"
+                  value={certCredId}
+                  onChange={(e) => setCertCredId(e.target.value)}
+                />
+              </div>
+              <div className="vm-field-group">
+                <label htmlFor="cert-cred-url" className="vm-field-label">
+                  VERIFICATION URL (OPTIONAL)
+                </label>
+                <input
+                  id="cert-cred-url"
+                  type="text"
+                  placeholder="https://..."
+                  className="vm-input-light"
+                  value={certCredUrl}
+                  onChange={(e) => setCertCredUrl(e.target.value)}
+                />
+              </div>
+              <div className="vm-field-group">
+                <label htmlFor="cert-skills" className="vm-field-label">
+                  SKILLS COVERED (COMMA SEPARATED)
+                </label>
+                <input
+                  id="cert-skills"
+                  type="text"
+                  className="vm-input-light"
+                  value={certSkills}
+                  onChange={(e) => setCertSkills(e.target.value)}
+                />
+              </div>
+              <div className="vm-field-group">
+                <label htmlFor="cert-desc" className="vm-field-label">
+                  DESCRIPTION
+                </label>
+                <textarea
+                  id="cert-desc"
+                  rows={3}
+                  className="vm-input-light"
+                  value={certDesc}
+                  onChange={(e) => setCertDesc(e.target.value)}
+                />
+              </div>
+              <div className="vm-field-group">
+                <label htmlFor="cert-file" className="vm-field-label">
+                  UPLOAD CERTIFICATE PDF OR IMAGE (PNG/JPG/WEBP, MAX 4 MB)
+                </label>
+                <input
+                  ref={certFileInputRef}
+                  id="cert-file"
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp"
+                  className="vm-input-light"
+                  onChange={(e) => setCertFile(e.target.files?.[0] || null)}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={certSubmitting}
+                className="vm-btn-pill-dark"
+              >
+                {certSubmitting
+                  ? 'PUBLISHING…'
+                  : 'PUBLISH CERTIFICATE / BADGE'}
+              </button>
+            </form>
 
-        {/* ROW 3: PROJECTS & SECURITY */}
-        <div className="vm-admin-grid">
-          <div className="vm-admin-box-alabaster">
-            <form
-              onSubmit={handleAddProject}
-              style={{
-                paddingBottom: '24px',
-                marginBottom: '24px',
-                borderBottom: '2px solid var(--maroon)',
-              }}
-            >
-              <span className="vm-section-kicker">04 // ADD PROJECT ENTRY</span>
+            <div className="vm-admin-box-maroon">
+              <span className="vm-section-kicker">
+                PUBLISHED CERTIFICATES &amp; BADGES ({overview?.certificates.length || 0})
+              </span>
+              {overview?.certificates.map((cert) => (
+                <div key={cert.id} className="vm-admin-row-light">
+                  <div>
+                    <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.75 }}>
+                      {cert.kind} · {cert.issuer} · {cert.issued_date}
+                    </div>
+                    <strong>{cert.title}</strong>
+                    {cert.credential_id && (
+                      <div className="font-mono-meta" style={{ fontSize: '11px', marginTop: '4px' }}>
+                        ID: {cert.credential_id}
+                      </div>
+                    )}
+                    {cert.file_name && (
+                      <div style={{ marginTop: '8px' }}>
+                        <a
+                          href={`/media/certificates/${encodeURIComponent(
+                            cert.file_name
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="vm-pill-tag vm-pill-tag-light-action"
+                        >
+                          INSPECT FILE ↗
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="vm-btn-pill-light vm-btn-pill-outline-light"
+                    onClick={() => handleDeleteCertificate(cert.id)}
+                  >
+                    DELETE
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== PAGE: PROJECTS (/admin/projects) ==================== */}
+        {pathname === '/admin/projects' && (
+          <div className="vm-admin-grid">
+            <form className="vm-admin-box-alabaster" onSubmit={handleAddProject}>
+              <span className="vm-section-kicker">ADD PROJECT ENTRY</span>
               <div className="vm-field-group">
                 <label htmlFor="proj-title" className="vm-field-label">
                   PROJECT TITLE
@@ -1358,7 +2006,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </label>
                 <input
                   id="proj-url"
-                  type="url"
+                  type="text"
                   placeholder="https://github.com/..."
                   className="vm-input-light"
                   value={projRepoUrl}
@@ -1383,38 +2031,48 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </button>
             </form>
 
-            <span className="vm-section-kicker">EXISTING PROJECTS</span>
-            {overview?.projects.map((p) => (
-              <div key={p.id} className="vm-admin-row">
-                <div>
-                  <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.75 }}>
-                    {p.category} · {p.period}
-                  </div>
-                  <strong>{p.title}</strong>
-                </div>
-                <button
-                  type="button"
-                  className="vm-btn-pill-dark vm-btn-pill-outline-dark"
-                  onClick={() => handleDeleteProject(p.id)}
-                >
-                  DELETE
-                </button>
-              </div>
-            ))}
-          </div>
-
-          <div className="vm-admin-box-maroon">
-            <form
-              onSubmit={handleChangePassword}
-              style={{
-                paddingBottom: '24px',
-                marginBottom: '24px',
-                borderBottom: '2px solid var(--alabaster)',
-              }}
-            >
+            <div className="vm-admin-box-maroon">
               <span className="vm-section-kicker">
-                05 // ROTATE ADMIN PASSWORD
+                EXISTING PROJECTS ({overview?.projects.length || 0})
               </span>
+              {overview?.projects.map((p) => (
+                <div key={p.id} className="vm-admin-row-light">
+                  <div>
+                    <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.75 }}>
+                      {p.category} · {p.period}
+                    </div>
+                    <strong>{p.title}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    className="vm-btn-pill-light vm-btn-pill-outline-light"
+                    onClick={() => handleDeleteProject(p.id)}
+                  >
+                    DELETE
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== PAGE: CUSTOMIZER (/admin/customizer) ==================== */}
+        {pathname === '/admin/customizer' && (
+          <FrontendCustomizerStudio
+            draft={customDraft}
+            onChangeDraft={handleDraftCustomizationChange}
+            onSave={handleSaveCustomization}
+            onResetAll={handleResetCustomization}
+            saving={savingCustom}
+            initialQuery={initialCustomQuery}
+          />
+        )}
+
+        {/* ==================== PAGE: SECURITY & MFA (/admin/security) ==================== */}
+        {pathname === '/admin/security' && (
+          <div className="vm-admin-grid">
+            <form className="vm-admin-box-alabaster" onSubmit={handleChangePassword}>
+              <span className="vm-section-kicker">ROTATE ADMIN PASSWORD</span>
               <div className="vm-field-group">
                 <label htmlFor="curr-pass" className="vm-field-label">
                   CURRENT PASSWORD
@@ -1423,7 +2081,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   id="curr-pass"
                   type="password"
                   required
-                  className="vm-input-dark"
+                  className="vm-input-light"
                   value={currPass}
                   onChange={(e) => setCurrPass(e.target.value)}
                 />
@@ -1437,26 +2095,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   type="password"
                   required
                   minLength={12}
-                  className="vm-input-dark"
+                  className="vm-input-light"
                   value={nextPass}
                   onChange={(e) => setNextPass(e.target.value)}
                 />
               </div>
-              <button type="submit" className="vm-btn-pill-light">
+              <button type="submit" className="vm-btn-pill-dark">
                 ROTATE PASSWORD
               </button>
             </form>
 
-            {/* TOTP MFA + SESSION ROTATION */}
-            <div
-              style={{
-                paddingBottom: '24px',
-                marginBottom: '24px',
-                borderBottom: '2px solid var(--alabaster)',
-              }}
-            >
+            <div className="vm-admin-box-maroon">
               <span className="vm-section-kicker">
-                06 // TWO-FACTOR AUTHENTICATION (TOTP MFA) &amp; SESSION
+                TWO-FACTOR AUTHENTICATION (TOTP MFA) &amp; SESSION
               </span>
               <p className="font-mono-meta" style={{ fontSize: '12px', marginBottom: '14px' }}>
                 MFA STATUS: {overview?.mfaEnabled ? 'ENABLED (RFC 6238)' : 'DISABLED'}
@@ -1565,7 +2216,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </form>
               )}
             </div>
+          </div>
+        )}
 
+        {/* ==================== PAGE: AUDIT LOGS (/admin/audit) ==================== */}
+        {pathname === '/admin/audit' && (
+          <div className="vm-admin-box-maroon">
             <div
               style={{
                 display: 'flex',
@@ -1573,18 +2229,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 alignItems: 'center',
                 gap: '12px',
                 flexWrap: 'wrap',
-                marginBottom: '10px',
+                marginBottom: '18px',
+                paddingBottom: '16px',
+                borderBottom: '2px solid var(--alabaster)',
               }}
             >
               <div>
                 <span className="vm-section-kicker" style={{ marginBottom: '2px' }}>
-                  RECENT SECURITY AUDIT LOG
+                  TAMPER-EVIDENT SECURITY AUDIT LOG
                 </span>
                 {overview?.auditChainStatus && (
-                  <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.85 }}>
+                  <div className="font-mono-meta" style={{ fontSize: '12px', opacity: 0.9 }}>
                     HASH CHAIN:{' '}
                     {overview.auditChainStatus.valid ? 'VERIFIED' : 'ALERT'} (
-                    {overview.auditChainStatus.checkedEntries} CHAINED)
+                    {overview.auditChainStatus.checkedEntries} CHAINED ENTRIES)
                   </div>
                 )}
               </div>
@@ -1609,7 +2267,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
             ))}
           </div>
-        </div>
+        )}
       </div>
     </main>
   );

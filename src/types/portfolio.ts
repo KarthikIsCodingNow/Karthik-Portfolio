@@ -11,6 +11,15 @@ export interface PortfolioProfile {
   current_semester: string;
   availability_status: string;
   objective: string;
+  inter_institution?: string;
+  inter_board?: string;
+  inter_stream?: string;
+  inter_score?: string;
+  inter_year?: string;
+  school_institution?: string;
+  school_board?: string;
+  school_score?: string;
+  school_year?: string;
   updated_at?: string;
 }
 

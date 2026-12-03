@@ -29,6 +29,10 @@ import {
   siteCustomizationSchema,
 } from '../utils/customization.js';
 import { recordAuditEvent, verifyAuditChain } from '../utils/audit.js';
+import {
+  certificateObjectKey,
+  getNeonFilesClient,
+} from '../utils/objectStorage.js';
 import { logInfo } from '../logger.js';
 
 export function buildAdminRouter(db: DbClient, config: AppConfig) {
@@ -51,7 +55,9 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     const ownerId = req.user!.id;
     const profile = await db.queryOne(
       `SELECT full_name, email, phone, location, degree, institution, graduation_year,
-              current_cgpa, cgpa_scale, current_semester, availability_status, objective, updated_at
+              current_cgpa, cgpa_scale, current_semester, availability_status, objective,
+              inter_institution, inter_board, inter_stream, inter_score, inter_year,
+              school_institution, school_board, school_score, school_year, updated_at
        FROM portfolio_profile WHERE owner_id = ? LIMIT 1`,
       [ownerId]
     );
@@ -142,23 +148,62 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       }
 
       const ownerId = req.user!.id;
-      const before = await db.queryOne(
-        `SELECT current_cgpa, cgpa_scale, current_semester, availability_status, objective
+      const before = await db.queryOne<{
+        current_cgpa: number | null;
+        cgpa_scale: number;
+        current_semester: string;
+        availability_status: string;
+        objective: string;
+        inter_institution: string;
+        inter_board: string;
+        inter_stream: string;
+        inter_score: string;
+        inter_year: string;
+        school_institution: string;
+        school_board: string;
+        school_score: string;
+        school_year: string;
+      }>(
+        `SELECT current_cgpa, cgpa_scale, current_semester, availability_status, objective,
+                inter_institution, inter_board, inter_stream, inter_score, inter_year,
+                school_institution, school_board, school_score, school_year
          FROM portfolio_profile WHERE owner_id = ? LIMIT 1`,
         [ownerId]
       );
 
+      if (!before) {
+        res.status(404).json({ error: 'Portfolio profile not found.' });
+        return;
+      }
+
+      const nextCgpa =
+        parsed.data.currentCgpa !== undefined
+          ? parsed.data.currentCgpa
+          : before.current_cgpa;
+
       const result = await db.execute(
         `UPDATE portfolio_profile
          SET current_cgpa = ?, cgpa_scale = ?, current_semester = ?,
-             availability_status = ?, objective = ?, updated_at = ?
+             availability_status = ?, objective = ?,
+             inter_institution = ?, inter_board = ?, inter_stream = ?, inter_score = ?, inter_year = ?,
+             school_institution = ?, school_board = ?, school_score = ?, school_year = ?,
+             updated_at = ?
          WHERE owner_id = ?`,
         [
-          parsed.data.currentCgpa,
+          nextCgpa,
           parsed.data.cgpaScale,
           parsed.data.currentSemester,
           parsed.data.availabilityStatus,
           parsed.data.objective,
+          parsed.data.interInstitution ?? before.inter_institution,
+          parsed.data.interBoard ?? before.inter_board,
+          parsed.data.interStream ?? before.inter_stream,
+          parsed.data.interScore ?? before.inter_score,
+          parsed.data.interYear ?? before.inter_year,
+          parsed.data.schoolInstitution ?? before.school_institution,
+          parsed.data.schoolBoard ?? before.school_board,
+          parsed.data.schoolScore ?? before.school_score,
+          parsed.data.schoolYear ?? before.school_year,
           new Date().toISOString(),
           ownerId,
         ]
@@ -308,12 +353,22 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
           fileMime = validated.mimeType;
           fileSize = validated.sizeBytes;
 
-          // Store validated artifact in database (survives serverless/ephemeral filesystems)
-          await db.execute(
-            `INSERT INTO certificate_files (file_name, file_mime, file_size, data, created_at)
-             VALUES (?, ?, ?, ?, ?)`,
-            [safeFileName, fileMime, fileSize, req.file.buffer, nowIso]
-          );
+          // Primary cloud storage: Neon Object Storage (Files SDK) when configured
+          const neonFiles = getNeonFilesClient();
+          if (neonFiles) {
+            await neonFiles.upload(
+              certificateObjectKey(safeFileName),
+              req.file.buffer,
+              { contentType: fileMime }
+            );
+          } else {
+            // Fallback persistent database storage (works on Vercel Postgres & local SQLite)
+            await db.execute(
+              `INSERT INTO certificate_files (file_name, file_mime, file_size, data, created_at)
+               VALUES (?, ?, ?, ?, ?)`,
+              [safeFileName, fileMime, fileSize, req.file.buffer, nowIso]
+            );
+          }
 
           // Mirror to local disk when running in stateful non-serverless environments
           if (!config.isServerless && fs.existsSync(config.uploadDir)) {
@@ -405,6 +460,14 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       );
 
       if (existing.file_name) {
+        const neonFiles = getNeonFilesClient();
+        if (neonFiles) {
+          try {
+            await neonFiles.delete(certificateObjectKey(existing.file_name));
+          } catch {
+            // Ignore missing remote object on delete cleanup
+          }
+        }
         await db.execute(
           'DELETE FROM certificate_files WHERE file_name = ?',
           [existing.file_name]

@@ -60,11 +60,20 @@ export const changePasswordSchema = z.object({
 });
 
 export const profileUpdateSchema = z.object({
-  currentCgpa: z.coerce.number().min(0).max(10),
+  currentCgpa: z.coerce.number().min(0).max(10).nullable().optional(),
   cgpaScale: z.coerce.number().min(4).max(10).default(10),
   currentSemester: z.string().trim().min(1).max(60),
   availabilityStatus: z.string().trim().min(1).max(160),
   objective: z.string().trim().min(10).max(1200),
+  interInstitution: z.string().trim().min(1).max(120).optional(),
+  interBoard: z.string().trim().min(1).max(120).optional(),
+  interStream: z.string().trim().min(1).max(80).optional(),
+  interScore: z.string().trim().min(1).max(40).optional(),
+  interYear: z.string().trim().min(2).max(24).optional(),
+  schoolInstitution: z.string().trim().min(1).max(120).optional(),
+  schoolBoard: z.string().trim().min(1).max(120).optional(),
+  schoolScore: z.string().trim().min(1).max(40).optional(),
+  schoolYear: z.string().trim().min(2).max(24).optional(),
 });
 
 export const cgpaEntrySchema = z.object({

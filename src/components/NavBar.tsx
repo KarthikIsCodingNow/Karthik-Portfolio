@@ -12,7 +12,8 @@ export const NavBar: React.FC<NavBarProps> = ({
   onNavigate,
   customization,
 }) => {
-  const isAdmin = currentPath === '/admin';
+  const pathname = currentPath.split('?')[0];
+  const isAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
 
   const go = (e: React.MouseEvent<HTMLAnchorElement>, target: string) => {
     e.preventDefault();

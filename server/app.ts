@@ -64,7 +64,9 @@ export function createApp(db: DbClient, config: AppConfig) {
   app.get('/data/portfolio.json', publicRateLimiter, async (_req, res) => {
     const profile = await db.queryOne(
       `SELECT full_name, email, phone, location, degree, institution, graduation_year,
-              current_cgpa, cgpa_scale, current_semester, availability_status, objective, updated_at
+              current_cgpa, cgpa_scale, current_semester, availability_status, objective,
+              inter_institution, inter_board, inter_stream, inter_score, inter_year,
+              school_institution, school_board, school_score, school_year, updated_at
        FROM portfolio_profile ORDER BY id ASC LIMIT 1`
     );
 
@@ -114,7 +116,7 @@ export function createApp(db: DbClient, config: AppConfig) {
       })
     );
 
-    app.get(['/', '/admin'], (_req, res) => {
+    app.get(['/', '/admin', '/admin/*splat'], (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
