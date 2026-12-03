@@ -354,5 +354,21 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
       config_json TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
     );
+
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret TEXT NULL;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS before_json TEXT NULL;
+    ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS after_json TEXT NULL;
+    ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS prev_hash TEXT NULL;
+    ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS entry_hash TEXT NULL;
+    ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS inter_institution TEXT NOT NULL DEFAULT 'Sr Junior College';
+    ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS inter_board TEXT NOT NULL DEFAULT 'Senior Secondary (XII) · BIEAP';
+    ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS inter_stream TEXT NOT NULL DEFAULT 'Science';
+    ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS inter_score TEXT NOT NULL DEFAULT '94.90%';
+    ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS inter_year TEXT NOT NULL DEFAULT '2024';
+    ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS school_institution TEXT NOT NULL DEFAULT 'Nri''s Indian Springs';
+    ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS school_board TEXT NOT NULL DEFAULT 'Secondary (X) · BSEAP';
+    ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS school_score TEXT NOT NULL DEFAULT '95.83%';
+    ALTER TABLE portfolio_profile ADD COLUMN IF NOT EXISTS school_year TEXT NOT NULL DEFAULT '2022';
   `);
 }

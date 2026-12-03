@@ -21,7 +21,10 @@ async function getApp(): Promise<Express> {
       const ownerId = await ensureInitialAdminFromEnv(db);
       await seedPortfolioIfEmpty(db, ownerId);
       return createApp(db, config);
-    })();
+    })().catch((err) => {
+      globalThis.__portfolioAppPromise = undefined;
+      throw err;
+    });
   }
   return globalThis.__portfolioAppPromise;
 }
