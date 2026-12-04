@@ -1,8 +1,8 @@
 User-agent: *
 Allow: /
+Allow: /data/portfolio.json
 Disallow: /admin
 Disallow: /api/
-Disallow: /data/
 Disallow: /healthz
 Disallow: /readyz
 

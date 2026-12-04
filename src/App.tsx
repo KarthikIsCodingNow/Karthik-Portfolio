@@ -35,23 +35,31 @@ export const App: React.FC = () => {
     useState<SiteCustomization>(DEFAULT_CUSTOMIZATION);
 
   const fetchPortfolio = useCallback(async () => {
-    try {
-      const res = await fetch('/data/portfolio.json', { cache: 'no-store' });
-      if (!res.ok) {
-        throw new Error('Failed to load portfolio data.');
+    const maxAttempts = 2;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const res = await fetch('/data/portfolio.json', { cache: 'no-store' });
+        if (!res.ok) {
+          throw new Error('Failed to load portfolio data.');
+        }
+        const json = (await res.json()) as PublicPortfolioData;
+        const mergedCustom = {
+          ...DEFAULT_CUSTOMIZATION,
+          ...(json.customization || {}),
+        };
+        json.customization = mergedCustom;
+        setPortfolioData(json);
+        setLiveCustomization(mergedCustom);
+        applyCustomizationToRoot(mergedCustom);
+        setLoadError(null);
+        return;
+      } catch {
+        if (attempt < maxAttempts) {
+          await new Promise((resolve) => window.setTimeout(resolve, 600));
+          continue;
+        }
+        setLoadError('Unable to retrieve portfolio ledger.');
       }
-      const json = (await res.json()) as PublicPortfolioData;
-      const mergedCustom = {
-        ...DEFAULT_CUSTOMIZATION,
-        ...(json.customization || {}),
-      };
-      json.customization = mergedCustom;
-      setPortfolioData(json);
-      setLiveCustomization(mergedCustom);
-      applyCustomizationToRoot(mergedCustom);
-      setLoadError(null);
-    } catch {
-      setLoadError('Unable to retrieve portfolio ledger.');
     }
   }, []);
 
