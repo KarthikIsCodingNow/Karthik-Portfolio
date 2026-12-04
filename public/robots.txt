@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /data/
+Disallow: /healthz
+Disallow: /readyz
+
+Sitemap: https://karthikeyag.vercel.app/sitemap.xml
