@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import { PublicPortfolioData, SiteCustomization } from './types/portfolio';
 import { NavBar } from './components/NavBar';
 import { CustomCursor } from './components/CustomCursor';
@@ -82,9 +84,12 @@ export const App: React.FC = () => {
   }, []);
 
   const onAdmin = isAdminLocation(route);
+  const routePath = route.split('?')[0] || '/';
 
   return (
     <>
+      <Analytics />
+      <SpeedInsights framework="vite" route={routePath} />
       <CustomCursor />
       <NavBar
         currentPath={route}
