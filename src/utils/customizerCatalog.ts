@@ -36,7 +36,11 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   heroRightSub: 'FOREST ECOLOGY LAB · PYTORCH · TENSORFLOW.JS · REACT',
   scrollRingText: 'SCROLL DOWN • ',
   heroPortraitUrl: '',
+  heroPortraitHaloUrl: '',
+  heroPortraitHaloHash: '',
   heroPortraitScale: 1,
+  heroHaloColor: '#D96B43',
+  heroHaloIntensity: 1,
   heroTitleSpriteUrl: '',
   heroTitleSpriteHash: '',
   heroBannerUrl: '',
@@ -275,7 +279,41 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
       'theme',
       'palette',
     ],
-    relatedKeys: ['accentColor', 'primaryBg', 'secondaryBg'],
+    relatedKeys: ['accentColor', 'primaryBg', 'secondaryBg', 'heroHaloColor'],
+  },
+  {
+    key: 'heroHaloColor',
+    label: 'Hero PNG & Title Halo Color',
+    category: 'colors',
+    type: 'color',
+    description:
+      'Shared halo glow rendered behind both the hero title text and the hero PNG sticker (preset to match your theme accent).',
+    keywords: [
+      'halo',
+      'glow',
+      'hero',
+      'png',
+      'sticker',
+      'title',
+      'accent',
+      'color',
+      'hover',
+      '3d',
+    ],
+    relatedKeys: ['heroHaloIntensity', 'accentColor', 'heroPortraitUrl', 'heroTitleLine1'],
+  },
+  {
+    key: 'heroHaloIntensity',
+    label: 'Hero Halo Intensity (0 = Off, 1 = Theme Default, 2 = Strong)',
+    category: 'hero',
+    type: 'number',
+    min: 0,
+    max: 2,
+    step: 0.1,
+    description:
+      'Adjusts the halo glow strength baked into the Hero PNG sticker and title text.',
+    keywords: ['halo', 'glow', 'intensity', 'strength', 'hero', 'png', 'title'],
+    relatedKeys: ['heroHaloColor', 'heroPortraitUrl', 'heroPortraitScale'],
   },
   {
     key: 'heroTitleLine1',
@@ -1038,6 +1076,15 @@ export function applyCustomizationToRoot(config: SiteCustomization): void {
   const accent2Hex = config.accentSecondary || '#8E3B46';
   const accentRgb = hexToRgbTriplet(accentHex);
   const accent2Rgb = hexToRgbTriplet(accent2Hex);
+  const haloHex =
+    config.heroHaloColor && /^#[0-9A-Fa-f]{6}$/.test(config.heroHaloColor)
+      ? config.heroHaloColor
+      : accentHex;
+  const haloRgb = hexToRgbTriplet(haloHex);
+  const haloIntensity = Math.max(
+    0,
+    Math.min(2, Number(config.heroHaloIntensity ?? 1))
+  );
 
   root.style.setProperty('--maroon', config.primaryBg);
   root.style.setProperty('--alabaster', config.secondaryBg);
@@ -1046,6 +1093,19 @@ export function applyCustomizationToRoot(config: SiteCustomization): void {
   root.style.setProperty('--accent-20', `rgba(${accentRgb}, 0.2)`);
   root.style.setProperty('--accent-45', `rgba(${accentRgb}, 0.45)`);
   root.style.setProperty('--accent-2-20', `rgba(${accent2Rgb}, 0.2)`);
+  root.style.setProperty('--hero-halo-color', haloHex);
+  root.style.setProperty(
+    '--hero-halo-soft',
+    `rgba(${haloRgb}, ${Math.min(0.95, 0.26 * haloIntensity).toFixed(3)})`
+  );
+  root.style.setProperty(
+    '--hero-halo-mid',
+    `rgba(${haloRgb}, ${Math.min(0.98, 0.56 * haloIntensity).toFixed(3)})`
+  );
+  root.style.setProperty(
+    '--hero-halo-strong',
+    `rgba(${haloRgb}, ${Math.min(1, 0.9 * haloIntensity).toFixed(3)})`
+  );
   root.style.setProperty('--maroon-70', `rgba(${primaryRgb}, 0.7)`);
   root.style.setProperty('--maroon-85', `rgba(${primaryRgb}, 0.84)`);
   root.style.setProperty('--maroon-20', `rgba(${primaryRgb}, 0.2)`);

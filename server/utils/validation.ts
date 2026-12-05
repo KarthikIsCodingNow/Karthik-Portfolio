@@ -116,7 +116,7 @@ export const projectUpdateSchema = projectCreateSchema.extend({
 });
 
 export const siteAssetKindSchema = z.object({
-  kind: z.enum(['portrait', 'banner', 'resume', 'titleSprite']),
+  kind: z.enum(['portrait', 'portraitHalo', 'banner', 'resume', 'titleSprite']),
 });
 
 export const reorderIdsSchema = z.object({

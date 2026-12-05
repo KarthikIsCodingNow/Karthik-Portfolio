@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FileText, Mail, Phone } from 'lucide-react';
 import { SiteCustomization } from '../types/portfolio';
 import {
+  computeHeroPortraitHaloHash,
   computeHeroTitleSpriteHash,
   renderHeroTitleSpriteCanvas,
 } from '../utils/titleSpritePrepare';
@@ -27,7 +28,7 @@ interface Pt {
   r: number;
 }
 
-const GENIE_DUR_MS = 440;
+const GENIE_DUR_MS = 520;
 const SCROLL_TRIGGER_DOWN_PX = 48;
 const SCROLL_TRIGGER_UP_PX = 22;
 
@@ -58,7 +59,7 @@ function drawGenieSprite(
   const t = clamp(progress01, 0, 1);
   const srcCenterY = srcFrame.y + srcFrame.h * 0.5;
   const dockBelow = dock.y > srcCenterY;
-  const rowStepH = Math.max(1.2, srcFrame.h / srcH + 0.85);
+  const rowStepH = Math.max(1.2, srcFrame.h / srcH + 0.65);
 
   ctx.save();
   if (fadeAlpha < 1) {
@@ -186,7 +187,27 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
 }) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const sanitizedTel = contactPhone.replace(/[^+\d]/g, '');
-  const hasPortrait = isSafeMediaOrHttpUrl(customization.heroPortraitUrl);
+  const rawPortraitUrl = isSafeMediaOrHttpUrl(customization.heroPortraitUrl)
+    ? customization.heroPortraitUrl
+    : '';
+  const resolvedHaloColor =
+    customization.heroHaloColor || customization.accentColor;
+  const resolvedHaloIntensity = customization.heroHaloIntensity ?? 1;
+  const expectedPortraitHaloHash = rawPortraitUrl
+    ? computeHeroPortraitHaloHash(
+        rawPortraitUrl,
+        resolvedHaloColor,
+        resolvedHaloIntensity
+      )
+    : '';
+  const bakedPortraitHaloUrl =
+    rawPortraitUrl &&
+    isSafeMediaOrHttpUrl(customization.heroPortraitHaloUrl || '') &&
+    customization.heroPortraitHaloHash === expectedPortraitHaloHash
+      ? customization.heroPortraitHaloUrl || ''
+      : '';
+  const portraitCircleUrl = bakedPortraitHaloUrl || rawPortraitUrl;
+  const hasPortrait = Boolean(portraitCircleUrl);
   const hasResume = isSafeMediaOrHttpUrl(customization.resumePdfUrl);
   const mailHref = `mailto:${encodeURIComponent(
     customization.contactEmail
@@ -203,10 +224,17 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
   return (
     <div className="vm-floating-right-cluster">
       <div
-        className="vm-profile-circle-wrap"
-        onMouseEnter={() => setPopoverOpen(true)}
+        className={`vm-profile-circle-wrap ${
+          showPortraitInCircle ? 'is-circle-visible' : 'is-circle-hidden'
+        }`}
+        aria-hidden={!showPortraitInCircle}
+        onMouseEnter={() => {
+          if (showPortraitInCircle) setPopoverOpen(true);
+        }}
         onMouseLeave={() => setPopoverOpen(false)}
-        onFocus={() => setPopoverOpen(true)}
+        onFocus={() => {
+          if (showPortraitInCircle) setPopoverOpen(true);
+        }}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
             setPopoverOpen(false);
@@ -215,29 +243,26 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
       >
         <div
           ref={dockTargetRef}
-          tabIndex={0}
+          tabIndex={showPortraitInCircle ? 0 : -1}
           role="button"
           aria-label={`${fullName} profile, resume and email actions`}
           aria-expanded={popoverOpen}
           className={`vm-profile-circle ${
             showPortraitInCircle && hasPortrait ? 'is-filled' : ''
           }`}
-          onClick={() => setPopoverOpen((prev) => !prev)}
+          onClick={() => {
+            if (showPortraitInCircle) setPopoverOpen((prev) => !prev);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setPopoverOpen(false);
           }}
         >
-          {/* Always keep both layers mounted in GPU so docking switches instantly with 0 flicker */}
-          <span
-            className={`vm-profile-circle-initials ${
-              hasPortrait && showPortraitInCircle ? 'is-hidden' : ''
-            }`}
-          >
-            {initials}
-          </span>
+          {!hasPortrait && (
+            <span className="vm-profile-circle-initials">{initials}</span>
+          )}
           {hasPortrait && (
             <img
-              src={customization.heroPortraitUrl}
+              src={portraitCircleUrl}
               alt={fullName}
               decoding="sync"
               className={`vm-profile-circle-img ${
@@ -363,7 +388,6 @@ interface HeroPortraitControllerProps {
   dockTargetRef: React.RefObject<HTMLDivElement | null>;
   titleRef: React.RefObject<HTMLHeadingElement | null>;
   phase: GeniePhase;
-  shouldDock: boolean;
   onPhaseChange: (next: GeniePhase) => void;
 }
 
@@ -373,12 +397,10 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
   dockTargetRef,
   titleRef,
   phase,
-  shouldDock,
   onPhaseChange,
 }) => {
   const [emerged, setEmerged] = useState(false);
   const [hasEnteredGenie, setHasEnteredGenie] = useState(false);
-  const [portraitHovered, setPortraitHovered] = useState(false);
   const [bottomShiftPct, setBottomShiftPct] = useState(0);
   const portraitWrapRef = useRef<HTMLDivElement | null>(null);
   const portraitImgRef = useRef<HTMLImageElement | null>(null);
@@ -391,15 +413,35 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
   const progressRef = useRef<number>(0);
   const targetRef = useRef<number>(0);
 
-  const portraitUrl = isSafeMediaOrHttpUrl(customization.heroPortraitUrl)
+  const rawPortraitUrl = isSafeMediaOrHttpUrl(customization.heroPortraitUrl)
     ? customization.heroPortraitUrl
     : '';
+  const resolvedHaloColor =
+    customization.heroHaloColor || customization.accentColor;
+  const resolvedHaloIntensity = customization.heroHaloIntensity ?? 1;
+  const expectedPortraitHaloHash = rawPortraitUrl
+    ? computeHeroPortraitHaloHash(
+        rawPortraitUrl,
+        resolvedHaloColor,
+        resolvedHaloIntensity
+      )
+    : '';
+  const bakedPortraitHaloUrl =
+    rawPortraitUrl &&
+    isSafeMediaOrHttpUrl(customization.heroPortraitHaloUrl || '') &&
+    customization.heroPortraitHaloHash === expectedPortraitHaloHash
+      ? customization.heroPortraitHaloUrl || ''
+      : '';
+  const portraitUrl = bakedPortraitHaloUrl || rawPortraitUrl;
+
   const spriteOptions = {
     line1: customization.heroTitleLine1,
     line2: customization.heroTitleLine2,
     displayFont: customization.displayFont,
     heroSizeVw: customization.heroSizeVw,
     textColor: customization.secondaryBg,
+    haloColor: resolvedHaloColor,
+    haloIntensity: resolvedHaloIntensity,
   };
   const expectedSpriteHash = computeHeroTitleSpriteHash(spriteOptions);
   const rawTitleSpriteUrl = isSafeMediaOrHttpUrl(
@@ -431,7 +473,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
           spriteImg,
           spriteImg.naturalWidth,
           spriteImg.naturalHeight,
-          52
+          140
         );
         if (off) titleOffscreenRef.current = off;
       };
@@ -446,6 +488,8 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         displayFont: customization.displayFont,
         heroSizeVw: customization.heroSizeVw,
         textColor: customization.secondaryBg,
+        haloColor: resolvedHaloColor,
+        haloIntensity: resolvedHaloIntensity,
       })
         .then((baked) => {
           if (cancelled) return;
@@ -453,7 +497,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
             baked,
             baked.width,
             baked.height,
-            52
+            140
           );
         })
         .catch(() => {
@@ -471,6 +515,9 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     customization.displayFont,
     customization.heroSizeVw,
     customization.secondaryBg,
+    customization.accentColor,
+    customization.heroHaloColor,
+    customization.heroHaloIntensity,
   ]);
 
   // Pre-rasterize uploaded PNG into compact 160px offscreen canvas + compute exact bottom alignment
@@ -485,7 +532,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       if (cancelled) return;
-      const targetH = 60;
+      const targetH = 160;
       const aspect =
         img.naturalWidth > 0 && img.naturalHeight > 0
           ? img.naturalWidth / img.naturalHeight
@@ -594,9 +641,9 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       cancelAnimationFrame(clearRafRef.current);
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;
-      // 1x backing resolution keeps fast 60fps sweep copies with zero retina fill stalls
-      const backingW = Math.max(1, Math.round(viewW));
-      const backingH = Math.max(1, Math.round(viewH));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const backingW = Math.max(1, Math.round(viewW * dpr));
+      const backingH = Math.max(1, Math.round(viewH * dpr));
       if (cvs.width !== backingW || cvs.height !== backingH) {
         cvs.width = backingW;
         cvs.height = backingH;
@@ -607,7 +654,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         onPhaseChange(desiredSettledPhase);
         return;
       }
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = true;
 
       const portraitFrame = getRectOrFallback(
@@ -658,6 +705,22 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         progressRef.current = clamped;
         ctx.clearRect(0, 0, viewW, viewH);
 
+        // Refresh title & portrait base coords on restore so scrolling back to 0 aligns pixel-perfect
+        const activeTitleFrame =
+          nextTarget === 0 && titleOff
+            ? fitTitleFrameToSprite(
+                getRectOrFallback(titleRef.current, rawTitleFrame),
+                titleOff
+              )
+            : titleFrame;
+        const activePortraitFrame =
+          nextTarget === 0
+            ? getRectOrFallback(
+                portraitImgRef.current || portraitWrapRef.current,
+                portraitFrame
+              )
+            : portraitFrame;
+
         if (titleOff) {
           const titleFade = Math.pow(clamp(1 - clamped * 1.15, 0, 1), 1.35);
           drawGenieSprite(
@@ -665,7 +728,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
             titleOff,
             clamped,
             dockPt,
-            titleFrame,
+            activeTitleFrame,
             titleFade
           );
         }
@@ -675,7 +738,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
             portraitOff,
             clamped,
             dockPt,
-            portraitFrame,
+            activePortraitFrame,
             1
           );
         }
@@ -704,22 +767,18 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     ]
   );
 
-  const shouldDockRef = useRef(shouldDock);
-  shouldDockRef.current = shouldDock;
-
   useEffect(() => {
     const syncToScroll = () => {
       const y = window.scrollY;
-      const desiredDock = shouldDockRef.current || y > SCROLL_TRIGGER_DOWN_PX;
-      if (desiredDock && targetRef.current !== 1) {
+      if (y > SCROLL_TRIGGER_DOWN_PX && targetRef.current !== 1) {
         setHasEnteredGenie(true);
         animateTowards(1);
-      } else if (!desiredDock && y <= SCROLL_TRIGGER_UP_PX && targetRef.current !== 0) {
+      } else if (y <= SCROLL_TRIGGER_UP_PX && targetRef.current !== 0) {
         animateTowards(0);
       }
     };
 
-    if (shouldDockRef.current || window.scrollY > SCROLL_TRIGGER_DOWN_PX) {
+    if (window.scrollY > SCROLL_TRIGGER_DOWN_PX) {
       progressRef.current = 1;
       targetRef.current = 1;
       setHasEnteredGenie(true);
@@ -738,23 +797,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     };
   }, [portraitUrl, animateTowards, onPhaseChange]);
 
-  useEffect(() => {
-    const desiredDock = shouldDock || window.scrollY > SCROLL_TRIGGER_DOWN_PX;
-    if (desiredDock && targetRef.current !== 1) {
-      setHasEnteredGenie(true);
-      animateTowards(1);
-    } else if (
-      !desiredDock &&
-      window.scrollY <= SCROLL_TRIGGER_UP_PX &&
-      targetRef.current !== 0
-    ) {
-      animateTowards(0);
-    }
-  }, [shouldDock, animateTowards]);
-
   const isPortraitVisibleInHero = phase === 'hero';
-  const activeScale =
-    scaleMultiplier * (portraitHovered && isPortraitVisibleInHero ? 1.055 : 1);
 
   return (
     <>
@@ -777,26 +820,25 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
             }`}
             style={{
               transform: emerged
-                ? `scale(${activeScale}) translateY(0%)`
-                : `scale(${activeScale}) translateY(108%)`,
+                ? `scale(${scaleMultiplier}) translateY(0%)`
+                : `scale(${scaleMultiplier}) translateY(108%)`,
             }}
           >
+            {resolvedHaloIntensity > 0 && (
+              <div className="vm-hero-portrait-aura" aria-hidden="true" />
+            )}
             <img
               ref={portraitImgRef}
               src={portraitUrl}
               alt={fullName}
               decoding="sync"
               data-cursor-media="true"
-              className={`vm-hero-portrait-img ${
-                portraitHovered && isPortraitVisibleInHero ? 'is-hovered' : ''
-              }`}
-              onMouseEnter={() => {
-                if (isPortraitVisibleInHero) setPortraitHovered(true);
-              }}
-              onMouseLeave={() => setPortraitHovered(false)}
+              className="vm-hero-portrait-img"
               style={
                 bottomShiftPct > 0
-                  ? { transform: `translateY(${bottomShiftPct}%)` }
+                  ? ({
+                      '--portrait-bottom-shift': `${bottomShiftPct}%`,
+                    } as React.CSSProperties)
                   : undefined
               }
             />

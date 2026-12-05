@@ -14,7 +14,9 @@ import { FrontendCustomizerStudio } from '../components/FrontendCustomizerStudio
 import { searchAdminRecommendations } from '../utils/adminSearchIndex';
 import { prepareImageForUpload } from '../utils/imagePrepare';
 import {
+  buildHeroPortraitHaloFile,
   buildHeroTitleSpriteFile,
+  computeHeroPortraitHaloHash,
   computeHeroTitleSpriteHash,
 } from '../utils/titleSpritePrepare';
 import { ReorderModal, ReorderableItem } from '../components/ReorderModal';
@@ -1085,12 +1087,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       const token = csrfToken || (await refreshCsrf()).csrfToken;
       let payloadToSave: SiteCustomization = customDraft;
 
+      const resolvedHaloColor = customDraft.heroHaloColor || customDraft.accentColor;
+      const resolvedHaloIntensity = customDraft.heroHaloIntensity ?? 1;
+
       const spriteOptions = {
         line1: customDraft.heroTitleLine1,
         line2: customDraft.heroTitleLine2,
         displayFont: customDraft.displayFont,
         heroSizeVw: customDraft.heroSizeVw,
         textColor: customDraft.secondaryBg,
+        haloColor: resolvedHaloColor,
+        haloIntensity: resolvedHaloIntensity,
       };
       const expectedSpriteHash = computeHeroTitleSpriteHash(spriteOptions);
       const titleDirty =
@@ -1100,7 +1107,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         customDraft.heroTitleLine2 !== savedCustomization.heroTitleLine2 ||
         customDraft.heroSizeVw !== savedCustomization.heroSizeVw ||
         customDraft.displayFont !== savedCustomization.displayFont ||
-        customDraft.secondaryBg !== savedCustomization.secondaryBg;
+        customDraft.secondaryBg !== savedCustomization.secondaryBg ||
+        resolvedHaloColor !==
+          (savedCustomization.heroHaloColor || savedCustomization.accentColor) ||
+        resolvedHaloIntensity !== (savedCustomization.heroHaloIntensity ?? 1);
 
       if (titleDirty) {
         try {
@@ -1118,7 +1128,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             const uploadData = (await safeParseJson(uploadRes)) as { url?: string };
             if (uploadRes.ok && uploadData.url) {
               payloadToSave = {
-                ...customDraft,
+                ...payloadToSave,
                 heroTitleSpriteUrl: uploadData.url,
                 heroTitleSpriteHash: expectedSpriteHash,
               };
@@ -1126,6 +1136,58 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           }
         } catch {
           // Proceed cleanly if browser cannot pre-bake canvas sprite
+        }
+      }
+
+      if (!payloadToSave.heroPortraitUrl) {
+        payloadToSave = {
+          ...payloadToSave,
+          heroPortraitHaloUrl: '',
+          heroPortraitHaloHash: '',
+        };
+      } else {
+        const expectedPortraitHaloHash = computeHeroPortraitHaloHash(
+          payloadToSave.heroPortraitUrl,
+          resolvedHaloColor,
+          resolvedHaloIntensity
+        );
+        const portraitHaloDirty =
+          !payloadToSave.heroPortraitHaloUrl ||
+          payloadToSave.heroPortraitHaloHash !== expectedPortraitHaloHash ||
+          payloadToSave.heroPortraitUrl !== savedCustomization.heroPortraitUrl ||
+          resolvedHaloColor !==
+            (savedCustomization.heroHaloColor || savedCustomization.accentColor) ||
+          resolvedHaloIntensity !== (savedCustomization.heroHaloIntensity ?? 1);
+
+        if (portraitHaloDirty) {
+          try {
+            const haloFile = await buildHeroPortraitHaloFile(
+              payloadToSave.heroPortraitUrl,
+              resolvedHaloColor,
+              resolvedHaloIntensity
+            );
+            if (haloFile.size <= MAX_UPLOAD_BYTES) {
+              const formData = new FormData();
+              formData.append('kind', 'portraitHalo');
+              formData.append('file', haloFile);
+              const uploadRes = await fetch('/api/admin/site-asset', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'X-CSRF-Token': token },
+                body: formData,
+              });
+              const uploadData = (await safeParseJson(uploadRes)) as { url?: string };
+              if (uploadRes.ok && uploadData.url) {
+                payloadToSave = {
+                  ...payloadToSave,
+                  heroPortraitHaloUrl: uploadData.url,
+                  heroPortraitHaloHash: expectedPortraitHaloHash,
+                };
+              }
+            }
+          } catch {
+            // Proceed cleanly if browser cannot pre-bake portrait halo PNG
+          }
         }
       }
 

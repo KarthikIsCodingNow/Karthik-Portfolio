@@ -76,11 +76,21 @@ export const FrontendCustomizerStudio: React.FC<
     null
   );
   const [activeWheelSlot, setActiveWheelSlot] = useState<
-    'primaryBg' | 'secondaryBg' | 'accentColor' | 'accentSecondary' | null
+    | 'primaryBg'
+    | 'secondaryBg'
+    | 'accentColor'
+    | 'accentSecondary'
+    | 'heroHaloColor'
+    | null
   >(null);
 
   const COLOR_SLOTS: Array<{
-    key: 'primaryBg' | 'secondaryBg' | 'accentColor' | 'accentSecondary';
+    key:
+      | 'primaryBg'
+      | 'secondaryBg'
+      | 'accentColor'
+      | 'accentSecondary'
+      | 'heroHaloColor';
     short: string;
     label: string;
   }> = [
@@ -88,6 +98,7 @@ export const FrontendCustomizerStudio: React.FC<
     { key: 'secondaryBg', short: 'SECONDARY', label: 'Secondary Surface Color' },
     { key: 'accentColor', short: 'ACCENT 1', label: 'Primary Accent Color' },
     { key: 'accentSecondary', short: 'ACCENT 2', label: 'Secondary Accent Color' },
+    { key: 'heroHaloColor', short: 'HERO HALO', label: 'Hero PNG & Title Halo' },
   ];
 
   React.useEffect(() => {
@@ -106,6 +117,17 @@ export const FrontendCustomizerStudio: React.FC<
     key: K,
     value: SiteCustomization[K]
   ) => {
+    if (key === 'accentColor') {
+      const prevAccent = (draft.accentColor || '#D96B43').toUpperCase();
+      const prevHalo = (draft.heroHaloColor || prevAccent).toUpperCase();
+      const nextAccent = String(value);
+      onChangeDraft({
+        ...draft,
+        accentColor: nextAccent,
+        ...(prevHalo === prevAccent ? { heroHaloColor: nextAccent } : {}),
+      });
+      return;
+    }
     onChangeDraft({
       ...draft,
       [key]: value,
@@ -450,6 +472,7 @@ export const FrontendCustomizerStudio: React.FC<
                   secondaryBg: preset.secondaryBg,
                   accentColor: preset.accentColor,
                   accentSecondary: preset.accentSecondary,
+                  heroHaloColor: preset.accentColor,
                 })
               }
             >
@@ -643,22 +666,38 @@ export const FrontendCustomizerStudio: React.FC<
                           }
                         />
                       </div>
-                      <button
-                        type="button"
-                        className="vm-filter-pill"
-                        style={{ alignSelf: 'flex-start' }}
-                        onClick={() =>
-                          setActiveWheelSlot(
-                            field.key as
-                              | 'primaryBg'
-                              | 'secondaryBg'
-                              | 'accentColor'
-                              | 'accentSecondary'
-                          )
-                        }
-                      >
-                        OPEN COLOR WHEEL
-                      </button>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                        <button
+                          type="button"
+                          className="vm-filter-pill"
+                          onClick={() =>
+                            setActiveWheelSlot(
+                              field.key as
+                                | 'primaryBg'
+                                | 'secondaryBg'
+                                | 'accentColor'
+                                | 'accentSecondary'
+                                | 'heroHaloColor'
+                            )
+                          }
+                        >
+                          OPEN COLOR WHEEL
+                        </button>
+                        {field.key === 'heroHaloColor' && (
+                          <button
+                            type="button"
+                            className="vm-filter-pill"
+                            onClick={() =>
+                              updateField(
+                                'heroHaloColor',
+                                draft.accentColor || '#D96B43'
+                              )
+                            }
+                          >
+                            MATCH THEME ACCENT
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
 
@@ -684,10 +723,11 @@ export const FrontendCustomizerStudio: React.FC<
 
                   {field.type === 'number' && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      {field.key === 'heroPortraitScale' && (
+                      {(field.key === 'heroPortraitScale' ||
+                        field.key === 'heroHaloIntensity') && (
                         <input
                           type="range"
-                          aria-label="Hero Portrait Scale Slider"
+                          aria-label={`${field.label} slider`}
                           min={field.min}
                           max={field.max}
                           step={field.step}
@@ -709,7 +749,8 @@ export const FrontendCustomizerStudio: React.FC<
                         step={field.step}
                         className="vm-input-light"
                         style={
-                          field.key === 'heroPortraitScale'
+                          field.key === 'heroPortraitScale' ||
+                          field.key === 'heroHaloIntensity'
                             ? { width: '92px', flexShrink: 0 }
                             : undefined
                         }

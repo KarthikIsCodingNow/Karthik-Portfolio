@@ -23,24 +23,34 @@ export const NavBar: React.FC<NavBarProps> = ({
   const isAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
   const [activeSection, setActiveSection] = useState<TrackedSection | null>(null);
   const [pillVisible, setPillVisible] = useState<boolean>(
-    () => isAdmin || (typeof window !== 'undefined' && window.scrollY > 40)
+    () =>
+      isAdmin ||
+      (typeof window !== 'undefined' &&
+        window.scrollY > Math.max(220, Math.round(window.innerHeight * 0.42)))
   );
   const scrollRafRef = useRef<number | null>(null);
+  const blurTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (isAdmin) {
       setPillVisible(true);
       return;
     }
-    setPillVisible(window.scrollY > 40);
+    const syncVisibility = () => {
+      const threshold = Math.max(220, Math.round(window.innerHeight * 0.42));
+      setPillVisible(window.scrollY > threshold);
+    };
+    syncVisibility();
     const onNavStage = (evt: Event) => {
       const detail = (evt as CustomEvent<{ visible?: boolean }>).detail;
       if (detail && typeof detail.visible === 'boolean') {
         setPillVisible(detail.visible);
       }
     };
+    window.addEventListener('scroll', syncVisibility, { passive: true });
     window.addEventListener('vm-hero-nav-visibility', onNavStage);
     return () => {
+      window.removeEventListener('scroll', syncVisibility);
       window.removeEventListener('vm-hero-nav-visibility', onNavStage);
     };
   }, [isAdmin]);
@@ -50,6 +60,11 @@ export const NavBar: React.FC<NavBarProps> = ({
       window.cancelAnimationFrame(scrollRafRef.current);
       scrollRafRef.current = null;
     }
+    if (blurTimerRef.current !== null) {
+      window.clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
+    document.querySelector('main.vm-public-main')?.classList.remove('vm-motion-scroll');
   }, []);
 
   useEffect(() => {
@@ -103,9 +118,6 @@ export const NavBar: React.FC<NavBarProps> = ({
     sectionId: TrackedSection
   ) => {
     e.preventDefault();
-    if (e.detail > 0) {
-      e.currentTarget.blur();
-    }
     window.dispatchEvent(
       new CustomEvent('vm-open-section', { detail: { sectionId } })
     );
@@ -138,8 +150,12 @@ export const NavBar: React.FC<NavBarProps> = ({
         return;
       }
 
-      const duration = Math.min(720, Math.max(420, 380 + Math.abs(distance) * 0.08));
+      const mainEl = document.querySelector('main.vm-public-main');
+      mainEl?.classList.add('vm-motion-scroll');
+
+      const duration = Math.min(760, Math.max(460, 420 + Math.abs(distance) * 0.08));
       const startTime = performance.now();
+      let blurCleared = false;
 
       const cancelOnUserInput = () => {
         stopMotionScroll();
@@ -155,16 +171,25 @@ export const NavBar: React.FC<NavBarProps> = ({
         const eased = easeInOutCubic(t);
         window.scrollTo({ top: startY + distance * eased, left: 0, behavior: 'instant' });
 
+        if (!blurCleared && t >= 0.84) {
+          blurCleared = true;
+          mainEl?.classList.remove('vm-motion-scroll');
+        }
+
         if (t < 1) {
           scrollRafRef.current = window.requestAnimationFrame(step);
         } else {
           scrollRafRef.current = null;
+          mainEl?.classList.remove('vm-motion-scroll');
           window.removeEventListener('wheel', cancelOnUserInput);
           window.removeEventListener('touchstart', cancelOnUserInput);
         }
       };
 
       scrollRafRef.current = window.requestAnimationFrame(step);
+      blurTimerRef.current = window.setTimeout(() => {
+        mainEl?.classList.remove('vm-motion-scroll');
+      }, duration + 120);
     });
   };
 

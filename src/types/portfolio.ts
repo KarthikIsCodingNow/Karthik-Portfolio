@@ -117,7 +117,11 @@ export interface SiteCustomization {
   heroRightSub: string;
   scrollRingText: string;
   heroPortraitUrl: string;
+  heroPortraitHaloUrl?: string;
+  heroPortraitHaloHash?: string;
   heroPortraitScale: number;
+  heroHaloColor?: string;
+  heroHaloIntensity?: number;
   heroTitleSpriteUrl?: string;
   heroTitleSpriteHash?: string;
   heroBannerUrl: string;

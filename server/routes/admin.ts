@@ -1122,6 +1122,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
   ): Promise<void> {
     const trackedKeys = [
       'heroPortraitUrl',
+      'heroPortraitHaloUrl',
       'heroBannerUrl',
       'resumePdfUrl',
       'heroTitleSpriteUrl',

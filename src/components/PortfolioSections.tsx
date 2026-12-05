@@ -28,7 +28,6 @@ interface PortfolioSectionsProps {
 }
 
 type SectionKey = 'projects' | 'certifications' | 'skills' | 'contact';
-type HeroStage = 0 | 1 | 2;
 
 const SECTION_KEYS: SectionKey[] = [
   'projects',
@@ -80,18 +79,9 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
   } | null>(null);
   const [policyOpen, setPolicyOpen] = useState(false);
 
-  // Hero multi-stage choreography:
-  // 0 = Initial load (hero title + emerging PNG, nav pill hidden)
-  // 1 = First scroll (Genie sends title & PNG to top-right + subtext fades in while held in hero)
-  // 2 = Second scroll (top-center nav pill fades in + unlocks natural downward page scroll)
-  const [heroStage, setHeroStage] = useState<HeroStage>(() =>
-    typeof window !== 'undefined' && window.scrollY > 40 ? 2 : 0
-  );
   const [geniePhase, setGeniePhase] = useState<GeniePhase>(() =>
     typeof window !== 'undefined' && window.scrollY > 40 ? 'docked' : 'hero'
   );
-  const [heroOffscreen, setHeroOffscreen] = useState(false);
-  const [marqueeOffscreen, setMarqueeOffscreen] = useState(false);
 
   // Accordion section states — stacked side headings open smoothly via intent dwell or manual arrow
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
@@ -105,70 +95,17 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
   const [contactVisible, setContactVisible] = useState(false);
   const [contactLineup, setContactLineup] = useState(false);
 
-  const heroSectionRef = useRef<HTMLElement | null>(null);
-  const marqueeSectionRef = useRef<HTMLElement | null>(null);
-  const ctaStageRef = useRef<HTMLDivElement | null>(null);
   const dockTargetRef = useRef<HTMLDivElement | null>(null);
   const heroTitleRef = useRef<HTMLHeadingElement | null>(null);
-  const heroStageRef = useRef<HeroStage>(heroStage);
-  const openContactRef = useRef<boolean>(openSections.contact);
-  const stageCooldownUntilRef = useRef<number>(0);
-  const lastWheelTsRef = useRef<number>(0);
-  const prevWheelAbsRef = useRef<number>(0);
-  const wheelConsumedDirRef = useRef<-1 | 0 | 1>(0);
-  const touchStartYRef = useRef<number | null>(null);
-  const touchConsumedRef = useRef<boolean>(false);
-  const ctaVisibleInViewRef = useRef<boolean>(false);
-  const ctaVisibleSinceRef = useRef<number>(0);
-  const ctaEntryScrollYRef = useRef<number>(0);
   const pointerYRef = useRef<number | null>(null);
   const dwellTimerRef = useRef<number>(0);
   const manualClosedRef = useRef<Partial<Record<SectionKey, number>>>({});
 
-  heroStageRef.current = heroStage;
-  openContactRef.current = openSections.contact;
-
   const { profile, cgpaHistory, certificates, projects, customization } = data;
-  const hasHeroPortrait = isSafeMediaOrHttpUrl(customization.heroPortraitUrl);
   const hasHeroBanner = isSafeMediaOrHttpUrl(customization.heroBannerUrl);
   const heroRevealLabel =
     customization.heroRevealText?.trim() ||
     'CS MAJOR · AI & COMPUTER VISION SYSTEMS';
-
-  // Sync Top Nav Pill visibility with heroStage (>= 2) or deep page scroll
-  useEffect(() => {
-    window.dispatchEvent(
-      new CustomEvent('vm-hero-nav-visibility', {
-        detail: { visible: heroStage >= 2 },
-      })
-    );
-  }, [heroStage]);
-
-  useEffect(() => {
-    if (!hasHeroPortrait && typeof window !== 'undefined' && window.scrollY <= 40) {
-      setGeniePhase(heroStage >= 1 ? 'docked' : 'hero');
-    }
-  }, [hasHeroPortrait, heroStage]);
-
-  // Pause rotating scroll ring & marquee loops cleanly whenever off-screen
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.target === heroSectionRef.current) {
-            setHeroOffscreen(!entry.isIntersecting);
-          } else if (entry.target === marqueeSectionRef.current) {
-            setMarqueeOffscreen(!entry.isIntersecting);
-          }
-        }
-      },
-      { threshold: 0.02 }
-    );
-    if (heroSectionRef.current) obs.observe(heroSectionRef.current);
-    if (marqueeSectionRef.current) obs.observe(marqueeSectionRef.current);
-    return () => obs.disconnect();
-  }, []);
 
   // Listen to explicit nav pill section opens (#projects, #certifications, #skills, #contact)
   useEffect(() => {
@@ -176,13 +113,6 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
       const detail = (evt as CustomEvent<{ sectionId?: SectionKey }>).detail;
       const target = detail?.sectionId;
       if (!target || !SECTION_KEYS.includes(target)) return;
-      setHeroStage(2);
-      if (target === 'contact') {
-        ctaVisibleInViewRef.current = false;
-        ctaVisibleSinceRef.current = performance.now();
-        ctaEntryScrollYRef.current = window.scrollY;
-        setContactLineup(false);
-      }
       setOpenSections((prev) => ({ ...prev, [target]: true }));
       delete manualClosedRef.current[target];
     };
@@ -209,254 +139,12 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
       const nextVal = !prev[key];
       if (!nextVal) {
         manualClosedRef.current[key] = performance.now();
-        if (key === 'contact') {
-          ctaVisibleInViewRef.current = false;
-          setContactLineup(false);
-        }
       } else {
         delete manualClosedRef.current[key];
-        if (key === 'contact') {
-          ctaVisibleInViewRef.current = false;
-          ctaVisibleSinceRef.current = performance.now();
-          ctaEntryScrollYRef.current = window.scrollY;
-          setContactLineup(false);
-        }
       }
       return { ...prev, [key]: nextVal };
     });
   }, []);
-
-  // Multi-stage landing scroll interceptor:
-  // 0 -> 1 (Genie + subtext fade-in) -> 2 (nav pill fades in + unlock downward scroll)
-  useEffect(() => {
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
-
-    const advanceStage = (dir: 1 | -1, impulsePx: number, allowScrollBump = true) => {
-      const now = performance.now();
-      if (now < stageCooldownUntilRef.current) return false;
-
-      const cur = heroStageRef.current;
-      if (dir === 1) {
-        if (cur === 0) {
-          setHeroStage(1);
-          stageCooldownUntilRef.current = now + 520;
-          return true;
-        }
-        if (cur === 1) {
-          setHeroStage(2);
-          stageCooldownUntilRef.current = now + 260;
-          if (allowScrollBump) {
-            window.scrollBy({
-              top: Math.min(260, Math.max(150, Math.abs(impulsePx) * 1.8)),
-              left: 0,
-              behavior: 'smooth',
-            });
-          }
-          return true;
-        }
-      } else {
-        if (cur === 2 && window.scrollY <= 4) {
-          setHeroStage(1);
-          stageCooldownUntilRef.current = now + 240;
-          return true;
-        }
-        if (cur === 1) {
-          setHeroStage(0);
-          stageCooldownUntilRef.current = now + 360;
-          return true;
-        }
-      }
-      return false;
-    };
-
-    const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) < 4) return;
-      const cur = heroStageRef.current;
-      const atTop = window.scrollY <= 4;
-      const dir: 1 | -1 = e.deltaY > 0 ? 1 : -1;
-      const now = performance.now();
-      const absDelta = Math.abs(e.deltaY);
-
-      // Reset discrete gesture latch after an idle pause, direction reversal,
-      // or a strong new upward/downward flick peak after inertia decay.
-      const idleGap = now - lastWheelTsRef.current > 160;
-      const dirChanged =
-        wheelConsumedDirRef.current !== 0 && wheelConsumedDirRef.current !== dir;
-      const newFlickBurst =
-        wheelConsumedDirRef.current === dir &&
-        now >= stageCooldownUntilRef.current &&
-        absDelta > Math.max(28, prevWheelAbsRef.current * 1.75);
-
-      if (idleGap || dirChanged || newFlickBurst) {
-        wheelConsumedDirRef.current = 0;
-      }
-      lastWheelTsRef.current = now;
-      prevWheelAbsRef.current = absDelta;
-
-      if (dir === 1 && atTop && cur === 0) {
-        e.preventDefault();
-        if (wheelConsumedDirRef.current !== 1) {
-          advanceStage(1, e.deltaY, false);
-          wheelConsumedDirRef.current = 1;
-        }
-      } else if (dir === 1 && atTop && cur === 1) {
-        // Unlock directly into native 60fps wheel scrolling without fighting smooth scrollBy
-        if (now >= stageCooldownUntilRef.current && wheelConsumedDirRef.current !== 1) {
-          setHeroStage(2);
-          stageCooldownUntilRef.current = now + 220;
-          wheelConsumedDirRef.current = 1;
-        } else {
-          e.preventDefault();
-        }
-      } else if (dir === -1 && atTop && cur > 0) {
-        e.preventDefault();
-        if (idleGap && wheelConsumedDirRef.current !== -1) {
-          advanceStage(-1, e.deltaY, false);
-          wheelConsumedDirRef.current = -1;
-        }
-      } else if (dir === 1 && cur >= 2 && openContactRef.current && ctaVisibleInViewRef.current) {
-        // Require LET'S BUILD stage to be visible for >= 650ms and a fresh/deliberate extra downward scroll
-        if (now - ctaVisibleSinceRef.current > 650 && (idleGap || wheelConsumedDirRef.current !== 1)) {
-          const stageEl = ctaStageRef.current;
-          if (stageEl) {
-            const rect = stageEl.getBoundingClientRect();
-            if (rect.top < window.innerHeight * 0.56 && rect.bottom > 120) {
-              setContactLineup(true);
-            }
-          }
-        }
-      } else if (dir === -1 && cur >= 2 && openContactRef.current) {
-        const stageEl = ctaStageRef.current;
-        if (stageEl) {
-          const rect = stageEl.getBoundingClientRect();
-          if (rect.top > window.innerHeight * 0.24) {
-            setContactLineup(false);
-          }
-        }
-      }
-    };
-
-    const onWindowScroll = () => {
-      if (window.scrollY > 40 && heroStageRef.current < 2) {
-        setHeroStage(2);
-      }
-    };
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      const cur = heroStageRef.current;
-      const atTop = window.scrollY <= 4;
-      if (
-        (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') &&
-        atTop &&
-        cur < 2
-      ) {
-        e.preventDefault();
-        advanceStage(1, 180, true);
-      } else if (
-        (e.key === 'ArrowUp' || e.key === 'PageUp') &&
-        atTop &&
-        cur > 0
-      ) {
-        e.preventDefault();
-        advanceStage(-1, -180, false);
-      } else if (
-        (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') &&
-        cur >= 2 &&
-        openContactRef.current &&
-        ctaVisibleInViewRef.current &&
-        performance.now() - ctaVisibleSinceRef.current > 650
-      ) {
-        const stageEl = ctaStageRef.current;
-        if (stageEl) {
-          const rect = stageEl.getBoundingClientRect();
-          if (rect.top < window.innerHeight * 0.58 && rect.bottom > 120) {
-            setContactLineup(true);
-          }
-        }
-      }
-    };
-
-    window.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('scroll', onWindowScroll, { passive: true });
-
-    return () => {
-      window.removeEventListener('wheel', onWheel);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('scroll', onWindowScroll);
-    };
-  }, []);
-
-  // Touch stage stepper attached ONLY to Hero while heroStage < 2 so global mobile scrolling
-  // remains 100% native compositor-threaded once unlocked (stage 2).
-  useEffect(() => {
-    if (heroStage >= 2) return;
-    const heroEl = heroSectionRef.current;
-    if (!heroEl) return;
-
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
-
-    const onTouchStart = (e: TouchEvent) => {
-      touchStartYRef.current = e.touches[0]?.clientY ?? null;
-      touchConsumedRef.current = false;
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-      if (touchStartYRef.current === null || touchConsumedRef.current) return;
-      const curY = e.touches[0]?.clientY ?? touchStartYRef.current;
-      const deltaY = touchStartYRef.current - curY; // + means swiping down page
-      if (Math.abs(deltaY) < 22) return;
-
-      const cur = heroStageRef.current;
-      const atTop = window.scrollY <= 4;
-
-      if (deltaY > 0 && atTop && cur < 2) {
-        e.preventDefault();
-        const now = performance.now();
-        if (now >= stageCooldownUntilRef.current) {
-          const next = (cur + 1) as HeroStage;
-          setHeroStage(next);
-          stageCooldownUntilRef.current = now + (next === 1 ? 520 : 260);
-          if (next === 2) {
-            window.scrollBy({ top: 140, left: 0, behavior: 'smooth' });
-          }
-        }
-        touchConsumedRef.current = true;
-      } else if (deltaY < 0 && atTop && cur > 0) {
-        e.preventDefault();
-        const now = performance.now();
-        if (now >= stageCooldownUntilRef.current) {
-          setHeroStage((cur - 1) as HeroStage);
-          stageCooldownUntilRef.current = now + 280;
-        }
-        touchConsumedRef.current = true;
-      }
-    };
-
-    heroEl.addEventListener('touchstart', onTouchStart, { passive: true });
-    heroEl.addEventListener('touchmove', onTouchMove, { passive: false });
-
-    return () => {
-      heroEl.removeEventListener('touchstart', onTouchStart);
-      heroEl.removeEventListener('touchmove', onTouchMove);
-    };
-  }, [heroStage]);
 
   // Intent-based dwell detector + Contact bobbing/lineup transition detector
   useEffect(() => {
@@ -512,55 +200,11 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
       const inView = rect.top < viewH * 0.84 && rect.bottom > 80;
       setContactVisible(inView);
 
-      if (inView) {
-        const dismissedAt = manualClosedRef.current.contact;
-        const recentlyDismissed = dismissedAt && performance.now() - dismissedAt < 5000;
-        if (!openContactRef.current && !recentlyDismissed) {
-          ctaVisibleInViewRef.current = false;
-          setOpenSections((prev) => (prev.contact ? prev : { ...prev, contact: true }));
-          setContactLineup(false);
-          return;
-        }
-      } else {
-        ctaVisibleInViewRef.current = false;
-        setContactLineup(false);
-        return;
-      }
-
-      const stageEl = ctaStageRef.current;
-      if (!stageEl || !openContactRef.current) return;
-
-      const stageRect = stageEl.getBoundingClientRect();
-      const stageComfortablyVisible =
-        stageRect.top <= viewH * 0.65 && stageRect.bottom >= 140;
-
-      if (!stageComfortablyVisible) {
-        ctaVisibleInViewRef.current = false;
-        setContactLineup(false);
-        return;
-      }
-
-      const now = performance.now();
-      if (!ctaVisibleInViewRef.current) {
-        // First instant "LET'S BUILD" enters comfortable view: always show bobbing first!
-        ctaVisibleInViewRef.current = true;
-        ctaVisibleSinceRef.current = now;
-        ctaEntryScrollYRef.current = window.scrollY;
-        setContactLineup(false);
-        return;
-      }
-
-      const openDuration = now - ctaVisibleSinceRef.current;
-      const scrolledDownFurther = window.scrollY >= ctaEntryScrollYRef.current + 110;
-      const atVeryBottom =
+      const nearBottom =
         window.innerHeight + window.scrollY >=
-        document.documentElement.scrollHeight - 24;
-
-      if (openDuration > 750 && scrolledDownFurther && atVeryBottom) {
-        setContactLineup(true);
-      } else if (stageRect.top > viewH * 0.28 && !atVeryBottom) {
-        setContactLineup(false);
-      }
+        document.documentElement.scrollHeight - 76;
+      const deepInContact = rect.top <= viewH * 0.16 && rect.height > 260;
+      setContactLineup(inView && (nearBottom || deepInContact));
     };
 
     const scheduleDwell = (delayMs = 460) => {
@@ -592,12 +236,6 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
   }, []);
 
   const handleHeroWheelButtonClick = () => {
-    const cur = heroStageRef.current;
-    if (cur === 0) {
-      setHeroStage(1);
-      return;
-    }
-    setHeroStage(2);
     setOpenSections((prev) => ({ ...prev, projects: true }));
     window.requestAnimationFrame(() => {
       const el = document.getElementById('projects');
@@ -715,18 +353,13 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
       />
 
       {/* 1. TYPOGRAPHIC HERO SECTION */}
-      <section
-        ref={heroSectionRef}
-        className={`vm-hero ${heroOffscreen ? 'is-offscreen' : ''}`}
-        aria-label="Introduction"
-      >
+      <section className="vm-hero" aria-label="Introduction">
         {hasHeroBanner && (
           <div className="vm-hero-banner-wrap" aria-hidden="true">
             <img
               src={customization.heroBannerUrl}
               alt=""
               className="vm-hero-banner-img"
-              decoding="async"
             />
             <div className="vm-hero-banner-scrim" />
           </div>
@@ -740,15 +373,26 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               }`}
             >
               <span className="vm-hero-kicker">{heroKickerText}</span>
-              <h1 ref={heroTitleRef} className="vm-hero-title">
-                {customization.heroTitleLine1}
-                {customization.heroTitleLine2 ? (
-                  <>
-                    <br />
-                    {customization.heroTitleLine2}
-                  </>
-                ) : null}
-              </h1>
+              <div className="vm-hero-title-wrap">
+                <div className="vm-hero-title vm-hero-title-glow" aria-hidden="true">
+                  {customization.heroTitleLine1}
+                  {customization.heroTitleLine2 ? (
+                    <>
+                      <br />
+                      {customization.heroTitleLine2}
+                    </>
+                  ) : null}
+                </div>
+                <h1 ref={heroTitleRef} className="vm-hero-title">
+                  {customization.heroTitleLine1}
+                  {customization.heroTitleLine2 ? (
+                    <>
+                      <br />
+                      {customization.heroTitleLine2}
+                    </>
+                  ) : null}
+                </h1>
+              </div>
             </div>
 
             <div
@@ -767,7 +411,6 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               dockTargetRef={dockTargetRef}
               titleRef={heroTitleRef}
               phase={geniePhase}
-              shouldDock={heroStage >= 1}
               onPhaseChange={setGeniePhase}
             />
           </div>
@@ -800,12 +443,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
       </section>
 
       {/* 2. SKEWED MULTI-COLOR MARQUEE SECTION */}
-      <section
-        ref={marqueeSectionRef}
-        id="marquee"
-        className={`vm-marquee-band ${marqueeOffscreen ? 'is-offscreen' : ''}`}
-        aria-label="Capabilities marquee"
-      >
+      <section id="marquee" className="vm-marquee-band" aria-label="Capabilities marquee">
         <div className="vm-marquee-track vm-marquee-forward">
           {[0, 1].map((dup) => (
             <div
@@ -970,8 +608,6 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                                 src={projectImgSrc}
                                 alt={`${project.title} visual preview`}
                                 className="vm-project-thumb"
-                                loading="lazy"
-                                decoding="async"
                               />
                             </button>
                           )}
@@ -1210,8 +846,6 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                               src={logoSrc}
                               alt={`${cert.issuer} logo`}
                               className="vm-cert-logo"
-                              loading="lazy"
-                              decoding="async"
                             />
                           )}
                           <div className="vm-cert-media-actions">
@@ -1392,7 +1026,6 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
           >
             <div className="vm-accordion-inner">
               <div
-                ref={ctaStageRef}
                 className={`vm-cta-center vm-cta-stage ${
                   contactLineup ? 'is-lineup' : 'is-bobbing'
                 }`}
@@ -1407,11 +1040,16 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                   ) : null}
                 </h2>
 
-                {/* Dispatched Floating Channels: slow buoy bobbing around LET'S BUILD -> horizontal lineup on further scroll */}
+                {/* Dispatched Floating Channels: slow buoy bobbing around LET'S BUILD -> smooth glide into horizontal lineup */}
                 <div
                   className={`vm-contact-channels ${
                     contactLineup ? 'is-lineup' : 'is-bobbing'
                   }`}
+                  style={
+                    {
+                      '--ch-count': contactChannels.length,
+                    } as React.CSSProperties
+                  }
                   aria-label="Contact and social channels"
                 >
                   {contactChannels.map((ch, idx) => (
@@ -1421,6 +1059,11 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                       target={ch.external ? '_blank' : undefined}
                       rel={ch.external ? 'noopener noreferrer' : undefined}
                       className={`vm-contact-float-item ${ch.slotClass} vm-contact-bob-${idx % 3}`}
+                      style={
+                        {
+                          '--ch-idx': idx,
+                        } as React.CSSProperties
+                      }
                     >
                       <span className="vm-contact-float-circle">{ch.icon}</span>
                       <span className="vm-contact-float-label">{ch.label}</span>

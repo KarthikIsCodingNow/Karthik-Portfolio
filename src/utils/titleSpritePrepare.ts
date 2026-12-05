@@ -12,16 +12,35 @@ export interface TitleSpriteOptions {
   displayFont: SiteCustomization['displayFont'];
   heroSizeVw?: number;
   textColor: string;
+  haloColor?: string;
+  haloIntensity?: number;
 }
 
 export function computeHeroTitleSpriteHash(options: TitleSpriteOptions): string {
+  const intensity = Math.max(0, Math.min(2, Number(options.haloIntensity ?? 1)));
   return [
-    'v2',
+    'v4',
     options.line1.trim(),
     (options.line2 || '').trim(),
     options.displayFont,
     String(Number(options.heroSizeVw ?? 16)),
     options.textColor.trim().toUpperCase(),
+    (options.haloColor || '#D96B43').trim().toUpperCase(),
+    intensity.toFixed(1),
+  ].join('|');
+}
+
+export function computeHeroPortraitHaloHash(
+  portraitUrl: string,
+  haloColor: string,
+  haloIntensity = 1
+): string {
+  const intensity = Math.max(0, Math.min(2, Number(haloIntensity ?? 1)));
+  return [
+    'v2',
+    portraitUrl.trim(),
+    haloColor.trim().toUpperCase(),
+    intensity.toFixed(1),
   ].join('|');
 }
 
@@ -166,8 +185,8 @@ export async function renderHeroTitleSpriteCanvas(
   for (const line of lines) {
     maxLineW = Math.max(maxLineW, sctx.measureText(line).width);
   }
-  const padX = Math.ceil(fontPx * 0.35);
-  const padY = Math.ceil(fontPx * 0.35);
+  const padX = Math.ceil(fontPx * 0.45);
+  const padY = Math.ceil(fontPx * 0.45);
   const workW = Math.min(3600, Math.max(320, Math.ceil(maxLineW + padX * 2)));
   const workH = Math.max(200, Math.ceil(lines.length * lineHeightPx + padY * 2));
 
@@ -177,6 +196,29 @@ export async function renderHeroTitleSpriteCanvas(
 
   const totalTextBlockH = lines.length * lineHeightPx;
   const startY = (workH - totalTextBlockH) / 2 + lineHeightPx * 0.52;
+  const haloColor = options.haloColor || '#D96B43';
+  const intensity = Math.max(0, Math.min(2, Number(options.haloIntensity ?? 1)));
+
+  // Pass 1: bake soft theme halo behind the text (proportional to haloIntensity)
+  if (intensity > 0) {
+    sctx.save();
+    sctx.shadowColor = haloColor;
+    sctx.shadowOffsetX = 0;
+    sctx.shadowOffsetY = 0;
+    sctx.shadowBlur = Math.round(fontPx * 0.24 * Math.min(1.6, 0.5 + intensity * 0.65));
+    sctx.globalAlpha = Math.min(0.95, 0.42 * intensity);
+    for (let i = 0; i < lines.length; i++) {
+      sctx.fillText(lines[i], workW / 2, startY + i * lineHeightPx);
+    }
+    sctx.shadowBlur = Math.round(fontPx * 0.12 * Math.min(1.5, 0.5 + intensity * 0.6));
+    sctx.globalAlpha = Math.min(0.95, 0.65 * intensity);
+    for (let i = 0; i < lines.length; i++) {
+      sctx.fillText(lines[i], workW / 2, startY + i * lineHeightPx);
+    }
+    sctx.restore();
+  }
+
+  // Pass 2: crisp foreground ink
   for (let i = 0; i < lines.length; i++) {
     sctx.fillText(lines[i], workW / 2, startY + i * lineHeightPx);
   }
@@ -244,4 +286,72 @@ export async function buildHeroTitleSpriteFile(
     );
   });
   return new File([blob], 'hero-title-sprite.png', { type: 'image/png' });
+}
+
+/**
+ * Bakes a theme-colored halo directly into any uploaded PNG portrait sticker
+ * once in Admin so scrolling/genie animations reuse the cached asset with zero
+ * per-frame drop-shadow cost.
+ */
+export async function buildHeroPortraitHaloFile(
+  portraitUrl: string,
+  haloColor: string,
+  haloIntensity = 1
+): Promise<File> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.crossOrigin = 'anonymous';
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Failed to load portrait PNG for halo bake.'));
+    el.src = portraitUrl;
+  });
+
+  const intensity = Math.max(0, Math.min(2, Number(haloIntensity ?? 1)));
+  const srcW = Math.max(1, img.naturalWidth || img.width);
+  const srcH = Math.max(1, img.naturalHeight || img.height);
+  const maxDim = 900;
+  const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const drawW = Math.max(1, Math.round(srcW * scale));
+  const drawH = Math.max(1, Math.round(srcH * scale));
+  const pad = Math.max(20, Math.round(Math.max(drawW, drawH) * 0.08));
+
+  const out = document.createElement('canvas');
+  out.width = drawW + pad * 2;
+  out.height = drawH + pad * 2;
+  const ctx = out.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas 2D context is unavailable.');
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  // Soft outer + inner theme halo around the alpha silhouette matching title halo
+  if (intensity > 0) {
+    ctx.save();
+    ctx.shadowColor = haloColor || '#D96B43';
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.shadowBlur = Math.round(pad * 0.72 * Math.min(1.6, 0.5 + intensity * 0.65));
+    ctx.globalAlpha = Math.min(0.95, 0.48 * intensity);
+    ctx.drawImage(img, pad, pad, drawW, drawH);
+    ctx.shadowBlur = Math.round(pad * 0.36 * Math.min(1.5, 0.5 + intensity * 0.6));
+    ctx.globalAlpha = Math.min(0.95, 0.7 * intensity);
+    ctx.drawImage(img, pad, pad, drawW, drawH);
+    ctx.restore();
+  }
+
+  // Crisp foreground sticker
+  ctx.drawImage(img, pad, pad, drawW, drawH);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    out.toBlob(
+      (result) => {
+        if (result) resolve(result);
+        else reject(new Error('Failed to encode hero portrait halo PNG.'));
+      },
+      'image/png'
+    );
+  });
+  return new File([blob], 'hero-portrait-halo.png', { type: 'image/png' });
 }
