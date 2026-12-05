@@ -4,6 +4,7 @@ import { SpeedInsights } from '@vercel/speed-insights/react';
 import { PublicPortfolioData, SiteCustomization } from './types/portfolio';
 import { NavBar } from './components/NavBar';
 import { CustomCursor } from './components/CustomCursor';
+import { KartAvatarCompanion } from './components/KartAvatarCompanion';
 import { HomePage } from './pages/HomePage';
 import { AdminPage } from './pages/AdminPage';
 import {
@@ -99,6 +100,9 @@ export const App: React.FC = () => {
       <Analytics />
       <SpeedInsights framework="vite" route={routePath} />
       <CustomCursor />
+      <KartAvatarCompanion
+        enabled={!onAdmin && !loadError && Boolean(liveCustomization.showKartavatar ?? true)}
+      />
       <NavBar
         currentPath={route}
         onNavigate={handleNavigate}

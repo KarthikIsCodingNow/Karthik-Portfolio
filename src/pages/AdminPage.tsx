@@ -6,6 +6,7 @@ import {
   CgpaEntry,
   PortfolioProfile,
   ProjectItem,
+  ResumeSnapshotItem,
   SiteCustomization,
 } from '../types/portfolio';
 import { DEFAULT_CUSTOMIZATION } from '../utils/customizerCatalog';
@@ -199,6 +200,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   >(null);
   const [reorderSaving, setReorderSaving] = useState(false);
 
+  // Resume Maker snapshots (max 2 stored: current + previous)
+  const [resumeSnapshots, setResumeSnapshots] = useState<ResumeSnapshotItem[]>([]);
+  const [selectedResumeIdx, setSelectedResumeIdx] = useState<number>(0);
+  const [resumeGenerating, setResumeGenerating] = useState(false);
+
   const recommendations = useMemo(
     () =>
       searchAdminRecommendations(
@@ -285,6 +291,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       setCustomDraft(merged);
       setSavedCustomization(merged);
       onPreviewCustomization(merged);
+    }
+
+    try {
+      const snapRes = await fetch('/api/admin/resume-snapshots', {
+        credentials: 'include',
+      });
+      if (snapRes.ok) {
+        const snapBody = (await snapRes.json()) as {
+          snapshots?: ResumeSnapshotItem[];
+        };
+        setResumeSnapshots(snapBody.snapshots || []);
+        setSelectedResumeIdx(0);
+      }
+    } catch {
+      // Optional resume snapshot fetch does not block overview
     }
   }, [onPreviewCustomization]);
 
@@ -1249,6 +1270,59 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
   };
 
+  const handleGenerateResume = async () => {
+    clearFeedback();
+    setResumeGenerating(true);
+    try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      const res = await fetch('/api/admin/resume-snapshots/generate', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-CSRF-Token': token },
+      });
+      const data = (await safeParseJson(res)) as {
+        error?: string;
+        snapshots?: ResumeSnapshotItem[];
+      };
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Unable to generate resume from portfolio DB.');
+        return;
+      }
+      setResumeSnapshots(data.snapshots || []);
+      setSelectedResumeIdx(0);
+      setStatusMsg(
+        'RESUME GENERATED IN MONOCHROME LATEX FORMAT (OLDER COPIES BEYOND CURRENT + PREVIOUS PURGED).'
+      );
+    } catch {
+      setErrorMsg('NETWORK ERROR WHILE GENERATING RESUME.');
+    } finally {
+      setResumeGenerating(false);
+    }
+  };
+
+  const downloadResumeTex = (snap: ResumeSnapshotItem) => {
+    const blob = new Blob([snap.latex_source], {
+      type: 'application/x-tex;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `karthikeya-ganugula-resume-${snap.version_label}.tex`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const copyResumeTex = async (snap: ResumeSnapshotItem) => {
+    try {
+      await navigator.clipboard.writeText(snap.latex_source);
+      setStatusMsg(`COPIED ${snap.version_label} LATEX SOURCE TO CLIPBOARD.`);
+    } catch {
+      setErrorMsg('CLIPBOARD PERMISSION DENIED — USE DOWNLOAD .TEX INSTEAD.');
+    }
+  };
+
   if (checkingAuth) {
     return (
       <main className="vm-admin-shell">
@@ -1466,6 +1540,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     breadcrumbs.push({ label: 'SECURITY & MFA', route: '/admin/security' });
   } else if (pathname === '/admin/audit') {
     breadcrumbs.push({ label: 'AUDIT LOGS', route: '/admin/audit' });
+  } else if (pathname === '/admin/resume') {
+    breadcrumbs.push({ label: 'RESUME MAKER', route: '/admin/resume' });
   }
 
   return (
@@ -1749,6 +1825,29 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <span>
                     CHAIN:{' '}
                     {overview?.auditChainStatus?.valid ? 'VERIFIED' : 'CHECK'}
+                  </span>
+                  <ArrowRight size={16} />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="vm-hub-card"
+                onClick={() => onNavigate('/admin/resume')}
+              >
+                <div>
+                  <span className="vm-section-kicker">07 // ON-DEMAND CV</span>
+                  <h2 className="vm-hub-card-title">RESUME MAKER</h2>
+                  <p style={{ margin: '10px 0 0 0', fontSize: '13px', opacity: 0.85 }}>
+                    Generate monochrome blue-headed LaTeX &amp; printable PDF directly
+                    from your database (keeps current + 1 previous copy).
+                  </p>
+                </div>
+                <div className="vm-hub-card-foot">
+                  <span>
+                    {resumeSnapshots.length > 0
+                      ? `SAVED: ${resumeSnapshots[0].version_label}`
+                      : 'READY TO GENERATE'}
                   </span>
                   <ArrowRight size={16} />
                 </div>
@@ -3351,6 +3450,250 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* ==================== PAGE: RESUME MAKER (/admin/resume) ==================== */}
+        {pathname === '/admin/resume' && (
+          <div className="vm-admin-box-alabaster vm-resume-maker-page">
+            <div
+              className="vm-resume-toolbar"
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '12px',
+                flexWrap: 'wrap',
+                marginBottom: '20px',
+                paddingBottom: '16px',
+                borderBottom: '2px solid var(--maroon)',
+              }}
+            >
+              <div>
+                <span className="vm-section-kicker" style={{ marginBottom: '2px' }}>
+                  07 // ON-DEMAND MONOCHROME LATEX RESUME MAKER
+                </span>
+                <div className="font-mono-meta" style={{ fontSize: '12px', opacity: 0.85 }}>
+                  PULLS LIVE DB PROFILE, EDUCATION, PROJECTS, SKILLS &amp; CREDENTIALS ONLY WHEN PRESSED · STORES MAX 2 VERSIONS
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="vm-btn-pill-dark"
+                  disabled={resumeGenerating}
+                  onClick={handleGenerateResume}
+                >
+                  {resumeGenerating ? 'GENERATING LATEX…' : 'GENERATE FRESH RESUME'}
+                </button>
+              </div>
+            </div>
+
+            {resumeSnapshots.length === 0 ? (
+              <div style={{ padding: '24px 0' }}>
+                <p style={{ margin: '0 0 12px 0' }}>
+                  No stored resume snapshot yet. Press{' '}
+                  <strong>GENERATE FRESH RESUME</strong> whenever your projects,
+                  CGPA, or certifications are ready to export into monochrome LaTeX
+                  with blue section headings.
+                </p>
+              </div>
+            ) : (
+              (() => {
+                const activeSnap =
+                  resumeSnapshots[selectedResumeIdx] || resumeSnapshots[0];
+                const profile = overview?.profile;
+                const activeCgpa =
+                  profile?.current_cgpa !== null && profile?.current_cgpa !== undefined
+                    ? `${profile.current_cgpa.toFixed(2)} / ${profile.cgpa_scale}`
+                    : 'In Progress';
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                    <div
+                      className="vm-resume-toolbar"
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '12px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        {resumeSnapshots.map((snap, idx) => (
+                          <button
+                            key={snap.id}
+                            type="button"
+                            className={
+                              idx === selectedResumeIdx
+                                ? 'vm-btn-pill-dark'
+                                : 'vm-btn-pill-dark vm-btn-pill-outline-dark'
+                            }
+                            onClick={() => setSelectedResumeIdx(idx)}
+                          >
+                            {idx === 0 ? 'CURRENT' : 'PREVIOUS'} // {snap.version_label} ({snap.created_date_label})
+                          </button>
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="vm-btn-pill-dark"
+                          onClick={() => downloadResumeTex(activeSnap)}
+                        >
+                          DOWNLOAD .TEX
+                        </button>
+                        <button
+                          type="button"
+                          className="vm-btn-pill-dark vm-btn-pill-outline-dark"
+                          onClick={() => copyResumeTex(activeSnap)}
+                        >
+                          COPY LATEX
+                        </button>
+                        <button
+                          type="button"
+                          className="vm-btn-pill-dark vm-btn-pill-outline-dark"
+                          onClick={() => window.print()}
+                        >
+                          PRINT / SAVE PDF
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Monochrome with Royal Blue Headings ATS Sheet Preview (matches LaTeX & Print CSS) */}
+                    {profile && (
+                      <article
+                        className="vm-latex-preview-sheet"
+                        aria-label="Generated monochrome resume preview"
+                      >
+                        <header className="vm-latex-header">
+                          <h2 className="vm-latex-name">{profile.full_name}</h2>
+                          <p className="vm-latex-contact">
+                            {customDraft.contactEmail || profile.email} ·{' '}
+                            {customDraft.contactPhone || profile.phone} ·{' '}
+                            {profile.location}
+                          </p>
+                          {profile.objective && (
+                            <p className="vm-latex-objective">
+                              <em>{profile.objective}</em>
+                            </p>
+                          )}
+                        </header>
+
+                        <section className="vm-latex-sec">
+                          <h3 className="vm-latex-sec-title">EDUCATION</h3>
+                          <div className="vm-latex-row">
+                            <strong>{profile.institution}</strong>
+                            <em>{profile.graduation_year}</em>
+                          </div>
+                          <div className="vm-latex-row">
+                            <em>{profile.degree}</em>
+                            <span>
+                              <strong>CGPA: {activeCgpa}</strong> ({profile.current_semester})
+                            </span>
+                          </div>
+                          <div className="vm-latex-row" style={{ marginTop: '4px' }}>
+                            <strong>{profile.inter_institution}</strong>
+                            <em>{profile.inter_year}</em>
+                          </div>
+                          <div className="vm-latex-row">
+                            <em>
+                              {profile.inter_board} ({profile.inter_stream})
+                            </em>
+                            <strong>Score: {profile.inter_score}</strong>
+                          </div>
+                          <div className="vm-latex-row" style={{ marginTop: '4px' }}>
+                            <strong>{profile.school_institution}</strong>
+                            <em>{profile.school_year}</em>
+                          </div>
+                          <div className="vm-latex-row">
+                            <em>{profile.school_board}</em>
+                            <strong>Score: {profile.school_score}</strong>
+                          </div>
+                        </section>
+
+                        {customDraft.internshipTitle && (
+                          <section className="vm-latex-sec">
+                            <h3 className="vm-latex-sec-title">EXPERIENCE</h3>
+                            <div className="vm-latex-row">
+                              <strong>{customDraft.internshipTitle}</strong>
+                              <em>{customDraft.internshipMeta}</em>
+                            </div>
+                            <ul className="vm-latex-list">
+                              <li>{customDraft.internshipSummary}</li>
+                              <li>
+                                <em>Technologies:</em> {customDraft.internshipTags}
+                              </li>
+                            </ul>
+                          </section>
+                        )}
+
+                        <section className="vm-latex-sec">
+                          <h3 className="vm-latex-sec-title">PROJECTS</h3>
+                          {(overview?.projects || []).slice(0, 8).map((p) => (
+                            <div key={p.id} style={{ marginBottom: '6px' }}>
+                              <div className="vm-latex-row">
+                                <strong>{p.title}</strong>
+                                <em>
+                                  {p.category} · {p.period}
+                                </em>
+                              </div>
+                              <ul className="vm-latex-list">
+                                <li>{p.summary}</li>
+                                {p.metric && (
+                                  <li>
+                                    <strong>Outcome / Benchmark:</strong> {p.metric}
+                                  </li>
+                                )}
+                                {p.stack && (
+                                  <li>
+                                    <em>Stack:</em> {p.stack}
+                                  </li>
+                                )}
+                              </ul>
+                            </div>
+                          ))}
+                        </section>
+
+                        {(overview?.certificates || []).length > 0 && (
+                          <section className="vm-latex-sec">
+                            <h3 className="vm-latex-sec-title">
+                              CERTIFICATIONS &amp; CREDENTIALS
+                            </h3>
+                            <ul className="vm-latex-list">
+                              {(overview?.certificates || []).slice(0, 12).map((c) => (
+                                <li key={c.id}>
+                                  <strong>{c.title}</strong> — <em>{c.issuer}</em> (
+                                  {c.issued_date}
+                                  {c.credential_id ? ` · ID: ${c.credential_id}` : ''})
+                                </li>
+                              ))}
+                            </ul>
+                          </section>
+                        )}
+
+                        <footer className="vm-latex-foot">
+                          <em>Generated on {activeSnap.created_date_label}</em>
+                        </footer>
+                      </article>
+                    )}
+
+                    <div className="vm-resume-toolbar">
+                      <span className="vm-field-label" style={{ marginBottom: '6px' }}>
+                        GENERATED LATEX SOURCE ({activeSnap.version_label} · CREATED{' '}
+                        {activeSnap.created_date_label})
+                      </span>
+                      <textarea
+                        readOnly
+                        rows={14}
+                        className="vm-input-light vm-resume-tex-box"
+                        value={activeSnap.latex_source}
+                      />
+                    </div>
+                  </div>
+                );
+              })()
+            )}
           </div>
         )}
       </div>

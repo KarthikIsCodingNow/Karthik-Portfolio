@@ -1,8 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
+  ChevronDown,
   FileText,
+  Mail,
+  Phone,
   X,
 } from 'lucide-react';
 import { PublicPortfolioData } from '../types/portfolio';
@@ -12,11 +15,27 @@ import {
   GeniePhase,
   HeroPortraitStage,
 } from './HeroPortraitGenie';
+import {
+  GitHubIcon,
+  InstagramIcon,
+  LeetCodeIcon,
+  LinkedInIcon,
+} from './SocialBrandIcons';
 
 interface PortfolioSectionsProps {
   data: PublicPortfolioData;
   onNavigate: (path: string) => void;
 }
+
+type SectionKey = 'projects' | 'certifications' | 'skills' | 'contact';
+type HeroStage = 0 | 1 | 2 | 3;
+
+const SECTION_KEYS: SectionKey[] = [
+  'projects',
+  'certifications',
+  'skills',
+  'contact',
+];
 
 function isSafeHttpUrl(url: string): boolean {
   if (!url) return false;
@@ -41,6 +60,14 @@ function splitTags(raw: string): string[] {
     .filter(Boolean);
 }
 
+function splitMarqueeTokens(raw: string): string[] {
+  const parts = raw
+    .split('•')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts : [raw.trim()].filter(Boolean);
+}
+
 export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
   data,
   onNavigate,
@@ -52,26 +79,79 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
     repoUrl?: string;
   } | null>(null);
   const [policyOpen, setPolicyOpen] = useState(false);
-  const [geniePhase, setGeniePhase] = useState<GeniePhase>('hero');
+
+  // Hero multi-stage choreography:
+  // 0 = Initial load (disc behind title + title + emerging PNG, nav pill hidden)
+  // 1 = First scroll (disc pulses/expands behind title & portrait)
+  // 2 = Second scroll (disc fills hero bg + Genie sends title & PNG to top-right + subtext fades in)
+  // 3 = Third scroll (top-center nav pill fades in + unlocks natural downward page scroll)
+  const [heroStage, setHeroStage] = useState<HeroStage>(() =>
+    typeof window !== 'undefined' && window.scrollY > 40 ? 3 : 0
+  );
+  const [geniePhase, setGeniePhase] = useState<GeniePhase>(() =>
+    typeof window !== 'undefined' && window.scrollY > 40 ? 'docked' : 'hero'
+  );
+
+  // Accordion section states — stacked side headings open smoothly via intent dwell or manual arrow
+  const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
+    projects: false,
+    certifications: false,
+    skills: false,
+    contact: false,
+  });
+
+  // Contact bottom channel modes: 'idle' -> 'bobbing' (slow buoy float) -> 'lineup' (horizontal row)
+  const [contactVisible, setContactVisible] = useState(false);
+  const [contactLineup, setContactLineup] = useState(false);
+
   const dockTargetRef = useRef<HTMLDivElement | null>(null);
   const heroTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const heroStageRef = useRef<HeroStage>(heroStage);
+  const stageCooldownUntilRef = useRef<number>(0);
+  const touchStartYRef = useRef<number | null>(null);
+  const pointerYRef = useRef<number | null>(null);
+  const dwellTimerRef = useRef<number>(0);
+  const manualClosedRef = useRef<Partial<Record<SectionKey, number>>>({});
+
+  heroStageRef.current = heroStage;
 
   const { profile, cgpaHistory, certificates, projects, customization } = data;
-
   const hasHeroPortrait = isSafeMediaOrHttpUrl(customization.heroPortraitUrl);
   const hasHeroBanner = isSafeMediaOrHttpUrl(customization.heroBannerUrl);
   const heroRevealLabel =
     customization.heroRevealText?.trim() ||
     'CS MAJOR · AI & COMPUTER VISION SYSTEMS';
 
+  // Sync Top Nav Pill visibility with heroStage (>= 3) or deep page scroll
   useEffect(() => {
-    if (window.scrollY <= 48) {
-      setGeniePhase('hero');
-    } else {
-      setGeniePhase('docked');
-    }
-  }, [hasHeroPortrait]);
+    window.dispatchEvent(
+      new CustomEvent('vm-hero-nav-visibility', {
+        detail: { visible: heroStage >= 3 },
+      })
+    );
+  }, [heroStage]);
 
+  useEffect(() => {
+    if (!hasHeroPortrait && typeof window !== 'undefined' && window.scrollY <= 40) {
+      setGeniePhase(heroStage >= 2 ? 'docked' : 'hero');
+    }
+  }, [hasHeroPortrait, heroStage]);
+
+  // Listen to explicit nav pill section opens (#projects, #certifications, #skills, #contact)
+  useEffect(() => {
+    const onNavOpen = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ sectionId?: SectionKey }>).detail;
+      const target = detail?.sectionId;
+      if (!target || !SECTION_KEYS.includes(target)) return;
+      setHeroStage(3);
+      setOpenSections((prev) => ({ ...prev, [target]: true }));
+      delete manualClosedRef.current[target];
+    };
+    window.addEventListener('vm-open-section', onNavOpen);
+    return () => window.removeEventListener('vm-open-section', onNavOpen);
+  }, []);
+
+  // Modal Escape key cleanup
   useEffect(() => {
     if (!expandedProjectImage && !policyOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -83,6 +163,257 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [expandedProjectImage, policyOpen]);
+
+  // Helper to manually toggle section accordion
+  const toggleSection = useCallback((key: SectionKey) => {
+    setOpenSections((prev) => {
+      const nextVal = !prev[key];
+      if (!nextVal) {
+        manualClosedRef.current[key] = performance.now();
+      } else {
+        delete manualClosedRef.current[key];
+      }
+      return { ...prev, [key]: nextVal };
+    });
+  }, []);
+
+  // Multi-stage landing scroll interceptor:
+  // 0 -> 1 (disc pulse) -> 2 (disc fill + Genie + subtext) -> 3 (nav pill fades in + unlock downward scroll)
+  useEffect(() => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    const advanceStage = (dir: 1 | -1, impulsePx: number) => {
+      const now = performance.now();
+      if (now < stageCooldownUntilRef.current) return;
+
+      const cur = heroStageRef.current;
+      if (dir === 1) {
+        if (cur === 0) {
+          setHeroStage(1);
+          stageCooldownUntilRef.current = now + 380;
+        } else if (cur === 1) {
+          setHeroStage(2);
+          stageCooldownUntilRef.current = now + 760;
+        } else if (cur === 2) {
+          setHeroStage(3);
+          stageCooldownUntilRef.current = now + 260;
+          window.scrollBy({
+            top: clampScrollStep(impulsePx),
+            left: 0,
+            behavior: 'smooth',
+          });
+        }
+      } else {
+        if (cur === 3 && window.scrollY <= 4) {
+          setHeroStage(2);
+          stageCooldownUntilRef.current = now + 280;
+        } else if (cur === 2 || cur === 1) {
+          setHeroStage(0);
+          stageCooldownUntilRef.current = now + 480;
+        }
+      }
+    };
+
+    function clampScrollStep(delta: number): number {
+      return Math.min(340, Math.max(180, Math.abs(delta) * 2.2));
+    }
+
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) < 4) return;
+      const cur = heroStageRef.current;
+      const atTop = window.scrollY <= 4;
+
+      if (e.deltaY > 0 && atTop && cur < 3) {
+        e.preventDefault();
+        advanceStage(1, e.deltaY);
+      } else if (e.deltaY < 0 && atTop && cur > 0) {
+        e.preventDefault();
+        advanceStage(-1, e.deltaY);
+      }
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      touchStartYRef.current = e.touches[0]?.clientY ?? null;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (touchStartYRef.current === null) return;
+      const curY = e.touches[0]?.clientY ?? touchStartYRef.current;
+      const deltaY = touchStartYRef.current - curY; // + means swiping down page
+      if (Math.abs(deltaY) < 16) return;
+
+      const cur = heroStageRef.current;
+      const atTop = window.scrollY <= 4;
+
+      if (deltaY > 0 && atTop && cur < 3) {
+        e.preventDefault();
+        advanceStage(1, deltaY);
+        touchStartYRef.current = curY;
+      } else if (deltaY < 0 && atTop && cur > 0 && cur <= 2) {
+        e.preventDefault();
+        advanceStage(-1, deltaY);
+        touchStartYRef.current = curY;
+      }
+    };
+
+    const onWindowScroll = () => {
+      if (window.scrollY > 40 && heroStageRef.current < 3) {
+        setHeroStage(3);
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const cur = heroStageRef.current;
+      const atTop = window.scrollY <= 4;
+      if (
+        (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') &&
+        atTop &&
+        cur < 3
+      ) {
+        e.preventDefault();
+        advanceStage(1, 180);
+      } else if (
+        (e.key === 'ArrowUp' || e.key === 'PageUp') &&
+        atTop &&
+        cur > 0
+      ) {
+        e.preventDefault();
+        advanceStage(-1, -180);
+      }
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', onWindowScroll, { passive: true });
+
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', onWindowScroll);
+    };
+  }, []);
+
+  // Intent-based dwell detector + Contact bobbing/lineup transition detector
+  useEffect(() => {
+    const evaluateIntent = () => {
+      const scrollY = window.scrollY;
+      const viewH = window.innerHeight;
+      if (scrollY < 160) return;
+
+      const gazeY =
+        pointerYRef.current !== null &&
+        pointerYRef.current > 60 &&
+        pointerYRef.current < viewH - 40
+          ? pointerYRef.current
+          : viewH * 0.42;
+
+      let bestKey: SectionKey | null = null;
+      let bestScore = Infinity;
+
+      for (const key of SECTION_KEYS) {
+        const el = document.getElementById(key);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.bottom < 40 || rect.top > viewH - 20) continue;
+
+        const headerCenter = rect.top + Math.min(rect.height * 0.35, 110);
+        const pointerInside = gazeY >= rect.top - 16 && gazeY <= rect.bottom + 16;
+        const dist = pointerInside
+          ? Math.abs(gazeY - headerCenter) * 0.55
+          : Math.abs(viewH * 0.42 - headerCenter) + 120;
+
+        if (dist < bestScore) {
+          bestScore = dist;
+          bestKey = key;
+        }
+      }
+
+      if (bestKey) {
+        const dismissedAt = manualClosedRef.current[bestKey];
+        if (dismissedAt && performance.now() - dismissedAt < 5000) {
+          return;
+        }
+        setOpenSections((prev) =>
+          prev[bestKey!] ? prev : { ...prev, [bestKey!]: true }
+        );
+      }
+    };
+
+    const syncContactPhase = () => {
+      const contactEl = document.getElementById('contact');
+      if (!contactEl) return;
+      const rect = contactEl.getBoundingClientRect();
+      const viewH = window.innerHeight;
+      const inView = rect.top < viewH * 0.84 && rect.bottom > 80;
+      setContactVisible(inView);
+
+      const nearBottom =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 76;
+      const deepInContact = rect.top <= viewH * 0.16 && rect.height > 260;
+      setContactLineup(inView && (nearBottom || deepInContact));
+    };
+
+    const scheduleDwell = (delayMs = 460) => {
+      window.clearTimeout(dwellTimerRef.current);
+      dwellTimerRef.current = window.setTimeout(() => {
+        evaluateIntent();
+      }, delayMs);
+    };
+
+    const onScroll = () => {
+      syncContactPhase();
+      scheduleDwell(480);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      pointerYRef.current = e.clientY;
+      scheduleDwell(360);
+    };
+
+    syncContactPhase();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+
+    return () => {
+      window.clearTimeout(dwellTimerRef.current);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pointermove', onPointerMove);
+    };
+  }, []);
+
+  const handleHeroWheelButtonClick = () => {
+    const cur = heroStageRef.current;
+    if (cur < 2) {
+      setHeroStage((cur + 1) as HeroStage);
+      return;
+    }
+    setHeroStage(3);
+    setOpenSections((prev) => ({ ...prev, projects: true }));
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById('projects');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  };
 
   const formattedCgpa =
     profile.current_cgpa !== null && profile.current_cgpa !== undefined
@@ -97,6 +428,87 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
     customization.footerNote.trim() ||
     `© 2026 ${profile.full_name.toUpperCase()} · ${profile.location.toUpperCase()} · ${customization.contactPhone} · ${customization.contactEmail.toUpperCase()}`;
 
+  const row1Tokens = splitMarqueeTokens(customization.marqueeRow1);
+  const row2Tokens = splitMarqueeTokens(customization.marqueeRow2);
+  const sanitizedTel = customization.contactPhone.replace(/[^+\d]/g, '');
+  const mailHref = `mailto:${encodeURIComponent(
+    customization.contactEmail
+  )}?subject=${encodeURIComponent(`Connecting with ${profile.full_name}`)}`;
+
+  const contactChannels: Array<{
+    id: string;
+    label: string;
+    href: string;
+    external?: boolean;
+    slotClass: string;
+    icon: React.ReactNode;
+  }> = [
+    ...(isSafeHttpUrl(customization.linkedinUrl)
+      ? [
+          {
+            id: 'linkedin',
+            label: 'LINKEDIN',
+            href: customization.linkedinUrl,
+            external: true,
+            slotClass: 'vm-contact-slot-1',
+            icon: <LinkedInIcon size={20} />,
+          },
+        ]
+      : []),
+    ...(isSafeHttpUrl(customization.leetcodeUrl)
+      ? [
+          {
+            id: 'leetcode',
+            label: 'LEETCODE',
+            href: customization.leetcodeUrl,
+            external: true,
+            slotClass: 'vm-contact-slot-2',
+            icon: <LeetCodeIcon size={20} />,
+          },
+        ]
+      : []),
+    ...(isSafeHttpUrl(customization.githubUrl)
+      ? [
+          {
+            id: 'github',
+            label: 'GITHUB',
+            href: customization.githubUrl,
+            external: true,
+            slotClass: 'vm-contact-slot-3',
+            icon: <GitHubIcon size={20} />,
+          },
+        ]
+      : []),
+    ...(isSafeHttpUrl(customization.instagramUrl)
+      ? [
+          {
+            id: 'instagram',
+            label: 'INSTAGRAM',
+            href: customization.instagramUrl,
+            external: true,
+            slotClass: 'vm-contact-slot-4',
+            icon: <InstagramIcon size={20} />,
+          },
+        ]
+      : []),
+    {
+      id: 'email',
+      label: 'EMAIL',
+      href: mailHref,
+      slotClass: 'vm-contact-slot-5',
+      icon: <Mail size={20} />,
+    },
+    {
+      id: 'call',
+      label: 'CALL',
+      href: `tel:${sanitizedTel}`,
+      slotClass: 'vm-contact-slot-6',
+      icon: <Phone size={20} />,
+    },
+  ];
+
+  const hideRailForContact = contactVisible && openSections.contact;
+
   return (
     <main className="vm-public-main">
       {/* FLOATING TOP-RIGHT PROFILE CIRCLE + PILL SOCIAL DOCK */}
@@ -106,11 +518,15 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
         contactPhone={customization.contactPhone}
         showPortraitInCircle={geniePhase === 'docked'}
         railExpanded={geniePhase === 'docked'}
+        hideRailForContact={hideRailForContact}
         dockTargetRef={dockTargetRef}
       />
 
       {/* 1. TYPOGRAPHIC HERO SECTION */}
-      <section className="vm-hero" aria-label="Introduction">
+      <section
+        className={`vm-hero ${heroStage >= 2 ? 'is-stage-filled' : ''}`}
+        aria-label="Introduction"
+      >
         {hasHeroBanner && (
           <div className="vm-hero-banner-wrap" aria-hidden="true">
             <img
@@ -121,6 +537,18 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
             <div className="vm-hero-banner-scrim" />
           </div>
         )}
+
+        {/* Background Morphing Theme Color Disc behind title text */}
+        <div
+          className={`vm-hero-color-disc ${
+            heroStage === 1
+              ? 'is-pulsed'
+              : heroStage >= 2
+                ? 'is-filled'
+                : ''
+          }`}
+          aria-hidden="true"
+        />
 
         <div className="vm-container vm-hero-inner">
           <div className="vm-hero-stage">
@@ -157,6 +585,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               dockTargetRef={dockTargetRef}
               titleRef={heroTitleRef}
               phase={geniePhase}
+              shouldDock={heroStage >= 2}
               onPhaseChange={setGeniePhase}
             />
           </div>
@@ -171,7 +600,14 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               </p>
             </div>
 
-            <RotatingScrollIndicator ringText={customization.scrollRingText} />
+            <button
+              type="button"
+              className="vm-scroll-indicator-btn"
+              aria-label="Advance hero stage or scroll to Projects"
+              onClick={handleHeroWheelButtonClick}
+            >
+              <RotatingScrollIndicator ringText={customization.scrollRingText} />
+            </button>
 
             <div className="vm-meta-col-right">
               <p className="vm-meta-heading">{profile.availability_status}</p>
@@ -181,32 +617,69 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
         </div>
       </section>
 
-      {/* 2. SKEWED MARQUEE SECTION */}
+      {/* 2. SKEWED MULTI-COLOR MARQUEE SECTION */}
       <section id="marquee" className="vm-marquee-band" aria-label="Capabilities marquee">
         <div className="vm-marquee-track vm-marquee-forward">
-          <span className="vm-marquee-text-primary">
-            {customization.marqueeRow1}
-          </span>
-          <span className="vm-marquee-text-primary" aria-hidden="true">
-            {customization.marqueeRow1}
-          </span>
+          {[0, 1].map((dup) => (
+            <div
+              key={`r1-${dup}`}
+              className="vm-marquee-segment"
+              aria-hidden={dup === 1}
+            >
+              {row1Tokens.map((tok, i) => (
+                <React.Fragment key={`r1-${dup}-${i}`}>
+                  <span
+                    className={`vm-marquee-token vm-marquee-text-primary vm-marquee-tone-${i % 4}`}
+                  >
+                    {tok}
+                  </span>
+                  <span className="vm-marquee-sep" aria-hidden="true">
+                    •
+                  </span>
+                </React.Fragment>
+              ))}
+            </div>
+          ))}
         </div>
 
         <div className="vm-marquee-track vm-marquee-reverse">
-          <span className="vm-marquee-text-muted">
-            {customization.marqueeRow2}
-          </span>
-          <span className="vm-marquee-text-muted" aria-hidden="true">
-            {customization.marqueeRow2}
-          </span>
+          {[0, 1].map((dup) => (
+            <div
+              key={`r2-${dup}`}
+              className="vm-marquee-segment"
+              aria-hidden={dup === 1}
+            >
+              {row2Tokens.map((tok, i) => (
+                <React.Fragment key={`r2-${dup}-${i}`}>
+                  <span
+                    className={`vm-marquee-token vm-marquee-text-muted vm-marquee-tone-${(i + 2) % 4}`}
+                  >
+                    {tok}
+                  </span>
+                  <span className="vm-marquee-sep" aria-hidden="true">
+                    •
+                  </span>
+                </React.Fragment>
+              ))}
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* 3. VERTICAL SERVICE LIST: EXPERIENCE & PROJECTS */}
-      <section id="projects" className="vm-section-alabaster" aria-labelledby="projects-heading">
+      {/* 3. DROPDOWN SECTION: EXPERIENCE & PROJECTS */}
+      <section
+        id="projects"
+        className="vm-section-alabaster vm-dropdown-section"
+        aria-labelledby="projects-heading"
+      >
         <div className="vm-container">
-          <div className="vm-section-head">
-            <div>
+          <button
+            type="button"
+            className="vm-accordion-header"
+            aria-expanded={openSections.projects}
+            onClick={() => toggleSection('projects')}
+          >
+            <div className="vm-accordion-title-group">
               <span className="vm-section-kicker">
                 {customization.systemsKicker}
               </span>
@@ -214,106 +687,126 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                 {customization.systemsHeading}
               </h2>
             </div>
-            <p className="vm-section-sub">{profile.objective}</p>
-          </div>
+            <div className="vm-accordion-right">
+              <p className="vm-section-sub vm-accordion-sub">{profile.objective}</p>
+              <span
+                className={`vm-accordion-arrow ${
+                  openSections.projects ? 'is-open' : ''
+                }`}
+                aria-hidden="true"
+              >
+                <ChevronDown size={22} />
+              </span>
+            </div>
+          </button>
 
-          <div className="vm-card-list-light">
-            {/* Featured Internship Card */}
-            <article className="vm-service-card">
-              <div className="vm-card-index">{customization.internshipIndex}</div>
-              <div>
-                <h3 className="vm-card-title vm-card-title-7vw">
-                  {customization.internshipTitle}
-                </h3>
-                <p className="vm-card-meta-line">
-                  {customization.internshipMeta}
-                </p>
-                <p className="vm-card-body">
-                  {customization.internshipSummary}
-                </p>
-                <div className="vm-tag-row">
-                  {splitTags(customization.internshipTags).map((tag) => (
-                    <span key={tag} className="vm-pill-tag">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div className="vm-card-arrow" aria-hidden="true">
-                <ArrowRight size={36} />
-              </div>
-            </article>
-
-            {projects.map((project, idx) => {
-              const projectImgSrc = project.image_name
-                ? `/media/projects/${encodeURIComponent(project.image_name)}`
-                : '';
-              const hasRepo = isSafeHttpUrl(project.repo_url);
-
-              return (
-                <article
-                  key={project.id}
-                  className="vm-service-card vm-service-card-with-media"
-                >
+          <div
+            className={`vm-accordion-collapse ${
+              openSections.projects ? 'is-open' : ''
+            }`}
+          >
+            <div className="vm-accordion-inner">
+              <div className="vm-card-list-light">
+                {/* Featured Internship Card */}
+                <article className="vm-service-card">
                   <div className="vm-card-index">
-                    {String(idx + 1).padStart(2, '0')}
+                    {customization.internshipIndex}
                   </div>
                   <div>
-                    <h3 className="vm-card-title">{project.title}</h3>
+                    <h3 className="vm-card-title vm-card-title-7vw">
+                      {customization.internshipTitle}
+                    </h3>
                     <p className="vm-card-meta-line">
-                      {project.category} · {project.metric} · {project.period}
+                      {customization.internshipMeta}
                     </p>
-                    <p className="vm-card-body">{project.summary}</p>
+                    <p className="vm-card-body">
+                      {customization.internshipSummary}
+                    </p>
                     <div className="vm-tag-row">
-                      {splitTags(project.stack).map((tech) => (
-                        <span key={tech} className="vm-pill-tag">
-                          {tech}
+                      {splitTags(customization.internshipTags).map((tag) => (
+                        <span key={tag} className="vm-pill-tag">
+                          {tag}
                         </span>
                       ))}
                     </div>
                   </div>
-                  {projectImgSrc || hasRepo ? (
-                    <div className="vm-card-media-col">
-                      {projectImgSrc && (
-                        <button
-                          type="button"
-                          className="vm-project-thumb-btn"
-                          aria-label={`View full image for ${project.title}`}
-                          onClick={() =>
-                            setExpandedProjectImage({
-                              src: projectImgSrc,
-                              title: project.title,
-                              meta: `${project.category} · ${project.period}`,
-                              repoUrl: hasRepo ? project.repo_url : undefined,
-                            })
-                          }
-                        >
-                          <img
-                            src={projectImgSrc}
-                            alt={`${project.title} visual preview`}
-                            className="vm-project-thumb"
-                          />
-                        </button>
-                      )}
-                      {hasRepo && (
-                        <a
-                          href={project.repo_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="vm-pill-tag vm-pill-tag-action vm-media-action-btn"
-                        >
-                          OPEN PROJECT <ArrowUpRight size={12} />
-                        </a>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="vm-card-arrow" aria-hidden="true">
-                      <ArrowRight size={36} />
-                    </div>
-                  )}
+                  <div className="vm-card-arrow" aria-hidden="true">
+                    <ArrowRight size={36} />
+                  </div>
                 </article>
-              );
-            })}
+
+                {projects.map((project, idx) => {
+                  const projectImgSrc = project.image_name
+                    ? `/media/projects/${encodeURIComponent(project.image_name)}`
+                    : '';
+                  const hasRepo = isSafeHttpUrl(project.repo_url);
+
+                  return (
+                    <article
+                      key={project.id}
+                      className="vm-service-card vm-service-card-with-media"
+                    >
+                      <div className="vm-card-index">
+                        {String(idx + 1).padStart(2, '0')}
+                      </div>
+                      <div>
+                        <h3 className="vm-card-title">{project.title}</h3>
+                        <p className="vm-card-meta-line">
+                          {project.category} · {project.metric} · {project.period}
+                        </p>
+                        <p className="vm-card-body">{project.summary}</p>
+                        <div className="vm-tag-row">
+                          {splitTags(project.stack).map((tech) => (
+                            <span key={tech} className="vm-pill-tag">
+                              {tech}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      {projectImgSrc || hasRepo ? (
+                        <div className="vm-card-media-col">
+                          {projectImgSrc && (
+                            <button
+                              type="button"
+                              className="vm-project-thumb-btn"
+                              aria-label={`View full image for ${project.title}`}
+                              onClick={() =>
+                                setExpandedProjectImage({
+                                  src: projectImgSrc,
+                                  title: project.title,
+                                  meta: `${project.category} · ${project.period}`,
+                                  repoUrl: hasRepo ? project.repo_url : undefined,
+                                })
+                              }
+                            >
+                              <img
+                                src={projectImgSrc}
+                                alt={`${project.title} visual preview`}
+                                className="vm-project-thumb"
+                              />
+                            </button>
+                          )}
+                          {hasRepo && (
+                            <a
+                              href={project.repo_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="vm-pill-tag vm-pill-tag-action vm-media-action-btn"
+                            >
+                              OPEN PROJECT <ArrowUpRight size={12} />
+                            </a>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="vm-card-arrow" aria-hidden="true">
+                          <ArrowRight size={36} />
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -334,7 +827,10 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
           <div className="vm-lightbox-frame">
             <div className="vm-lightbox-head">
               <div>
-                <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.78 }}>
+                <div
+                  className="font-mono-meta"
+                  style={{ fontSize: '11px', opacity: 0.78 }}
+                >
                   {expandedProjectImage.meta}
                 </div>
                 <strong className="font-mono-meta" style={{ fontSize: '14px' }}>
@@ -349,7 +845,8 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                     rel="noopener noreferrer"
                     className="vm-btn-pill-light"
                   >
-                    OPEN PROJECT <ArrowUpRight size={13} style={{ marginLeft: '4px' }} />
+                    OPEN PROJECT{' '}
+                    <ArrowUpRight size={13} style={{ marginLeft: '4px' }} />
                   </a>
                 )}
                 <button
@@ -372,15 +869,20 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
         </div>
       )}
 
-      {/* 4. CERTIFICATIONS, CGPA & ACADEMICS */}
+      {/* 4. DROPDOWN SECTION: CERTIFICATIONS, CGPA & ACADEMICS */}
       <section
         id="certifications"
-        className="vm-section-maroon"
+        className="vm-section-maroon vm-dropdown-section"
         aria-labelledby="certifications-heading"
       >
         <div className="vm-container">
-          <div className="vm-section-head">
-            <div>
+          <button
+            type="button"
+            className="vm-accordion-header vm-accordion-header-dark"
+            aria-expanded={openSections.certifications}
+            onClick={() => toggleSection('certifications')}
+          >
+            <div className="vm-accordion-title-group">
               <span className="vm-section-kicker">
                 {customization.credentialsKicker}
               </span>
@@ -388,161 +890,193 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                 {customization.credentialsHeading}
               </h2>
             </div>
-          </div>
-
-          <div className="vm-card-list-maroon">
-            {/* University + Live CGPA */}
-            <article className="vm-service-card vm-service-card-maroon">
-              <div className="vm-card-index">EDU</div>
-              <div>
-                <h3 className="vm-card-title">{profile.degree}</h3>
-                <p className="vm-card-meta-line">
-                  {profile.institution} · {profile.graduation_year} ·{' '}
-                  {profile.current_semester}
-                </p>
-                <div className="vm-tag-row">
-                  <span className="vm-pill-tag vm-pill-tag-light">
-                    CGPA: {formattedCgpa}
-                  </span>
-                  <span className="vm-pill-tag vm-pill-tag-light">
-                    {profile.inter_institution || 'Sr Junior College'} ({profile.inter_board || 'XII BIEAP'}): {profile.inter_score || '94.90%'} ({profile.inter_year || '2024'})
-                  </span>
-                  <span className="vm-pill-tag vm-pill-tag-light">
-                    {profile.school_institution || "Nri's Indian Springs"} ({profile.school_board || 'X BSEAP'}): {profile.school_score || '95.83%'} ({profile.school_year || '2022'})
-                  </span>
-                </div>
-              </div>
-              <div className="vm-card-arrow" aria-hidden="true">
-                <ArrowRight size={36} />
-              </div>
-            </article>
-
-            {/* Semester CGPA History Entries */}
-            {cgpaHistory.map((entry, idx) => (
-              <article
-                key={entry.id}
-                className="vm-service-card vm-service-card-maroon"
+            <div className="vm-accordion-right">
+              <span className="vm-accordion-count">
+                CGPA {formattedCgpa} · {certificates.length} CREDENTIALS
+              </span>
+              <span
+                className={`vm-accordion-arrow vm-accordion-arrow-dark ${
+                  openSections.certifications ? 'is-open' : ''
+                }`}
+                aria-hidden="true"
               >
-                <div className="vm-card-index">
-                  G{String(idx + 1).padStart(2, '0')}
-                </div>
-                <div>
-                  <h3 className="vm-card-title">{entry.semester_label}</h3>
-                  <p className="vm-card-meta-line">
-                    RECORDED {entry.recorded_date}
-                    {entry.credits ? ` · ${entry.credits} CREDITS` : ''}
-                  </p>
-                  {entry.notes && <p className="vm-card-body">{entry.notes}</p>}
-                  <div className="vm-tag-row">
-                    <span className="vm-pill-tag vm-pill-tag-light">
-                      SGPA: {entry.sgpa.toFixed(2)}
-                    </span>
-                    <span className="vm-pill-tag vm-pill-tag-light">
-                      CUMULATIVE CGPA: {entry.cgpa.toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-                <div className="vm-card-arrow" aria-hidden="true">
-                  <ArrowRight size={36} />
-                </div>
-              </article>
-            ))}
+                <ChevronDown size={22} />
+              </span>
+            </div>
+          </button>
 
-            {/* Certificates & Badges */}
-            {certificates.map((cert, idx) => {
-              const fileHref = cert.file_name
-                ? `/media/certificates/${encodeURIComponent(cert.file_name)}`
-                : '';
-              const logoSrc = cert.logo_name
-                ? `/media/logos/${encodeURIComponent(cert.logo_name)}`
-                : '';
-              const hasLink = isSafeHttpUrl(cert.credential_url);
-
-              return (
-                <article
-                  key={cert.id}
-                  className="vm-service-card vm-service-card-maroon vm-service-card-with-media"
-                >
-                  <div className="vm-card-index">
-                    C{String(idx + 1).padStart(2, '0')}
-                  </div>
+          <div
+            className={`vm-accordion-collapse ${
+              openSections.certifications ? 'is-open' : ''
+            }`}
+          >
+            <div className="vm-accordion-inner">
+              <div className="vm-card-list-maroon">
+                {/* University + Live CGPA */}
+                <article className="vm-service-card vm-service-card-maroon">
+                  <div className="vm-card-index">EDU</div>
                   <div>
-                    <h3 className="vm-card-title">{cert.title}</h3>
+                    <h3 className="vm-card-title">{profile.degree}</h3>
                     <p className="vm-card-meta-line">
-                      {cert.kind} · {cert.issuer} · {cert.issued_date}
-                      {cert.credential_id ? ` · ID: ${cert.credential_id}` : ''}
+                      {profile.institution} · {profile.graduation_year} ·{' '}
+                      {profile.current_semester}
                     </p>
-                    {cert.description && (
-                      <p className="vm-card-body">{cert.description}</p>
-                    )}
-
                     <div className="vm-tag-row">
-                      {splitTags(cert.skills).map((skill) => (
-                        <span
-                          key={skill}
-                          className="vm-pill-tag vm-pill-tag-light"
-                        >
-                          {skill}
-                        </span>
-                      ))}
+                      <span className="vm-pill-tag vm-pill-tag-light">
+                        CGPA: {formattedCgpa}
+                      </span>
+                      <span className="vm-pill-tag vm-pill-tag-light">
+                        {profile.inter_institution || 'Sr Junior College'} (
+                        {profile.inter_board || 'XII BIEAP'}):{' '}
+                        {profile.inter_score || '94.90%'} (
+                        {profile.inter_year || '2024'})
+                      </span>
+                      <span className="vm-pill-tag vm-pill-tag-light">
+                        {profile.school_institution || "Nri's Indian Springs"} (
+                        {profile.school_board || 'X BSEAP'}):{' '}
+                        {profile.school_score || '95.83%'} (
+                        {profile.school_year || '2022'})
+                      </span>
                     </div>
                   </div>
-                  {logoSrc || fileHref || hasLink ? (
-                    <div className="vm-card-media-col vm-card-media-col-cert">
-                      {logoSrc && (
-                        <img
-                          src={logoSrc}
-                          alt={`${cert.issuer} logo`}
-                          className="vm-cert-logo"
-                        />
-                      )}
-                      <div className="vm-cert-media-actions">
-                        {fileHref && (
-                          <a
-                            href={fileHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="vm-pill-tag vm-pill-tag-light-action vm-media-action-btn"
-                          >
-                            <FileText size={12} />
-                            {cert.file_mime === 'application/pdf'
-                              ? 'OPEN PDF'
-                              : 'OPEN FILE'}
-                          </a>
-                        )}
-                        {hasLink && (
-                          <a
-                            href={cert.credential_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="vm-pill-tag vm-pill-tag-light-action vm-media-action-btn"
-                          >
-                            VERIFY LINK <ArrowUpRight size={12} />
-                          </a>
-                        )}
+                  <div className="vm-card-arrow" aria-hidden="true">
+                    <ArrowRight size={36} />
+                  </div>
+                </article>
+
+                {/* Semester CGPA History Entries */}
+                {cgpaHistory.map((entry, idx) => (
+                  <article
+                    key={entry.id}
+                    className="vm-service-card vm-service-card-maroon"
+                  >
+                    <div className="vm-card-index">
+                      G{String(idx + 1).padStart(2, '0')}
+                    </div>
+                    <div>
+                      <h3 className="vm-card-title">{entry.semester_label}</h3>
+                      <p className="vm-card-meta-line">
+                        RECORDED {entry.recorded_date}
+                        {entry.credits ? ` · ${entry.credits} CREDITS` : ''}
+                      </p>
+                      {entry.notes && <p className="vm-card-body">{entry.notes}</p>}
+                      <div className="vm-tag-row">
+                        <span className="vm-pill-tag vm-pill-tag-light">
+                          SGPA: {entry.sgpa.toFixed(2)}
+                        </span>
+                        <span className="vm-pill-tag vm-pill-tag-light">
+                          CUMULATIVE CGPA: {entry.cgpa.toFixed(2)}
+                        </span>
                       </div>
                     </div>
-                  ) : (
                     <div className="vm-card-arrow" aria-hidden="true">
                       <ArrowRight size={36} />
                     </div>
-                  )}
-                </article>
-              );
-            })}
+                  </article>
+                ))}
+
+                {/* Certificates & Badges */}
+                {certificates.map((cert, idx) => {
+                  const fileHref = cert.file_name
+                    ? `/media/certificates/${encodeURIComponent(cert.file_name)}`
+                    : '';
+                  const logoSrc = cert.logo_name
+                    ? `/media/logos/${encodeURIComponent(cert.logo_name)}`
+                    : '';
+                  const hasLink = isSafeHttpUrl(cert.credential_url);
+
+                  return (
+                    <article
+                      key={cert.id}
+                      className="vm-service-card vm-service-card-maroon vm-service-card-with-media"
+                    >
+                      <div className="vm-card-index">
+                        C{String(idx + 1).padStart(2, '0')}
+                      </div>
+                      <div>
+                        <h3 className="vm-card-title">{cert.title}</h3>
+                        <p className="vm-card-meta-line">
+                          {cert.kind} · {cert.issuer} · {cert.issued_date}
+                          {cert.credential_id ? ` · ID: ${cert.credential_id}` : ''}
+                        </p>
+                        {cert.description && (
+                          <p className="vm-card-body">{cert.description}</p>
+                        )}
+
+                        <div className="vm-tag-row">
+                          {splitTags(cert.skills).map((skill) => (
+                            <span
+                              key={skill}
+                              className="vm-pill-tag vm-pill-tag-light"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      {logoSrc || fileHref || hasLink ? (
+                        <div className="vm-card-media-col vm-card-media-col-cert">
+                          {logoSrc && (
+                            <img
+                              src={logoSrc}
+                              alt={`${cert.issuer} logo`}
+                              className="vm-cert-logo"
+                            />
+                          )}
+                          <div className="vm-cert-media-actions">
+                            {fileHref && (
+                              <a
+                                href={fileHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="vm-pill-tag vm-pill-tag-light-action vm-media-action-btn"
+                              >
+                                <FileText size={12} />
+                                {cert.file_mime === 'application/pdf'
+                                  ? 'OPEN PDF'
+                                  : 'OPEN FILE'}
+                              </a>
+                            )}
+                            {hasLink && (
+                              <a
+                                href={cert.credential_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="vm-pill-tag vm-pill-tag-light-action vm-media-action-btn"
+                              >
+                                VERIFY LINK <ArrowUpRight size={12} />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="vm-card-arrow" aria-hidden="true">
+                          <ArrowRight size={36} />
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 5. SKILLS & VERIFIED BENCHMARKS */}
+      {/* 5. DROPDOWN SECTION: SKILLS & VERIFIED BENCHMARKS */}
       <section
         id="skills"
-        className="vm-section-alabaster"
+        className="vm-section-alabaster vm-dropdown-section"
         aria-labelledby="skills-heading"
       >
         <div className="vm-container">
-          <div className="vm-section-head">
-            <div>
+          <button
+            type="button"
+            className="vm-accordion-header"
+            aria-expanded={openSections.skills}
+            onClick={() => toggleSection('skills')}
+          >
+            <div className="vm-accordion-title-group">
               <span className="vm-section-kicker">
                 {customization.benchmarksKicker}
               </span>
@@ -550,96 +1084,177 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                 {customization.benchmarksHeading}
               </h2>
             </div>
-            <p className="vm-section-sub">{customization.benchmarksSub}</p>
-          </div>
+            <div className="vm-accordion-right">
+              <p className="vm-section-sub vm-accordion-sub">
+                {customization.benchmarksSub}
+              </p>
+              <span
+                className={`vm-accordion-arrow ${
+                  openSections.skills ? 'is-open' : ''
+                }`}
+                aria-hidden="true"
+              >
+                <ChevronDown size={22} />
+              </span>
+            </div>
+          </button>
 
-          <div className="vm-card-list-light">
-            <div className="vm-benchmark-row">
-              <span className="vm-benchmark-label">LANGUAGES</span>
-              <span className="vm-benchmark-desc">
-                JavaScript, TypeScript, C Programming, Python, Java, HTML5, CSS
-              </span>
-              <span className="vm-benchmark-val">CORE</span>
-            </div>
-            <div className="vm-benchmark-row">
-              <span className="vm-benchmark-label">AI / VISION</span>
-              <span className="vm-benchmark-desc">
-                Machine Learning, Computer Vision, TensorFlow, PyTorch, OpenCV,
-                Algorithms, Data Structures
-              </span>
-              <span className="vm-benchmark-val">ML + CV</span>
-            </div>
-            <div className="vm-benchmark-row">
-              <span className="vm-benchmark-label">WEB / TOOLING</span>
-              <span className="vm-benchmark-desc">
-                React, Next.js, Node.js, Express, MongoDB, Supabase, Git, GitHub,
-                Vercel, VS Code, Adobe After Effects, UI &amp; UX Design
-              </span>
-              <span className="vm-benchmark-val">STACK</span>
-            </div>
-            <div className="vm-benchmark-row">
-              <span className="vm-benchmark-label">INDIA BOOK OF RECORDS</span>
-              <span className="vm-benchmark-desc">
-                Completed all 8 levels of Hindi language examinations (Prathama
-                to advanced levels) by age 11; equivalent Sanskrit language exams
-              </span>
-              <span className="vm-benchmark-val">8 / 8</span>
-            </div>
-            <div className="vm-benchmark-row">
-              <span className="vm-benchmark-label">MARTIAL ARTS &amp; CHESS</span>
-              <span className="vm-benchmark-desc">
-                Chess (National Level), Karate (2nd Place State, Nationals
-                Selection), Taekwondo (1st Place AP Inter-School), Badminton,
-                Swimming, Drawing
-              </span>
-              <span className="vm-benchmark-val">NATIONALS</span>
-            </div>
-            <div className="vm-benchmark-row">
-              <span className="vm-benchmark-label">10K MARATHON</span>
-              <span className="vm-benchmark-desc">
-                Completed 10K endurance run
-              </span>
-              <span className="vm-benchmark-val">8:12 / KM</span>
-            </div>
-            <div className="vm-benchmark-row">
-              <span className="vm-benchmark-label">TYPING VELOCITY</span>
-              <span className="vm-benchmark-desc">Sustained keyboard speed</span>
-              <span className="vm-benchmark-val">60 WPM</span>
+          <div
+            className={`vm-accordion-collapse ${
+              openSections.skills ? 'is-open' : ''
+            }`}
+          >
+            <div className="vm-accordion-inner">
+              <div className="vm-card-list-light">
+                <div className="vm-benchmark-row">
+                  <span className="vm-benchmark-label">LANGUAGES</span>
+                  <span className="vm-benchmark-desc">
+                    JavaScript, TypeScript, C Programming, Python, Java, HTML5, CSS
+                  </span>
+                  <span className="vm-benchmark-val">CORE</span>
+                </div>
+                <div className="vm-benchmark-row">
+                  <span className="vm-benchmark-label">AI / VISION</span>
+                  <span className="vm-benchmark-desc">
+                    Machine Learning, Computer Vision, TensorFlow, PyTorch, OpenCV,
+                    Algorithms, Data Structures
+                  </span>
+                  <span className="vm-benchmark-val">ML + CV</span>
+                </div>
+                <div className="vm-benchmark-row">
+                  <span className="vm-benchmark-label">WEB / TOOLING</span>
+                  <span className="vm-benchmark-desc">
+                    React, Next.js, Node.js, Express, MongoDB, Supabase, Git, GitHub,
+                    Vercel, VS Code, Adobe After Effects, UI &amp; UX Design
+                  </span>
+                  <span className="vm-benchmark-val">STACK</span>
+                </div>
+                <div className="vm-benchmark-row">
+                  <span className="vm-benchmark-label">INDIA BOOK OF RECORDS</span>
+                  <span className="vm-benchmark-desc">
+                    Completed all 8 levels of Hindi language examinations (Prathama
+                    to advanced levels) by age 11; equivalent Sanskrit language exams
+                  </span>
+                  <span className="vm-benchmark-val">8 / 8</span>
+                </div>
+                <div className="vm-benchmark-row">
+                  <span className="vm-benchmark-label">MARTIAL ARTS &amp; CHESS</span>
+                  <span className="vm-benchmark-desc">
+                    Chess (National Level), Karate (2nd Place State, Nationals
+                    Selection), Taekwondo (1st Place AP Inter-School), Badminton,
+                    Swimming, Drawing
+                  </span>
+                  <span className="vm-benchmark-val">NATIONALS</span>
+                </div>
+                <div className="vm-benchmark-row">
+                  <span className="vm-benchmark-label">10K MARATHON</span>
+                  <span className="vm-benchmark-desc">
+                    Completed 10K endurance run
+                  </span>
+                  <span className="vm-benchmark-val">8:12 / KM</span>
+                </div>
+                <div className="vm-benchmark-row">
+                  <span className="vm-benchmark-label">TYPING VELOCITY</span>
+                  <span className="vm-benchmark-desc">Sustained keyboard speed</span>
+                  <span className="vm-benchmark-val">60 WPM</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 6. GIANT CTA & FOOTER */}
-      <footer id="contact" className="vm-cta-section">
+      {/* 6. DROPDOWN CTA SECTION: FLOATING WATER-BOB -> HORIZONTAL LINEUP CHANNELS & FOOTER */}
+      <footer id="contact" className="vm-cta-section vm-dropdown-section">
         <div className="vm-container">
-          <div className="vm-cta-center">
-            <h2 className="vm-cta-heading">
-              {customization.ctaLine1}
-              {customization.ctaLine2 ? (
-                <>
-                  <br />
-                  {customization.ctaLine2}
-                </>
-              ) : null}
-            </h2>
-            <div className="vm-cta-actions">
-              <a
-                href={`mailto:${customization.contactEmail}`}
-                className="vm-pill-cta"
+          <button
+            type="button"
+            className="vm-accordion-header vm-accordion-header-dark"
+            aria-expanded={openSections.contact}
+            onClick={() => toggleSection('contact')}
+          >
+            <div className="vm-accordion-title-group">
+              <span className="vm-section-kicker">
+                04 // CONNECT &amp; COLLABORATE
+              </span>
+              <h2 className="vm-section-title">CONTACT</h2>
+            </div>
+            <div className="vm-accordion-right">
+              <span className="vm-accordion-count">
+                {customization.contactEmail}
+              </span>
+              <span
+                className={`vm-accordion-arrow vm-accordion-arrow-dark ${
+                  openSections.contact ? 'is-open' : ''
+                }`}
+                aria-hidden="true"
               >
-                {customization.ctaPrimaryLabel} <ArrowUpRight size={16} />
-              </a>
-              <a
-                href="/admin"
-                className="vm-pill-cta vm-pill-cta-outline"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('/admin');
-                }}
+                <ChevronDown size={22} />
+              </span>
+            </div>
+          </button>
+
+          <div
+            className={`vm-accordion-collapse ${
+              openSections.contact ? 'is-open' : ''
+            }`}
+          >
+            <div className="vm-accordion-inner">
+              <div
+                className={`vm-cta-center vm-cta-stage ${
+                  contactLineup ? 'is-lineup' : 'is-bobbing'
+                }`}
               >
-                {customization.ctaSecondaryLabel}
-              </a>
+                <h2 className="vm-cta-heading">
+                  {customization.ctaLine1}
+                  {customization.ctaLine2 ? (
+                    <>
+                      <br />
+                      {customization.ctaLine2}
+                    </>
+                  ) : null}
+                </h2>
+
+                {/* Dispatched Floating Channels: slow buoy bobbing around LET'S BUILD -> horizontal lineup on further scroll */}
+                <div
+                  className={`vm-contact-channels ${
+                    contactLineup ? 'is-lineup' : 'is-bobbing'
+                  }`}
+                  aria-label="Contact and social channels"
+                >
+                  {contactChannels.map((ch, idx) => (
+                    <a
+                      key={ch.id}
+                      href={ch.href}
+                      target={ch.external ? '_blank' : undefined}
+                      rel={ch.external ? 'noopener noreferrer' : undefined}
+                      className={`vm-contact-float-item ${ch.slotClass} vm-contact-bob-${idx % 3}`}
+                    >
+                      <span className="vm-contact-float-circle">{ch.icon}</span>
+                      <span className="vm-contact-float-label">{ch.label}</span>
+                    </a>
+                  ))}
+                </div>
+
+                <div className="vm-cta-actions">
+                  <a
+                    href={`mailto:${customization.contactEmail}`}
+                    className="vm-pill-cta"
+                  >
+                    {customization.ctaPrimaryLabel} <ArrowUpRight size={16} />
+                  </a>
+                  <a
+                    href="/admin"
+                    className="vm-pill-cta vm-pill-cta-outline"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('/admin');
+                    }}
+                  >
+                    {customization.ctaSecondaryLabel}
+                  </a>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -775,29 +1390,31 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
             </div>
             <div className="vm-policy-body">
               <div>
-                <h3 className="vm-policy-subhead">1. RIGHTFUL OPEN-SOURCE USAGE</h3>
+                <h3 className="vm-policy-subhead">
+                  1. RIGHTFUL OPEN-SOURCE USAGE
+                </h3>
                 <p>
                   Public source repositories linked from this portfolio are
                   published by <strong>{profile.full_name}</strong> for
                   educational review, recruiter/engineering evaluation, and
-                  legitimate open-source collaboration under each repository&apos;s
-                  declared license terms.
+                  legitimate open-source collaboration under each
+                  repository&apos;s declared license terms.
                 </p>
                 <p>
                   You must <strong>not</strong> copy, clone, strip copyright or
-                  attribution notices, re-brand, or pass off any project, codebase,
-                  UI design, or documentation from these repositories as your own
-                  original work in academic submissions, interviews, or commercial
-                  products.
+                  attribution notices, re-brand, or pass off any project,
+                  codebase, UI design, or documentation from these repositories
+                  as your own original work in academic submissions, interviews,
+                  or commercial products.
                 </p>
               </div>
               <div>
                 <h3 className="vm-policy-subhead">2. PRIVACY &amp; ZERO TRACKING</h3>
                 <p>
                   This site collects zero third-party advertising cookies or
-                  behavioral analytics profiles. Only strictly necessary security
-                  cookies (`HttpOnly`, `SameSite=Strict`) are issued when
-                  authenticating into the Admin Vault.
+                  behavioral analytics profiles. Only strictly necessary
+                  security cookies (`HttpOnly`, `SameSite=Strict`) are issued
+                  when authenticating into the Admin Vault.
                 </p>
               </div>
             </div>

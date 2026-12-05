@@ -27,6 +27,7 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   contactEmail: 'karthikeyaganugula07@gmail.com',
   contactPhone: '+91 9281461306',
   showHeroSocialRail: true,
+  showKartavatar: true,
 
   heroKicker: '',
   heroTitleLine1: 'AI / CV',
@@ -723,6 +724,16 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
     ],
   },
   {
+    key: 'showKartavatar',
+    label: 'Kartavatar Jetpack Companion (On / Off)',
+    category: 'hero',
+    type: 'boolean',
+    description:
+      'Enables the animated Tinkerbell-style jetpack mascot that jumps onto the hero divider and flies between the left 30% and right 30% corridors following your cursor and scroll direction.',
+    keywords: ['avatar', 'mascot', 'kartavatar', 'jetpack', 'bitmoji', 'companion', 'tinkerbell'],
+    relatedKeys: ['showHeroSocialRail', 'heroPortraitUrl'],
+  },
+  {
     key: 'linkedinUrl',
     label: 'LinkedIn Profile URL',
     category: 'navigation',
@@ -1044,6 +1055,7 @@ export function applyCustomizationToRoot(config: SiteCustomization): void {
   root.style.setProperty('--accent', accentHex);
   root.style.setProperty('--accent-2', accent2Hex);
   root.style.setProperty('--accent-20', `rgba(${accentRgb}, 0.2)`);
+  root.style.setProperty('--accent-45', `rgba(${accentRgb}, 0.45)`);
   root.style.setProperty('--accent-2-20', `rgba(${accent2Rgb}, 0.2)`);
   root.style.setProperty('--maroon-70', `rgba(${primaryRgb}, 0.7)`);
   root.style.setProperty('--maroon-85', `rgba(${primaryRgb}, 0.84)`);

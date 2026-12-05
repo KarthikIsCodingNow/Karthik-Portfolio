@@ -1051,6 +1051,34 @@ test('Projects media editing, certificate issuer logos, and site asset uploads',
     assert.equal(saveCustRes2.status, 200);
     assert.equal((await fetch(`${ctx.baseUrl}${spriteJson1.url}`)).status, 404);
     assert.equal((await fetch(`${ctx.baseUrl}${spriteJson2.url}`)).status, 200);
+
+    // 8. Resume Maker generates monochrome + blue-heading LaTeX on demand & prunes > 2 versions
+    const initialResumes = await (
+      await fetch(`${ctx.baseUrl}/api/admin/resume-snapshots`, {
+        headers: { Cookie: cookieJar },
+      })
+    ).json();
+    assert.equal(initialResumes.snapshots.length, 0);
+
+    for (let i = 0; i < 3; i++) {
+      const genRes = await fetch(`${ctx.baseUrl}/api/admin/resume-snapshots/generate`, {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': activeCsrf, Cookie: cookieJar },
+      });
+      assert.equal(genRes.status, 201);
+    }
+
+    const storedAfterThree = await (
+      await fetch(`${ctx.baseUrl}/api/admin/resume-snapshots`, {
+        headers: { Cookie: cookieJar },
+      })
+    ).json();
+    assert.equal(storedAfterThree.snapshots.length, 2);
+    const dbRowCount = await ctx.db.queryOne('SELECT COUNT(*) AS cnt FROM resume_snapshots');
+    assert.equal(Number(dbRowCount.cnt), 2);
+    assert.match(storedAfterThree.snapshots[0].latex_source, /\\definecolor\{headingblue\}/);
+    assert.match(storedAfterThree.snapshots[0].latex_source, /Generated on /);
+    assert.ok(storedAfterThree.snapshots[0].id > storedAfterThree.snapshots[1].id);
   } finally {
     await ctx.close();
   }

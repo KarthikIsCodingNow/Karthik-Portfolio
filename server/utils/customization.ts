@@ -34,6 +34,7 @@ export const siteCustomizationSchema = z.object({
   contactEmail: z.string().trim().email('Invalid contact email').max(254),
   contactPhone: z.string().trim().regex(PHONE_RE, 'Invalid phone number format'),
   showHeroSocialRail: z.boolean().default(true),
+  showKartavatar: z.boolean().default(true),
 
   // Hero & Profile Media
   heroKicker: z.string().trim().max(180),
@@ -129,6 +130,7 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   contactEmail: 'karthikeyaganugula07@gmail.com',
   contactPhone: '+91 9281461306',
   showHeroSocialRail: true,
+  showKartavatar: true,
 
   heroKicker: '',
   heroTitleLine1: 'AI / CV',

@@ -171,6 +171,7 @@ interface FloatingProfileDockProps {
   contactPhone: string;
   showPortraitInCircle: boolean;
   railExpanded: boolean;
+  hideRailForContact?: boolean;
   dockTargetRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -180,6 +181,7 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
   contactPhone,
   showPortraitInCircle,
   railExpanded,
+  hideRailForContact = false,
   dockTargetRef,
 }) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -279,8 +281,11 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
 
       {customization.showHeroSocialRail && (
         <aside
-          className={`vm-hero-rail ${railExpanded ? 'is-expanded' : 'is-collapsed'}`}
+          className={`vm-hero-rail ${
+            railExpanded && !hideRailForContact ? 'is-expanded' : 'is-collapsed'
+          } ${hideRailForContact ? 'is-contact-dispersed' : ''}`}
           aria-label="Direct social and contact channels"
+          aria-hidden={hideRailForContact || !railExpanded}
         >
           {isSafeHttpUrl(customization.linkedinUrl) && (
             <a
@@ -358,6 +363,7 @@ interface HeroPortraitControllerProps {
   dockTargetRef: React.RefObject<HTMLDivElement | null>;
   titleRef: React.RefObject<HTMLHeadingElement | null>;
   phase: GeniePhase;
+  shouldDock: boolean;
   onPhaseChange: (next: GeniePhase) => void;
 }
 
@@ -367,9 +373,12 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
   dockTargetRef,
   titleRef,
   phase,
+  shouldDock,
   onPhaseChange,
 }) => {
   const [emerged, setEmerged] = useState(false);
+  const [hasEnteredGenie, setHasEnteredGenie] = useState(false);
+  const [portraitHovered, setPortraitHovered] = useState(false);
   const [bottomShiftPct, setBottomShiftPct] = useState(0);
   const portraitWrapRef = useRef<HTMLDivElement | null>(null);
   const portraitImgRef = useRef<HTMLImageElement | null>(null);
@@ -537,10 +546,12 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     cancelAnimationFrame(clearRafRef.current);
     clearRafRef.current = requestAnimationFrame(() => {
       clearRafRef.current = requestAnimationFrame(() => {
-        const cvs = canvasRef.current;
-        if (cvs) {
-          cvs.getContext('2d')?.clearRect(0, 0, cvs.width, cvs.height);
-        }
+        clearRafRef.current = requestAnimationFrame(() => {
+          const cvs = canvasRef.current;
+          if (cvs) {
+            cvs.getContext('2d')?.clearRect(0, 0, cvs.width, cvs.height);
+          }
+        });
       });
     });
   }, []);
@@ -689,7 +700,9 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
           rafRef.current = requestAnimationFrame(tick);
         } else {
           progressRef.current = targetRef.current;
-          // Trigger React commit FIRST, then clear canvas 2 frames later -> zero flicker!
+          if (targetRef.current === 1) {
+            setHasEnteredGenie(true);
+          }
           onPhaseChange(targetRef.current === 1 ? 'docked' : 'hero');
           scheduleDelayedClear();
         }
@@ -708,18 +721,29 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
   );
 
   useEffect(() => {
+    if (shouldDock && targetRef.current !== 1) {
+      setHasEnteredGenie(true);
+      animateTowards(1);
+    } else if (!shouldDock && targetRef.current !== 0) {
+      animateTowards(0);
+    }
+  }, [shouldDock, animateTowards]);
+
+  useEffect(() => {
     const syncToScroll = () => {
       const y = window.scrollY;
-      if (y > SCROLL_TRIGGER_DOWN_PX && targetRef.current !== 1) {
+      if ((shouldDock || y > SCROLL_TRIGGER_DOWN_PX) && targetRef.current !== 1) {
+        setHasEnteredGenie(true);
         animateTowards(1);
-      } else if (y <= SCROLL_TRIGGER_UP_PX && targetRef.current !== 0) {
+      } else if (!shouldDock && y <= SCROLL_TRIGGER_UP_PX && targetRef.current !== 0) {
         animateTowards(0);
       }
     };
 
-    if (window.scrollY > SCROLL_TRIGGER_DOWN_PX) {
+    if (shouldDock || window.scrollY > SCROLL_TRIGGER_DOWN_PX) {
       progressRef.current = 1;
       targetRef.current = 1;
+      setHasEnteredGenie(true);
       onPhaseChange('docked');
     } else {
       progressRef.current = 0;
@@ -733,9 +757,11 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       cancelAnimationFrame(rafRef.current);
       cancelAnimationFrame(clearRafRef.current);
     };
-  }, [portraitUrl, animateTowards, onPhaseChange]);
+  }, [portraitUrl, shouldDock, animateTowards, onPhaseChange]);
 
   const isPortraitVisibleInHero = phase === 'hero';
+  const activeScale =
+    scaleMultiplier * (portraitHovered && isPortraitVisibleInHero ? 1.055 : 1);
 
   return (
     <>
@@ -753,11 +779,13 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
             ref={portraitWrapRef}
             className={`vm-hero-portrait-inner ${
               emerged ? 'is-emerged' : ''
-            } ${isPortraitVisibleInHero ? '' : 'is-hidden-for-genie'}`}
+            } ${hasEnteredGenie ? 'is-genie-restored' : ''} ${
+              isPortraitVisibleInHero ? '' : 'is-hidden-for-genie'
+            }`}
             style={{
               transform: emerged
-                ? `scale(${scaleMultiplier}) translateY(0%)`
-                : `scale(${scaleMultiplier}) translateY(108%)`,
+                ? `scale(${activeScale}) translateY(0%)`
+                : `scale(${activeScale}) translateY(108%)`,
             }}
           >
             <img
@@ -765,7 +793,14 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
               src={portraitUrl}
               alt={fullName}
               decoding="sync"
-              className="vm-hero-portrait-img"
+              data-cursor-media="true"
+              className={`vm-hero-portrait-img ${
+                portraitHovered && isPortraitVisibleInHero ? 'is-hovered' : ''
+              }`}
+              onMouseEnter={() => {
+                if (isPortraitVisibleInHero) setPortraitHovered(true);
+              }}
+              onMouseLeave={() => setPortraitHovered(false)}
               style={
                 bottomShiftPct > 0
                   ? { transform: `translateY(${bottomShiftPct}%)` }

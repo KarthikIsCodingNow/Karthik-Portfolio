@@ -146,6 +146,15 @@ const STATIC_ADMIN_INDEX: StaticSearchEntry[] = [
     categoryTag: 'AUDIT',
     keywords: ['audit', 'logs', 'history', 'siem', 'export', 'hash', 'chain', 'compliance'],
   },
+  {
+    id: 'sec-resume-maker',
+    title: 'LaTeX Resume Maker & Snapshot Downloader',
+    breadcrumb: 'ADMIN › RESUME MAKER',
+    description: 'Compile monochrome blue-headed LaTeX resume from live portfolio DB on demand (keeps current + 1 previous snapshot).',
+    targetRoute: '/admin/resume',
+    categoryTag: 'RESUME',
+    keywords: ['resume', 'cv', 'latex', 'tex', 'pdf', 'download', 'maker', 'generate'],
+  },
 ];
 
 export function searchAdminRecommendations(

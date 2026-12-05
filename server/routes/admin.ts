@@ -33,6 +33,13 @@ import {
   SiteCustomization,
   siteCustomizationSchema,
 } from '../utils/customization.js';
+import {
+  buildResumeLatex,
+  ResumeCertificateRow,
+  ResumeCgpaRow,
+  ResumeProfileRow,
+  ResumeProjectRow,
+} from '../utils/resumeLatex.js';
 import { recordAuditEvent, verifyAuditChain } from '../utils/audit.js';
 import {
   deleteStoredObject,
@@ -1195,6 +1202,122 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       });
 
       res.json({ reset: true, customization: DEFAULT_CUSTOMIZATION });
+    }
+  );
+
+  router.get(
+    '/resume-snapshots',
+    requirePermission('profile:write'),
+    async (req, res) => {
+      const ownerId = req.user!.id;
+      const snapshots = await db.queryAll(
+        `SELECT id, version_label, created_date_label, latex_source, summary_json, created_at
+         FROM resume_snapshots
+         WHERE owner_id = ?
+         ORDER BY id DESC
+         LIMIT 2`,
+        [ownerId]
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ snapshots });
+    }
+  );
+
+  router.post(
+    '/resume-snapshots/generate',
+    requirePermission('profile:write'),
+    async (req, res) => {
+      const ownerId = req.user!.id;
+      const profile = await db.queryOne<ResumeProfileRow>(
+        `SELECT full_name, email, phone, location, degree, institution, graduation_year,
+                current_cgpa, cgpa_scale, current_semester, availability_status, objective,
+                inter_institution, inter_board, inter_stream, inter_score, inter_year,
+                school_institution, school_board, school_score, school_year
+         FROM portfolio_profile WHERE owner_id = ? ORDER BY id ASC LIMIT 1`,
+        [ownerId]
+      );
+      if (!profile) {
+        res.status(404).json({ error: 'Portfolio profile not found.' });
+        return;
+      }
+
+      const cgpaHistory = await db.queryAll<ResumeCgpaRow>(
+        `SELECT semester_label, sgpa, cgpa, credits, recorded_date
+         FROM cgpa_history WHERE owner_id = ? ORDER BY sort_order ASC, id DESC`,
+        [ownerId]
+      );
+      const projects = await db.queryAll<ResumeProjectRow>(
+        `SELECT title, period, category, summary, stack, metric, repo_url
+         FROM projects WHERE owner_id = ? ORDER BY sort_order ASC, id DESC`,
+        [ownerId]
+      );
+      const certificates = await db.queryAll<ResumeCertificateRow>(
+        `SELECT title, kind, issuer, issued_date, credential_id, credential_url, skills
+         FROM certificates WHERE owner_id = ? ORDER BY sort_order ASC, id DESC`,
+        [ownerId]
+      );
+      const customization = await getSiteCustomization(db, ownerId);
+
+      const generated = buildResumeLatex({
+        profile,
+        cgpaHistory,
+        projects,
+        certificates,
+        customization,
+      });
+
+      const nowIso = new Date().toISOString();
+      const insertedId = await db.insertReturningId(
+        `INSERT INTO resume_snapshots (owner_id, version_label, created_date_label, latex_source, summary_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          ownerId,
+          generated.versionLabel,
+          generated.createdDateLabel,
+          generated.latexSource,
+          generated.summaryJson,
+          nowIso,
+        ]
+      );
+
+      // Enforce strictly 2 versions max in DB: Current + immediate Previous
+      const existingRows = await db.queryAll<{ id: number }>(
+        `SELECT id FROM resume_snapshots WHERE owner_id = ? ORDER BY id DESC`,
+        [ownerId]
+      );
+      const staleIds = existingRows.slice(2).map((r) => r.id);
+      for (const staleId of staleIds) {
+        await db.execute(
+          'DELETE FROM resume_snapshots WHERE id = ? AND owner_id = ?',
+          [staleId, ownerId]
+        );
+      }
+
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'resume_generated',
+        resourceType: 'resume_snapshot',
+        resourceId: String(insertedId),
+        after: {
+          versionLabel: generated.versionLabel,
+          createdDateLabel: generated.createdDateLabel,
+          prunedCount: staleIds.length,
+        },
+      });
+
+      const snapshots = await db.queryAll(
+        `SELECT id, version_label, created_date_label, latex_source, summary_json, created_at
+         FROM resume_snapshots
+         WHERE owner_id = ?
+         ORDER BY id DESC
+         LIMIT 2`,
+        [ownerId]
+      );
+
+      res.status(201).json({
+        generated: snapshots[0] || null,
+        snapshots,
+      });
     }
   );
 

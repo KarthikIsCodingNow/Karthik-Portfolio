@@ -75,6 +75,15 @@ export interface AuditLogItem {
   created_at: string;
 }
 
+export interface ResumeSnapshotItem {
+  id: number;
+  version_label: string;
+  created_date_label: string;
+  latex_source: string;
+  summary_json: string;
+  created_at: string;
+}
+
 export interface SiteCustomization {
   primaryBg: string;
   secondaryBg: string;
@@ -100,6 +109,7 @@ export interface SiteCustomization {
   contactEmail: string;
   contactPhone: string;
   showHeroSocialRail: boolean;
+  showKartavatar?: boolean;
   heroKicker: string;
   heroTitleLine1: string;
   heroTitleLine2: string;
