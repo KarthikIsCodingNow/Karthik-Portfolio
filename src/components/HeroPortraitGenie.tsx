@@ -27,7 +27,7 @@ interface Pt {
   r: number;
 }
 
-const GENIE_DUR_MS = 520;
+const GENIE_DUR_MS = 440;
 const SCROLL_TRIGGER_DOWN_PX = 48;
 const SCROLL_TRIGGER_UP_PX = 22;
 
@@ -58,7 +58,7 @@ function drawGenieSprite(
   const t = clamp(progress01, 0, 1);
   const srcCenterY = srcFrame.y + srcFrame.h * 0.5;
   const dockBelow = dock.y > srcCenterY;
-  const rowStepH = Math.max(1.2, srcFrame.h / srcH + 0.65);
+  const rowStepH = Math.max(1.2, srcFrame.h / srcH + 0.85);
 
   ctx.save();
   if (fadeAlpha < 1) {
@@ -431,7 +431,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
           spriteImg,
           spriteImg.naturalWidth,
           spriteImg.naturalHeight,
-          140
+          52
         );
         if (off) titleOffscreenRef.current = off;
       };
@@ -453,7 +453,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
             baked,
             baked.width,
             baked.height,
-            140
+            52
           );
         })
         .catch(() => {
@@ -485,7 +485,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       if (cancelled) return;
-      const targetH = 160;
+      const targetH = 60;
       const aspect =
         img.naturalWidth > 0 && img.naturalHeight > 0
           ? img.naturalWidth / img.naturalHeight
@@ -594,9 +594,9 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       cancelAnimationFrame(clearRafRef.current);
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const backingW = Math.max(1, Math.round(viewW * dpr));
-      const backingH = Math.max(1, Math.round(viewH * dpr));
+      // 1x backing resolution keeps fast 60fps sweep copies with zero retina fill stalls
+      const backingW = Math.max(1, Math.round(viewW));
+      const backingH = Math.max(1, Math.round(viewH));
       if (cvs.width !== backingW || cvs.height !== backingH) {
         cvs.width = backingW;
         cvs.height = backingH;
@@ -607,7 +607,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         onPhaseChange(desiredSettledPhase);
         return;
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = true;
 
       const portraitFrame = getRectOrFallback(
@@ -658,22 +658,6 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         progressRef.current = clamped;
         ctx.clearRect(0, 0, viewW, viewH);
 
-        // Refresh title & portrait base coords on restore so scrolling back to 0 aligns pixel-perfect
-        const activeTitleFrame =
-          nextTarget === 0 && titleOff
-            ? fitTitleFrameToSprite(
-                getRectOrFallback(titleRef.current, rawTitleFrame),
-                titleOff
-              )
-            : titleFrame;
-        const activePortraitFrame =
-          nextTarget === 0
-            ? getRectOrFallback(
-                portraitImgRef.current || portraitWrapRef.current,
-                portraitFrame
-              )
-            : portraitFrame;
-
         if (titleOff) {
           const titleFade = Math.pow(clamp(1 - clamped * 1.15, 0, 1), 1.35);
           drawGenieSprite(
@@ -681,7 +665,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
             titleOff,
             clamped,
             dockPt,
-            activeTitleFrame,
+            titleFrame,
             titleFade
           );
         }
@@ -691,7 +675,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
             portraitOff,
             clamped,
             dockPt,
-            activePortraitFrame,
+            portraitFrame,
             1
           );
         }
@@ -720,27 +704,22 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     ]
   );
 
-  useEffect(() => {
-    if (shouldDock && targetRef.current !== 1) {
-      setHasEnteredGenie(true);
-      animateTowards(1);
-    } else if (!shouldDock && targetRef.current !== 0) {
-      animateTowards(0);
-    }
-  }, [shouldDock, animateTowards]);
+  const shouldDockRef = useRef(shouldDock);
+  shouldDockRef.current = shouldDock;
 
   useEffect(() => {
     const syncToScroll = () => {
       const y = window.scrollY;
-      if ((shouldDock || y > SCROLL_TRIGGER_DOWN_PX) && targetRef.current !== 1) {
+      const desiredDock = shouldDockRef.current || y > SCROLL_TRIGGER_DOWN_PX;
+      if (desiredDock && targetRef.current !== 1) {
         setHasEnteredGenie(true);
         animateTowards(1);
-      } else if (!shouldDock && y <= SCROLL_TRIGGER_UP_PX && targetRef.current !== 0) {
+      } else if (!desiredDock && y <= SCROLL_TRIGGER_UP_PX && targetRef.current !== 0) {
         animateTowards(0);
       }
     };
 
-    if (shouldDock || window.scrollY > SCROLL_TRIGGER_DOWN_PX) {
+    if (shouldDockRef.current || window.scrollY > SCROLL_TRIGGER_DOWN_PX) {
       progressRef.current = 1;
       targetRef.current = 1;
       setHasEnteredGenie(true);
@@ -757,7 +736,21 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       cancelAnimationFrame(rafRef.current);
       cancelAnimationFrame(clearRafRef.current);
     };
-  }, [portraitUrl, shouldDock, animateTowards, onPhaseChange]);
+  }, [portraitUrl, animateTowards, onPhaseChange]);
+
+  useEffect(() => {
+    const desiredDock = shouldDock || window.scrollY > SCROLL_TRIGGER_DOWN_PX;
+    if (desiredDock && targetRef.current !== 1) {
+      setHasEnteredGenie(true);
+      animateTowards(1);
+    } else if (
+      !desiredDock &&
+      window.scrollY <= SCROLL_TRIGGER_UP_PX &&
+      targetRef.current !== 0
+    ) {
+      animateTowards(0);
+    }
+  }, [shouldDock, animateTowards]);
 
   const isPortraitVisibleInHero = phase === 'hero';
   const activeScale =

@@ -34,8 +34,20 @@ export async function initDatabase(
           : { rejectUnauthorized: true },
     });
     const client = new PostgresDbClient(pool);
-    await initPostgresSchema(client);
-    return client;
+    try {
+      await initPostgresSchema(client);
+      return client;
+    } catch (err) {
+      if (!process.env.VERCEL && !process.env.VERCEL_ENV) {
+        await client.close().catch(() => {});
+        console.warn(
+          '[db] Neon/PostgreSQL unreachable locally, falling back to SQLite:',
+          err instanceof Error ? err.message : err
+        );
+      } else {
+        throw err;
+      }
+    }
   }
 
   const dbDir = path.dirname(opts.databasePath);

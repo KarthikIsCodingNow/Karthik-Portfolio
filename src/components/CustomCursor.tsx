@@ -154,17 +154,24 @@ export const CustomCursor: React.FC = () => {
       scheduleTick();
     };
 
+    let scrollZoneTimer = 0;
     const onScroll = () => {
-      orbitRef.current?.classList.add('is-scrolling');
-      ringRef.current?.classList.add('is-scrolling');
-      if (visible && targetX >= 0 && targetY >= 0) {
-        applyZone(detectZoneAtPoint(document.elementFromPoint(targetX, targetY)));
+      if (!orbitRef.current?.classList.contains('is-scrolling')) {
+        orbitRef.current?.classList.add('is-scrolling');
+        ringRef.current?.classList.add('is-scrolling');
       }
       window.clearTimeout(scrollTimeout);
       scrollTimeout = window.setTimeout(() => {
         orbitRef.current?.classList.remove('is-scrolling');
         ringRef.current?.classList.remove('is-scrolling');
-      }, 280);
+      }, 220);
+
+      if (!scrollZoneTimer && visible && targetX >= 0 && targetY >= 0) {
+        scrollZoneTimer = window.setTimeout(() => {
+          scrollZoneTimer = 0;
+          applyZone(detectZoneAtPoint(document.elementFromPoint(targetX, targetY)));
+        }, 120);
+      }
     };
 
     const onPointerDown = () => {
@@ -198,6 +205,7 @@ export const CustomCursor: React.FC = () => {
       root.classList.remove('vm-has-custom-cursor');
       if (rafId) window.cancelAnimationFrame(rafId);
       window.clearTimeout(scrollTimeout);
+      window.clearTimeout(scrollZoneTimer);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('pointerdown', onPointerDown);

@@ -1,16 +1,18 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { PublicPortfolioData, SiteCustomization } from './types/portfolio';
 import { NavBar } from './components/NavBar';
 import { CustomCursor } from './components/CustomCursor';
-import { KartAvatarCompanion } from './components/KartAvatarCompanion';
 import { HomePage } from './pages/HomePage';
-import { AdminPage } from './pages/AdminPage';
 import {
   DEFAULT_CUSTOMIZATION,
   applyCustomizationToRoot,
 } from './utils/customizerCatalog';
+
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((mod) => ({ default: mod.AdminPage }))
+);
 
 function normalizeRoute(fullPathWithSearch: string): string {
   const [pathname, search] = fullPathWithSearch.split('?');
@@ -100,21 +102,28 @@ export const App: React.FC = () => {
       <Analytics />
       <SpeedInsights framework="vite" route={routePath} />
       <CustomCursor />
-      <KartAvatarCompanion
-        enabled={!onAdmin && !loadError && Boolean(liveCustomization.showKartavatar ?? true)}
-      />
       <NavBar
         currentPath={route}
         onNavigate={handleNavigate}
         customization={liveCustomization}
       />
       {onAdmin ? (
-        <AdminPage
-          currentRoute={route}
-          onNavigate={handleNavigate}
-          onPortfolioUpdated={fetchPortfolio}
-          onPreviewCustomization={setLiveCustomization}
-        />
+        <Suspense
+          fallback={
+            <main className="vm-admin-shell">
+              <div className="vm-container">
+                <p className="font-mono-meta">LOADING ADMIN…</p>
+              </div>
+            </main>
+          }
+        >
+          <AdminPage
+            currentRoute={route}
+            onNavigate={handleNavigate}
+            onPortfolioUpdated={fetchPortfolio}
+            onPreviewCustomization={setLiveCustomization}
+          />
+        </Suspense>
       ) : (
         <HomePage
           data={portfolioData}

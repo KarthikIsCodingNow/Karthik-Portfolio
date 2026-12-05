@@ -109,7 +109,6 @@ export interface SiteCustomization {
   contactEmail: string;
   contactPhone: string;
   showHeroSocialRail: boolean;
-  showKartavatar?: boolean;
   heroKicker: string;
   heroTitleLine1: string;
   heroTitleLine2: string;

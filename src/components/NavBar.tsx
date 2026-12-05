@@ -26,7 +26,6 @@ export const NavBar: React.FC<NavBarProps> = ({
     () => isAdmin || (typeof window !== 'undefined' && window.scrollY > 40)
   );
   const scrollRafRef = useRef<number | null>(null);
-  const blurTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (isAdmin) {
@@ -51,11 +50,6 @@ export const NavBar: React.FC<NavBarProps> = ({
       window.cancelAnimationFrame(scrollRafRef.current);
       scrollRafRef.current = null;
     }
-    if (blurTimerRef.current !== null) {
-      window.clearTimeout(blurTimerRef.current);
-      blurTimerRef.current = null;
-    }
-    document.querySelector('main.vm-public-main')?.classList.remove('vm-motion-scroll');
   }, []);
 
   useEffect(() => {
@@ -109,6 +103,9 @@ export const NavBar: React.FC<NavBarProps> = ({
     sectionId: TrackedSection
   ) => {
     e.preventDefault();
+    if (e.detail > 0) {
+      e.currentTarget.blur();
+    }
     window.dispatchEvent(
       new CustomEvent('vm-open-section', { detail: { sectionId } })
     );
@@ -141,12 +138,8 @@ export const NavBar: React.FC<NavBarProps> = ({
         return;
       }
 
-      const mainEl = document.querySelector('main.vm-public-main');
-      mainEl?.classList.add('vm-motion-scroll');
-
-      const duration = Math.min(760, Math.max(460, 420 + Math.abs(distance) * 0.08));
+      const duration = Math.min(720, Math.max(420, 380 + Math.abs(distance) * 0.08));
       const startTime = performance.now();
-      let blurCleared = false;
 
       const cancelOnUserInput = () => {
         stopMotionScroll();
@@ -162,25 +155,16 @@ export const NavBar: React.FC<NavBarProps> = ({
         const eased = easeInOutCubic(t);
         window.scrollTo({ top: startY + distance * eased, left: 0, behavior: 'instant' });
 
-        if (!blurCleared && t >= 0.84) {
-          blurCleared = true;
-          mainEl?.classList.remove('vm-motion-scroll');
-        }
-
         if (t < 1) {
           scrollRafRef.current = window.requestAnimationFrame(step);
         } else {
           scrollRafRef.current = null;
-          mainEl?.classList.remove('vm-motion-scroll');
           window.removeEventListener('wheel', cancelOnUserInput);
           window.removeEventListener('touchstart', cancelOnUserInput);
         }
       };
 
       scrollRafRef.current = window.requestAnimationFrame(step);
-      blurTimerRef.current = window.setTimeout(() => {
-        mainEl?.classList.remove('vm-motion-scroll');
-      }, duration + 120);
     });
   };
 
