@@ -25,10 +25,41 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
 
 :where(html.portfolio-v2) body {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--color-bg);
   color: var(--color-ink);
   font-family: var(--font-body);
-  line-height: 1.45;
+  line-height: 1.5;
+  overflow-x: clip;
+}
+
+.skip-link {
+  position: fixed;
+  top: -120px;
+  left: 16px;
+  z-index: 9999;
+  padding: 10px 16px;
+  background: var(--color-ink);
+  color: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 700;
+  border-radius: 8px;
+  transition: top 120ms ease;
+}
+
+.skip-link:focus {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+}
+
+:where(html.portfolio-v2) a:focus-visible,
+:where(html.portfolio-v2) button:focus-visible,
+:where(html.portfolio-v2) input:focus-visible,
+:where(html.portfolio-v2) select:focus-visible,
+:where(html.portfolio-v2) textarea:focus-visible,
+:where(html.portfolio-v2) [tabindex]:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 2px;
 }
 
 :where(html.portfolio-v2) em,
@@ -76,7 +107,7 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
    ============================================ */
 .folio-minimap-wrap {
   position: fixed;
-  top: 28px;
+  top: calc(20px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 65;
@@ -90,8 +121,9 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
   display: flex;
   align-items: center;
   gap: 9px;
-  height: 22px;
-  padding-inline: 2px;
+  min-height: 44px;
+  height: 44px;
+  padding-inline: 8px;
 }
 
 .folio-minimap-ticks.interactive-slider {
@@ -99,6 +131,57 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
   pointer-events: auto;
   touch-action: none;
   padding-block: 6px;
+}
+
+.folio-slide-nav-dock {
+  position: fixed;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 68;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 9999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border: 1.5px solid var(--color-border);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  max-width: calc(100vw - 24px);
+}
+
+.folio-slide-nav-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background: var(--gray2);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+
+.folio-slide-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.folio-slide-nav-status {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding-inline: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 48vw;
 }
 
 .folio-tick-line {
@@ -110,8 +193,8 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
 
 .folio-minimap-tracker {
   position: absolute;
-  top: 0;
-  left: 0;
+  top: 11px;
+  left: 6px;
   width: 12px;
   height: 22px;
   border: 1.5px solid var(--color-ink);
@@ -605,10 +688,12 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
    ============================================ */
 .subpage-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--gray1);
   color: var(--gray12);
-  padding-top: 56px;
-  padding-bottom: 120px;
+  padding-top: calc(48px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  overflow-x: clip;
 }
 
 .projects-list-container {
@@ -856,8 +941,10 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
 }
 
 .modal-close-circle {
-  width: 34px;
-  height: 34px;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
   border-radius: 9999px;
   border: 1px solid var(--gray5);
   background: var(--gray12);
@@ -1929,6 +2016,31 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
     max-width: calc(100vw - 16px);
     overflow-x: auto;
     padding: 6px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(html.portfolio-v2) .finale-float-pill,
+  :where(html.portfolio-v2) .secret-hammer-roamer.peeking .secret-hammer-img,
+  :where(html.portfolio-v2) .folio-frame:not([data-variant='main']) {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    opacity: 1 !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .folio-sheet-surface,
+  .folio-slide-nav-dock,
+  .craft-card,
+  .modal-panel,
+  .rotary-hinged-card {
+    border: 2px solid CanvasText !important;
+  }
+  .folio-slide-nav-btn,
+  .mono-pill-btn,
+  .modal-close-circle {
+    border: 2px solid ButtonText !important;
   }
 }
 

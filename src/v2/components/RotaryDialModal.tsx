@@ -473,6 +473,9 @@ export function RotaryDialModal({
   return (
     <motion.div
       className="rotary-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={sectionTitle}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}

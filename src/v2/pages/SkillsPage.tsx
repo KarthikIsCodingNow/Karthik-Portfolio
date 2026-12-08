@@ -16,7 +16,10 @@ export function SkillsPage() {
     .filter(Boolean);
 
   return (
-    <div className="subpage-shell">
+    <main id="main-content" className="subpage-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <Minimap mode="routes" />
 
       <div className="projects-list-container">
@@ -87,6 +90,6 @@ export function SkillsPage() {
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 }

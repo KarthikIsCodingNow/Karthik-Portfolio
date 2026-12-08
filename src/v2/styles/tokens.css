@@ -13,7 +13,7 @@ html.portfolio-v2 {
   --gray8: #c7c7c7;
   --gray9: #8f8f8f;
   --gray10: #858585;
-  --gray11: #6f6f6f;
+  --gray11: #595959;
   --gray12: #171717;
 
   --yellow: #ffff02;
@@ -24,7 +24,7 @@ html.portfolio-v2 {
   --color-bg: #ededed;
   --color-surface: #ffffff;
   --color-ink: #171717;
-  --color-ink-muted: #6f6f6f;
+  --color-ink-muted: #595959;
   --color-border: #e8e8e8;
   --color-accent: var(--yellow);
   --color-orange: var(--orange);

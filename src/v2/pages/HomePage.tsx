@@ -439,10 +439,15 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const [roamerVisible, setRoamerVisible] = useState(false);
   const [roamerHammerUrl, setRoamerHammerUrl] = useState('/bossfight/hammer_normal.png');
   const [activeSlideId, setActiveSlideId] = useState<string>('bio');
-  const [viewportWidth, setViewportWidth] = useState<number>(() =>
-    previewProps?.viewportSize?.width ??
-    (typeof window !== 'undefined' ? window.innerWidth : 1280)
-  );
+  const [activeSlideIdxState, setActiveSlideIdxState] = useState(0);
+  const [viewportDims, setViewportDims] = useState<{ width: number; height: number }>(() => ({
+    width:
+      previewProps?.viewportSize?.width ??
+      (typeof window !== 'undefined' ? window.innerWidth : 1280),
+    height:
+      previewProps?.viewportSize?.height ??
+      (typeof window !== 'undefined' ? window.innerHeight : 720),
+  }));
 
   const rootRef = useRef<HTMLElement | null>(null);
   const centerRattleRef = useRef<HTMLDivElement | null>(null);
@@ -463,7 +468,9 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const stageSwipeRef = useRef({
     active: false,
     dragging: false,
+    pointerType: 'mouse',
     startX: 0,
+    startY: 0,
     startScroll: 0,
     lastX: 0,
     lastTs: 0,
@@ -489,16 +496,31 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   }, [customization.layout.customSlides]);
 
   const totalFrames = slideOrder.length;
-  const turntableRadius = customization.layout.turntableRadius || 2400;
+  const isCompactMobile = viewportDims.width <= 768;
+  const scrollPerStep = isCompactMobile ? 220 : SCROLL_PER_STEP;
+  const rawTurntableRadius = customization.layout.turntableRadius || 2400;
   const thetaStep = ((customization.layout.turntableAngleDeg || 32) * Math.PI) / 180;
   const turntableStiffness = customization.layout.turntableStiffness || 260;
   const turnZoomRatio = customization.layout.turnZoomRatio || 0.78;
   const magneticSnap = customization.layout.magneticSnap ?? true;
   const rawCardWidth = customization.layout.cardWidth || 1200;
   const rawCardHeight = customization.layout.cardHeight || 720;
-  const isCompactMobile = viewportWidth <= 768;
-  const cardWidth = isCompactMobile ? Math.min(rawCardWidth, 460) : rawCardWidth;
-  const cardHeight = isCompactMobile ? Math.min(Math.max(rawCardHeight, 560), 640) : rawCardHeight;
+  const isWide169 =
+    !isCompactMobile &&
+    rawCardWidth === 1200 &&
+    rawCardHeight === 720 &&
+    viewportDims.width / Math.max(1, viewportDims.height) >= 1.68;
+  const cardWidth = isCompactMobile
+    ? Math.min(rawCardWidth, 460)
+    : isWide169
+      ? 1280
+      : rawCardWidth;
+  const cardHeight = isCompactMobile
+    ? Math.min(Math.max(rawCardHeight, 540), 620)
+    : rawCardHeight;
+  const turntableRadius = isCompactMobile
+    ? Math.max(960, Math.round(cardWidth * 2.15))
+    : rawTurntableRadius;
   const enableLandingIntro = customization.layout.enableLandingIntro ?? true;
   const fullscreenSlides = customization.layout.fullscreenSlides ?? false;
   const slideFocusZoomPct = clamp(
@@ -506,10 +528,10 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     [55, 100]
   );
   const isNearFullscreen = slideFocusZoomPct >= 94;
-  const getSettledScale = (base: number, fullScreenScale: number) => {
+  const getSettledScale = (base: number, fitScreenScale: number) => {
     const t = clamp((slideFocusZoomPct - 55) / 45, [0, 1]);
     const compactScale = customization.layout.enablePhysicsBalls ? base * 0.96 : base * 0.9;
-    return compactScale + (fullScreenScale - compactScale) * t;
+    return compactScale + (fitScreenScale * 0.94 - compactScale) * t;
   };
   const tubSides = customization.layout.tubSides ?? totalFrames;
 
@@ -683,47 +705,70 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       const st = stageSwipeRef.current;
       if (!st.active || rotaryTarget || bossFightOpen || introActive) return;
 
+      const dx = st.startX - e.clientX;
+      const dy = st.startY - e.clientY;
+      // On touch devices, ignore primarily-vertical gestures so native touch scrolling is unobstructed
+      if (st.pointerType === 'touch' && !st.dragging) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+          st.active = false;
+          return;
+        }
+        if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          st.dragging = true;
+        }
+        return;
+      }
+
       const now = performance.now();
       const dtSec = Math.max(0.005, (now - st.lastTs) / 1000);
       st.velPxPerSec = ((st.lastX - e.clientX) / dtSec) * 0.9;
       st.lastX = e.clientX;
       st.lastTs = now;
 
-      const dx = st.startX - e.clientX;
       if (!st.dragging && Math.abs(dx) > 10) {
         st.dragging = true;
       }
       if (!st.dragging) return;
 
+      if (st.pointerType === 'touch') return;
+
       const rawScrollTarget = st.startScroll + dx * 1.45;
       if (rawScrollTarget < 0) {
-        document.documentElement.scrollTop = 0;
+        window.scrollTo({ top: 0, behavior: 'auto' });
         const damped = applyRubberBand(rawScrollTarget * 0.55, 115, 0.55);
         overscrollAccumRef.current = rawScrollTarget * 0.55;
         overscrollValue.set(damped);
-        rawIndex.set(damped / SCROLL_PER_STEP);
+        rawIndex.set(damped / scrollPerStep);
       } else if (rawScrollTarget > maxScroll) {
-        document.documentElement.scrollTop = maxScroll;
+        window.scrollTo({ top: maxScroll, behavior: 'auto' });
         const excess = (rawScrollTarget - maxScroll) * 0.55;
         const damped = applyRubberBand(excess, 115, 0.55);
         overscrollAccumRef.current = excess;
         overscrollValue.set(damped);
-        rawIndex.set(totalFrames - 1 + damped / SCROLL_PER_STEP);
+        rawIndex.set(totalFrames - 1 + damped / scrollPerStep);
       } else {
         overscrollAccumRef.current = 0;
         overscrollValue.set(0);
-        document.documentElement.scrollTop = rawScrollTarget;
+        window.scrollTo({ top: rawScrollTarget, behavior: 'auto' });
       }
     };
 
-    const onStagePointerUp = () => {
+    const onStagePointerUp = (e: PointerEvent) => {
       const st = stageSwipeRef.current;
       if (!st.active) return;
       const wasDragging = st.dragging;
+      const pType = st.pointerType;
       const releaseVel = st.velPxPerSec;
+      const totalDx = st.startX - e.clientX;
       st.active = false;
       st.dragging = false;
       if (!wasDragging) return;
+
+      if (pType === 'touch' && Math.abs(totalDx) >= 34) {
+        const curIdx = Math.round(clamp(activeIndex.get(), [0, totalFrames - 1]));
+        handleFocusFrame(curIdx + (totalDx > 0 ? 1 : -1));
+        return;
+      }
 
       if (Math.abs(overscrollValue.get()) > 0.5) {
         const boundIdx = window.scrollY >= maxScroll - 1 ? totalFrames - 1 : 0;
@@ -852,11 +897,13 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   }, []);
 
   useEffect(() => {
-    return () => {
-      window.clearTimeout(introTimerRef.current);
-      window.clearTimeout(bossBlackoutTimerRef.current);
+    if (!policyOpen) return;
+    const onPolicyKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPolicyOpen(false);
     };
-  }, []);
+    window.addEventListener('keydown', onPolicyKey);
+    return () => window.removeEventListener('keydown', onPolicyKey);
+  }, [policyOpen]);
 
   useEffect(() => {
     if (!bossFightOpen && !bossBlackout && darkVeilRef.current && resetShardsNonce > 0) {
@@ -864,38 +911,48 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     }
   }, [bossFightOpen, bossBlackout, resetShardsNonce]);
 
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(introTimerRef.current);
+      window.clearTimeout(bossBlackoutTimerRef.current);
+    };
+  }, []);
+
   useMotionValueEvent(activeIndex, 'change', (curr) => {
     const nearest = Math.round(clamp(curr, [0, totalFrames - 1]));
     const sid = slideOrder[nearest];
     if (sid && sid !== activeSlideId) setActiveSlideId(sid);
+    if (nearest !== activeSlideIdxState) setActiveSlideIdxState(nearest);
 
-    const fullScreenScale = Math.max(
-      window.innerWidth / cardWidth,
-      window.innerHeight / cardHeight
-    );
+    const vw = previewProps?.viewportSize?.width ?? window.innerWidth;
+    const vh = previewProps?.viewportSize?.height ?? window.innerHeight;
+    const fitScreenScale = Math.min(vw / cardWidth, vh / cardHeight);
     const finaleBlend = clamp((curr - (totalFrames - 1.45)) / 0.45, [0, 1]);
     const smoothFinale = finaleBlend * finaleBlend * (3 - 2 * finaleBlend);
 
     const distFromNotch = Math.abs(curr - Math.round(curr));
     const turnFactor = Math.sin(clamp(distFromNotch * 2, [0, 1]) * (Math.PI / 2));
 
-    const settledScale = getSettledScale(baseScaleRef.current, fullScreenScale);
+    const settledScale = getSettledScale(baseScaleRef.current, fitScreenScale);
     if (!customization.layout.enablePhysicsBalls && slideFocusZoomPct <= 55) {
-      stageScale.set(settledScale + (fullScreenScale - settledScale) * smoothFinale);
+      stageScale.set(settledScale + (fitScreenScale - settledScale) * smoothFinale);
       return;
     }
     const turningScale = baseScaleRef.current * turnZoomRatio;
     const baseTurnScale = settledScale - (settledScale - turningScale) * turnFactor;
-    stageScale.set(baseTurnScale + (fullScreenScale - baseTurnScale) * smoothFinale);
+    stageScale.set(baseTurnScale + (fitScreenScale - baseTurnScale) * smoothFinale);
   });
 
   useMotionValueEvent(scrollY, 'change', (pos) => {
     if (isPreview || rotaryTarget || bossFightOpen) return;
-    if (introActive || introLaunching || performance.now() < introCooldownUntilRef.current) {
-      if (pos > 0) window.scrollTo({ top: 0, behavior: 'auto' });
+    if (introActive || introLaunching) {
+      if (introActive && !introLaunching && pos > 0) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
       if (introActive && pos > 6) triggerIntroExit();
       return;
     }
+    if (performance.now() < introCooldownUntilRef.current) return;
     if (!cancelAnimation) setCancelAnimation(true);
 
     const now = performance.now();
@@ -907,7 +964,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     const linearIdx = progress * Math.max(1, totalFrames - 1);
 
     let resistedIdx = linearIdx;
-    if (magneticSnap) {
+    if (magneticSnap && !isCompactMobile) {
       const nearest = Math.round(linearIdx);
       resistedIdx = applyMagneticDetent1D(
         linearIdx,
@@ -926,9 +983,16 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     if (magneticSnap && !isProgrammaticSnapRef.current && maxScroll > 0 && !rotaryTarget) {
       window.clearTimeout(snapTimerRef.current);
       snapTimerRef.current = window.setTimeout(() => {
-        if (wheelActiveRef.current || Math.abs(overscrollValue.get()) > 1) return;
-        const targetIdx = Math.round(clamp(pos / SCROLL_PER_STEP, [0, totalFrames - 1]));
-        const targetScroll = targetIdx * SCROLL_PER_STEP;
+        if (wheelActiveRef.current || stageSwipeRef.current.active || Math.abs(overscrollValue.get()) > 1) return;
+        const floatIdx = clamp(pos / scrollPerStep, [0, totalFrames - 1]);
+        const targetIdx =
+          isCompactMobile && Math.abs(frameDelta) > 1.5
+            ? clamp(
+                frameDelta > 0 ? Math.ceil(floatIdx) : Math.floor(floatIdx),
+                [0, totalFrames - 1]
+              )
+            : Math.round(floatIdx);
+        const targetScroll = targetIdx * scrollPerStep;
         if (Math.abs(pos - targetScroll) < 3) return;
         isProgrammaticSnapRef.current = true;
         snapAnimRef.current = animate(scrollY, targetScroll, {
@@ -938,13 +1002,13 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           mass: 1,
           velocity: Math.max(-1800, Math.min(1800, frameDelta * 45)),
           onUpdate: (v) => {
-            document.documentElement.scrollTop = v;
+            window.scrollTo({ top: v, behavior: 'auto' });
           },
           onComplete: () => {
             isProgrammaticSnapRef.current = false;
           },
         });
-      }, 145);
+      }, isCompactMobile ? 260 : 145);
     }
   });
 
@@ -952,26 +1016,27 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     const handleResize = () => {
       const vw = previewProps?.viewportSize?.width ?? window.innerWidth;
       const vh = previewProps?.viewportSize?.height ?? window.innerHeight;
-      setViewportWidth(vw);
+      setViewportDims({ width: vw, height: vh });
       const compact = vw <= 768;
+      const stepPx = compact ? 220 : SCROLL_PER_STEP;
       const base = compact
-        ? clamp(Math.min((vw - 26) / cardWidth, (vh - 150) / cardHeight), [0.5, 0.98])
-        : clamp(Math.min(vw / (cardWidth + 300), vh / (cardHeight + 360)), [0.24, 0.72]);
+        ? clamp(Math.min((vw - 20) / cardWidth, (vh - 148) / cardHeight), [0.46, 0.98])
+        : clamp(Math.min((vw - 120) / cardWidth, (vh - 150) / cardHeight), [0.24, 0.86]);
       baseScaleRef.current = base;
-      const fullScreenScale = Math.max(vw / cardWidth, vh / cardHeight);
+      const fitScreenScale = Math.min(vw / cardWidth, vh / cardHeight);
       stageScale.jump(
         enableLandingIntro && introActive
           ? 0.22
-          : getSettledScale(base, fullScreenScale)
+          : getSettledScale(base, fitScreenScale)
       );
-      setMaxScroll(Math.max(1, totalFrames - 1) * SCROLL_PER_STEP);
+      setMaxScroll(Math.max(1, totalFrames - 1) * stepPx);
     };
 
     if (!isPreview && 'scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
     }
     if (!isPreview) {
-      document.documentElement.scrollTo(0, 0);
+      window.scrollTo({ top: 0, behavior: 'auto' });
     }
     handleResize();
     window.addEventListener('resize', handleResize);
@@ -994,24 +1059,25 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   ]);
 
   const handleFocusFrame = (slotIndex: number) => {
+    const clampedIdx = Math.max(0, Math.min(totalFrames - 1, slotIndex));
     if (isPreview) {
-      const clampedIdx = Math.max(0, Math.min(totalFrames - 1, slotIndex));
       const ratio = totalFrames > 1 ? clampedIdx / (totalFrames - 1) : 0;
       animate(rawIndex, clampedIdx, { stiffness: 320, damping: 32 });
       scrollProgress.set(ratio);
       trackerX.set(ratio * maxTrackPx);
       const sid = slideOrder[clampedIdx];
       if (sid) setActiveSlideId(sid);
+      setActiveSlideIdxState(clampedIdx);
       return;
     }
     isProgrammaticSnapRef.current = true;
     snapAnimRef.current?.stop();
-    snapAnimRef.current = animate(scrollY, SCROLL_PER_STEP * slotIndex, {
+    snapAnimRef.current = animate(scrollY, scrollPerStep * clampedIdx, {
       type: 'spring',
-      stiffness: 520,
-      damping: 42,
+      stiffness: 420,
+      damping: 38,
       onUpdate: (v) => {
-        document.documentElement.scrollTop = v;
+        window.scrollTo({ top: v, behavior: 'auto' });
       },
       onComplete: () => {
         isProgrammaticSnapRef.current = false;
@@ -1937,6 +2003,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
   return (
     <main
+      id="main-content"
       ref={rootRef}
       data-sheet="index"
       data-cancel-animation={cancelAnimation}
@@ -1944,13 +2011,15 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       onPointerDown={(e) => {
         if (introActive || rotaryTarget || bossFightOpen) return;
         const t = e.target as HTMLElement | null;
-        if (t?.closest('a, button, input, .folio-minimap-ticks, .secret-hammer-roamer')) return;
+        if (t?.closest('a, button, input, nav, .folio-minimap-ticks, .secret-hammer-roamer')) return;
         overscrollAnimRef.current?.stop();
         snapAnimRef.current?.stop();
         stageSwipeRef.current = {
           active: true,
           dragging: false,
+          pointerType: e.pointerType || 'mouse',
           startX: e.clientX,
+          startY: e.clientY,
           startScroll: window.scrollY,
           lastX: e.clientX,
           lastTs: performance.now(),
@@ -1958,6 +2027,11 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         };
       }}
     >
+      {!isPreview && (
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
+      )}
       <HammerCursorOverlay
         active={hammerActive && !hammerRetired && !bossBlackout}
         variant={bossFightOpen ? '16bit' : 'normal'}
@@ -2164,8 +2238,37 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           mode="index"
           tickCount={tickCount}
           trackerX={trackerX}
+          currentIndex={activeSlideIdxState}
+          totalSlides={totalFrames}
           onSeekProgress={handleSeekProgress}
         />
+      )}
+
+      {(!enableLandingIntro || !introActive) && !bossFightOpen && (
+        <nav aria-label="Slide controls" className="folio-slide-nav-dock">
+          <button
+            type="button"
+            className="folio-slide-nav-btn"
+            disabled={activeSlideIdxState <= 0}
+            onClick={() => handleFocusFrame(activeSlideIdxState - 1)}
+            aria-label="Previous slide"
+          >
+            ←
+          </button>
+          <span className="folio-slide-nav-status" aria-live="polite">
+            {String(activeSlideIdxState + 1).padStart(2, '0')} / {String(totalFrames).padStart(2, '0')} ·{' '}
+            {slideOrder[activeSlideIdxState]?.replace(/^custom-.*/, 'Custom') || 'Slide'}
+          </span>
+          <button
+            type="button"
+            className="folio-slide-nav-btn"
+            disabled={activeSlideIdxState >= totalFrames - 1}
+            onClick={() => handleFocusFrame(activeSlideIdxState + 1)}
+            aria-label="Next slide"
+          >
+            →
+          </button>
+        </nav>
       )}
 
       <div
@@ -2240,6 +2343,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           className="modal-backdrop"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="policy-modal-title"
           onClick={() => setPolicyOpen(false)}
         >
           <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
@@ -2251,9 +2355,9 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                 marginBottom: '16px',
               }}
             >
-              <h3 className="project-card-title">
+              <h2 id="policy-modal-title" className="project-card-title">
                 Privacy &amp; Open-Source Repository Usage Policy
-              </h3>
+              </h2>
               <button
                 type="button"
                 className="modal-close-circle"

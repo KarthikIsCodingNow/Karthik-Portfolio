@@ -7,6 +7,8 @@ interface MinimapProps {
   mode: 'index' | 'routes';
   tickCount?: number;
   trackerX?: MotionValue<number>;
+  currentIndex?: number;
+  totalSlides?: number;
   onSeekProgress?: (ratio: number) => void;
 }
 
@@ -14,6 +16,8 @@ export function Minimap({
   mode,
   tickCount = 18,
   trackerX,
+  currentIndex = 0,
+  totalSlides = 8,
   onSeekProgress,
 }: MinimapProps) {
   const clampedTicks = Math.max(8, Math.min(30, Math.round(tickCount)));
@@ -86,6 +90,9 @@ export function Minimap({
     );
   }
 
+  const pctValue =
+    totalSlides > 1 ? Math.round((currentIndex / (totalSlides - 1)) * 100) : 0;
+
   return (
     <div className="folio-minimap-wrap" aria-label="Interactive scroll progress slider">
       <motion.div
@@ -95,8 +102,27 @@ export function Minimap({
         aria-label="Slide position slider"
         aria-valuemin={0}
         aria-valuemax={100}
+        aria-valuenow={pctValue}
+        aria-valuetext={`Slide ${currentIndex + 1} of ${totalSlides}`}
         className="folio-minimap-ticks interactive-slider"
         style={{ x: overscrollX }}
+        onKeyDown={(e) => {
+          if (!onSeekProgress) return;
+          const denom = Math.max(1, totalSlides - 1);
+          if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            onSeekProgress(Math.min(1, (currentIndex + 1) / denom));
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            onSeekProgress(Math.max(0, (currentIndex - 1) / denom));
+          } else if (e.key === 'Home') {
+            e.preventDefault();
+            onSeekProgress(0);
+          } else if (e.key === 'End') {
+            e.preventDefault();
+            onSeekProgress(1);
+          }
+        }}
         onPointerDown={(e) => {
           overscrollAnimRef.current?.stop();
           draggingRef.current = {

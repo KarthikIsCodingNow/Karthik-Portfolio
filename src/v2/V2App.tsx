@@ -131,6 +131,34 @@ export function V2App({
             />
           }
         />
+        <Route
+          path="*"
+          element={
+            <main
+              id="main-content"
+              className="subpage-shell"
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                textAlign: 'center',
+                padding: '32px 20px',
+              }}
+            >
+              <div className="craft-card" style={{ maxWidth: 460 }}>
+                <span className="mono">404 // ROUTE NOT FOUND</span>
+                <h1 className="subpage-title" style={{ marginTop: 8 }}>
+                  Page Not Found
+                </h1>
+                <p className="subpage-subtitle" style={{ marginBottom: 20 }}>
+                  The page you requested does not exist on this portfolio.
+                </p>
+                <a href="/" className="mono-pill-btn primary">
+                  Return to Index ↗
+                </a>
+              </div>
+            </main>
+          }
+        />
       </Routes>
     </BrowserRouter>
   );
