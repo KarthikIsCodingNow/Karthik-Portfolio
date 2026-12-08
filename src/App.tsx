@@ -14,8 +14,15 @@ const AdminPage = lazy(() =>
   import('./pages/AdminPage').then((mod) => ({ default: mod.AdminPage }))
 );
 
+const ResumePage = lazy(() =>
+  import('./pages/ResumePage').then((mod) => ({ default: mod.ResumePage }))
+);
+
 function normalizeRoute(fullPathWithSearch: string): string {
   const [pathname, search] = fullPathWithSearch.split('?');
+  if (pathname === '/resume') {
+    return search ? `/resume?${search}` : '/resume';
+  }
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     return search ? `${pathname}?${search}` : pathname;
   }
@@ -95,12 +102,14 @@ export const App: React.FC = () => {
   }, []);
 
   const onAdmin = isAdminLocation(route);
-  const routePath = route.split('?')[0] || '/';
+  const [routePath, routeSearch] = route.split('?');
+  const onResume = routePath === '/resume';
+  const resumeAutoPrint = new URLSearchParams(routeSearch || '').get('print') === '1';
 
   return (
     <>
       <Analytics />
-      <SpeedInsights framework="vite" route={routePath} />
+      <SpeedInsights framework="vite" route={routePath || '/'} />
       <CustomCursor />
       <NavBar
         currentPath={route}
@@ -122,6 +131,27 @@ export const App: React.FC = () => {
             onNavigate={handleNavigate}
             onPortfolioUpdated={fetchPortfolio}
             onPreviewCustomization={setLiveCustomization}
+          />
+        </Suspense>
+      ) : onResume ? (
+        <Suspense
+          fallback={
+            <main className="vm-public-resume-page">
+              <div className="vm-container" style={{ maxWidth: '880px' }}>
+                <div className="vm-resume-status-card">
+                  <p className="font-mono-meta" style={{ margin: 0 }}>
+                    LOADING RESUME…
+                  </p>
+                </div>
+              </div>
+            </main>
+          }
+        >
+          <ResumePage
+            data={portfolioData}
+            error={loadError}
+            autoPrint={resumeAutoPrint}
+            onNavigate={handleNavigate}
           />
         </Suspense>
       ) : (

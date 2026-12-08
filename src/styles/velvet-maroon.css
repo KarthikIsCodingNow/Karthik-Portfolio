@@ -10,6 +10,9 @@
   --hero-halo-soft: rgba(217, 107, 67, 0.26);
   --hero-halo-mid: rgba(217, 107, 67, 0.56);
   --hero-halo-strong: rgba(217, 107, 67, 0.9);
+  --bottom-bar-color: #D96B43;
+  --bottom-bar-glow: rgba(217, 107, 67, 0.55);
+  --bottom-bar-height: 10px;
   --maroon-70: rgba(56, 11, 18, 0.7);
   --maroon-85: rgba(56, 11, 18, 0.84);
   --maroon-20: rgba(56, 11, 18, 0.2);
@@ -29,6 +32,10 @@
   --marquee-dur: 28s;
   --marquee-rev-dur: 34s;
   --border-w: 2px;
+  --radius-frame: 22px;
+  --radius-card: 16px;
+  --radius-pill: 9999px;
+  --radius-sharp: 0px;
 }
 
 *,
@@ -93,7 +100,7 @@ select,
 textarea {
   font-family: var(--font-mono);
   letter-spacing: -0.02em;
-  border-radius: 0;
+  border-radius: var(--radius-sharp);
 }
 
 /* ---------- Typography Utilities ---------- */
@@ -211,6 +218,50 @@ textarea {
   color: var(--alabaster);
 }
 
+/* Full-Viewport Continuous Squircle Perimeter Progress Frame
+   Grows from top midpoint & bottom midpoint outward around squircle corners,
+   then meets at the left & right vertical midpoints. */
+.vm-perimeter-frame {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 85;
+}
+
+.vm-perim-svg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  pointer-events: none;
+}
+
+.vm-perim-path {
+  transition: stroke 320ms ease;
+}
+
+/* Monochrome checkpoint bulb glow on full page completion (stationary at 100%) */
+.vm-perimeter-frame.is-complete .vm-perim-svg {
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.78));
+}
+
+.vm-perimeter-frame.is-complete .vm-perim-path {
+  stroke: #ffffff;
+}
+
+.vm-perim-scrub-hit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--bottom-bar-height, 10px) + 12px);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
 .vm-nav-socials {
   display: inline-flex;
   align-items: center;
@@ -272,9 +323,15 @@ textarea {
 }
 
 .vm-section-maroon {
+  position: relative;
   background-color: var(--maroon);
   color: var(--alabaster);
   padding: clamp(72px, 9vw, 128px) 0;
+}
+
+.vm-section-maroon > .vm-container {
+  position: relative;
+  z-index: 2;
 }
 
 .vm-section-alabaster {
@@ -356,8 +413,8 @@ textarea {
   align-items: center;
   justify-content: center;
   transition:
-    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 85ms ease-out,
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vm-profile-circle-wrap.is-circle-hidden {
@@ -443,7 +500,8 @@ textarea {
   top: 0;
   right: calc(100% + 12px);
   min-width: 248px;
-  border-radius: 18px;
+  border-radius: var(--radius-frame);
+  corner-shape: squircle;
   border: var(--border-w) solid var(--alabaster);
   background-color: var(--maroon);
   color: var(--alabaster);
@@ -534,8 +592,9 @@ textarea {
 
 .vm-hero-rail.is-contact-dispersed {
   opacity: 0;
-  transform: translateY(18px) scale(0.75);
+  transform: translateY(8px) scale(0.92);
   pointer-events: none;
+  transition: opacity 110ms ease, transform 140ms ease;
 }
 
 .vm-hero-rail.is-expanded {
@@ -719,18 +778,18 @@ textarea {
   object-fit: contain;
   pointer-events: auto;
   transform-origin: bottom center;
-  transform: translate3d(0, calc(var(--portrait-bottom-shift, 0%) + 12px), 0);
+  transform: translate3d(0, calc(var(--portrait-bottom-shift, 0%) + 20px), 0);
   will-change: transform;
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vm-hero-portrait-inner:not(.is-hidden-for-genie):hover .vm-hero-portrait-img {
-  transform: translate3d(0, calc(var(--portrait-bottom-shift, 0%) + 4px), 0) scale(1.045);
+  transform: scale(1.055) translate3d(0, calc(var(--portrait-bottom-shift, 0%) + 8px), 0);
 }
 
 .vm-hero-portrait-inner:not(.is-hidden-for-genie):hover .vm-hero-portrait-aura {
   opacity: 0.84;
-  transform: translate3d(0, 2px, 0) scale(1.07);
+  transform: scale(1.07) translate3d(0, 6px, 0);
 }
 
 .vm-genie-canvas {
@@ -767,12 +826,11 @@ textarea {
   letter-spacing: -0.04em;
   line-height: 0.85;
   color: var(--alabaster);
-  text-shadow: 0 0 22px var(--hero-halo-mid), 0 0 52px var(--hero-halo-soft);
+  text-shadow: none;
   margin: 0;
   width: 100%;
   word-break: break-word;
-  will-change: transform;
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vm-hero-title-glow {
@@ -781,15 +839,11 @@ textarea {
   z-index: 0;
   pointer-events: none;
   color: transparent;
-  text-shadow:
-    0 12px 24px rgba(0, 0, 0, 0.32),
-    0 0 28px var(--hero-halo-strong),
-    0 0 58px var(--hero-halo-mid);
-  opacity: 0;
-  will-change: opacity, transform;
+  text-shadow: 0 0 26px var(--hero-halo-mid);
+  opacity: 0.62;
   transition:
-    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vm-hero-center:not(.is-genie-hidden) .vm-hero-title-wrap:hover .vm-hero-title {
@@ -799,6 +853,34 @@ textarea {
 .vm-hero-center:not(.is-genie-hidden) .vm-hero-title-wrap:hover .vm-hero-title-glow {
   opacity: 1;
   transform: translate3d(0, -6px, 0) scale(1.045);
+}
+
+.vm-hero-word-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding: 0.06em 0.04em 0.1em 0.04em;
+  margin: -0.06em -0.04em -0.1em -0.04em;
+}
+
+.vm-hero-word {
+  display: inline-block;
+}
+
+.vm-hero-word.is-kinetic {
+  animation: vm-hero-word-rise 0.85s cubic-bezier(0.22, 1, 0.36, 1)
+    calc(120ms + var(--word-idx, 0) * 95ms) both;
+}
+
+@keyframes vm-hero-word-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 112%, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 .vm-scroll-indicator-btn {
@@ -1052,6 +1134,7 @@ textarea {
 .vm-service-card {
   width: 100%;
   border-top: 1px solid var(--maroon-20);
+  border-radius: var(--radius-sharp);
   padding: clamp(24px, 3.5vw, 40px) clamp(8px, 1.5vw, 20px);
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr) 56px;
@@ -1091,7 +1174,8 @@ textarea {
 .vm-project-thumb-btn {
   padding: 0;
   border: var(--border-w) solid var(--maroon);
-  border-radius: 22px;
+  border-radius: var(--radius-card);
+  corner-shape: squircle;
   overflow: hidden;
   background-color: var(--maroon-05);
   cursor: zoom-in;
@@ -1115,7 +1199,8 @@ textarea {
   display: block;
   width: 78px;
   height: 78px;
-  border-radius: 18px;
+  border-radius: var(--radius-card);
+  corner-shape: squircle;
   border: var(--border-w) solid var(--accent);
   object-fit: cover;
   background-color: var(--alabaster);
@@ -1150,7 +1235,8 @@ textarea {
   max-width: min(92vw, 1080px);
   max-height: 90vh;
   border: var(--border-w) solid var(--alabaster);
-  border-radius: 24px;
+  border-radius: var(--radius-frame);
+  corner-shape: squircle;
   background-color: var(--maroon);
   color: var(--alabaster);
   padding: 18px;
@@ -1176,7 +1262,8 @@ textarea {
   width: auto;
   height: auto;
   object-fit: contain;
-  border-radius: 16px;
+  border-radius: var(--radius-card);
+  corner-shape: squircle;
 }
 
 @keyframes vm-lightbox-in {
@@ -1349,11 +1436,17 @@ textarea {
 
 /* ---------- Giant CTA & Footer ---------- */
 .vm-cta-section {
+  position: relative;
   background-color: var(--maroon);
   color: var(--alabaster);
   padding: clamp(80px, 11vw, 150px) 0 0 0;
   border-top: var(--border-w) solid var(--alabaster);
   overflow-x: clip;
+}
+
+.vm-cta-section > .vm-container {
+  position: relative;
+  z-index: 2;
 }
 
 .vm-cta-center {
@@ -1408,7 +1501,7 @@ textarea {
 
 .vm-footer {
   border-top: var(--border-w) solid var(--alabaster);
-  padding: 26px 0 34px 0;
+  padding: 24px 0 24px 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -1454,7 +1547,7 @@ textarea {
 
 .vm-footer-policy-bar {
   border-top: 1px solid var(--alabaster-20);
-  padding: 16px 0 30px 0;
+  padding: 14px 0 10px 0;
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.5;
@@ -1569,7 +1662,8 @@ textarea {
 
 .vm-wheel-preview-card {
   border: 2px solid var(--maroon);
-  border-radius: 18px;
+  border-radius: var(--radius-frame);
+  corner-shape: squircle;
   padding: 18px;
 }
 
@@ -1595,7 +1689,8 @@ textarea {
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--alabaster-20);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
+  corner-shape: squircle;
   background-color: var(--alabaster-05);
   transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
 }
@@ -1676,6 +1771,7 @@ textarea {
   background-color: var(--alabaster);
   color: var(--maroon);
   border: 2px solid var(--alabaster);
+  border-radius: var(--radius-sharp);
   padding: 28px;
 }
 
@@ -1683,6 +1779,7 @@ textarea {
   background-color: var(--maroon);
   color: var(--alabaster);
   border: 2px solid var(--alabaster);
+  border-radius: var(--radius-sharp);
   padding: 28px;
 }
 
@@ -1704,6 +1801,7 @@ textarea {
   width: 100%;
   padding: 11px 12px;
   border: 2px solid var(--maroon);
+  border-radius: var(--radius-sharp);
   background-color: var(--alabaster);
   color: var(--maroon);
   font-family: var(--font-mono);
@@ -1714,6 +1812,7 @@ textarea {
   width: 100%;
   padding: 11px 12px;
   border: 2px solid var(--alabaster);
+  border-radius: var(--radius-sharp);
   background-color: var(--maroon);
   color: var(--alabaster);
   font-family: var(--font-mono);
@@ -1922,6 +2021,7 @@ textarea {
 
 .vm-customizer-card {
   border: 1px solid var(--maroon-20);
+  border-radius: var(--radius-sharp);
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -1960,6 +2060,7 @@ textarea {
   height: 42px;
   padding: 0;
   border: 2px solid var(--maroon);
+  border-radius: var(--radius-sharp);
   background-color: var(--alabaster);
   cursor: pointer;
   overflow: hidden;
@@ -2185,8 +2286,9 @@ textarea {
     padding-right: clamp(16px, 4vw, 24px);
   }
 
-  .vm-cta-section {
-    padding-bottom: 84px;
+  .vm-cta-section,
+  #contact.vm-cta-section.vm-dropdown-section {
+    padding-bottom: calc(var(--bottom-bar-height, 10px) + 14px);
   }
 
   .vm-hero {
@@ -2395,6 +2497,10 @@ textarea {
   padding: clamp(32px, 4.5vw, 56px) 0;
 }
 
+#contact.vm-cta-section.vm-dropdown-section {
+  padding-bottom: calc(var(--bottom-bar-height, 10px) + 10px);
+}
+
 .vm-accordion-header {
   width: 100%;
   background: transparent;
@@ -2503,13 +2609,57 @@ textarea {
 
 .vm-accordion-collapse.is-open .vm-accordion-inner {
   transform: translateY(0);
+  overflow-x: visible;
+  overflow-y: clip;
+}
+
+#contact .vm-accordion-collapse.is-open .vm-accordion-inner {
+  overflow: visible;
+}
+
+.vm-card-clickable {
+  cursor: pointer;
+}
+
+/* ---------- macOS Dock Cosine Magnification for Projects, Certifications & Skills ---------- */
+@media (pointer: fine) {
+  .vm-dock-card-list {
+    padding: 10px 0 22px;
+  }
+
+  .vm-dock-card-list .vm-service-card,
+  .vm-dock-card-list .vm-benchmark-row {
+    transform-origin: center center;
+    transform: scale(0.85);
+    opacity: 0.72;
+    filter: blur(0px);
+    will-change: transform, opacity, filter;
+    transition:
+      transform 0.2s cubic-bezier(0.25, 1, 0.5, 1),
+      opacity 0.22s ease,
+      filter 0.22s ease;
+  }
+
+  .vm-dock-card-list .vm-service-card:hover,
+  .vm-dock-card-list .vm-service-card-maroon:hover,
+  .vm-dock-card-list .vm-benchmark-row:hover {
+    background-color: transparent;
+  }
+
+  .vm-dock-card-list .vm-service-card.is-dock-focused,
+  .vm-dock-card-list .vm-benchmark-row.is-dock-focused {
+    background-color: transparent;
+    border-top-color: transparent;
+    box-shadow: none;
+    z-index: 3;
+  }
 }
 
 /* ---------- Contact Floating Water-Bob -> Lineup Stage ---------- */
 .vm-cta-stage {
   position: relative;
   padding-top: clamp(28px, 4vw, 54px);
-  padding-bottom: clamp(44px, 6vw, 76px);
+  padding-bottom: clamp(30px, 4vw, 48px);
 }
 
 .vm-contact-channels {
@@ -2568,46 +2718,70 @@ textarea {
   color: var(--alabaster-70);
 }
 
-@keyframes vm-water-bob {
-  0%, 100% {
-    transform: translate(-50%, -50%) translateY(0px);
+@keyframes vm-contact-dispatch {
+  0% {
+    opacity: 0.96;
+    transform: translate3d(
+        var(--pill-x, calc(42vw + (var(--ch-idx, 0) - 2.5) * 6px)),
+        var(--pill-y, calc(-320px + var(--ch-idx, 0) * 18px)),
+        0
+      )
+      scale(0.82);
   }
-  50% {
-    transform: translate(-50%, -50%) translateY(-10px);
+  34% {
+    opacity: 1;
+    transform: translate3d(var(--bob-x, 0px), calc(var(--bob-y, -120px) - 22px), 0)
+      scale(1.02);
+  }
+  52% {
+    opacity: 1;
+    transform: translate3d(var(--bob-x, 0px), calc(var(--bob-y, -120px) + 10px), 0)
+      scale(1.04);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(var(--bob-x, 0px), calc(var(--bob-y, -120px) - 8px), 0)
+      scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(
+        calc((var(--ch-idx, 0) - (var(--ch-count, 6) - 1) / 2) * 108px - 50%),
+        -50%,
+        0
+      )
+      scale(1);
   }
 }
 
 @media (min-width: 900px) {
   .vm-contact-channels {
     position: relative;
-    min-height: 108px;
+    min-height: 112px;
   }
 
   .vm-contact-channels .vm-contact-float-item {
     position: absolute;
-    transform: translate(-50%, -50%);
-  }
-
-  .vm-contact-channels.is-bobbing .vm-contact-float-item {
-    animation: vm-water-bob 4.8s ease-in-out infinite;
-  }
-
-  .vm-contact-channels.is-bobbing .vm-contact-bob-0 { animation-duration: 4.4s; animation-delay: 0s; }
-  .vm-contact-channels.is-bobbing .vm-contact-bob-1 { animation-duration: 5.3s; animation-delay: 0.7s; }
-  .vm-contact-channels.is-bobbing .vm-contact-bob-2 { animation-duration: 4.9s; animation-delay: 1.4s; }
-
-  .vm-contact-channels.is-bobbing .vm-contact-slot-1 { left: -4%;  top: -210px; }
-  .vm-contact-channels.is-bobbing .vm-contact-slot-2 { left: -10%; top: -85px; }
-  .vm-contact-channels.is-bobbing .vm-contact-slot-3 { left: -2%;  top: 40px; }
-  .vm-contact-channels.is-bobbing .vm-contact-slot-4 { left: 104%; top: -210px; }
-  .vm-contact-channels.is-bobbing .vm-contact-slot-5 { left: 110%; top: -85px; }
-  .vm-contact-channels.is-bobbing .vm-contact-slot-6 { left: 102%; top: 40px; }
-
-  .vm-contact-channels.is-lineup .vm-contact-float-item {
-    left: calc(50% + (var(--ch-idx, 0) - (var(--ch-count, 6) - 1) / 2) * 108px);
+    left: 50%;
     top: 50%;
-    transform: translate(-50%, -50%);
-    animation: none;
+    will-change: transform, opacity;
+  }
+
+  .vm-contact-channels .vm-contact-slot-1 { --bob-x: clamp(-430px, -31vw, -250px); --bob-y: -210px; }
+  .vm-contact-channels .vm-contact-slot-2 { --bob-x: clamp(-470px, -35vw, -280px); --bob-y: -95px; }
+  .vm-contact-channels .vm-contact-slot-3 { --bob-x: clamp(-410px, -29vw, -230px); --bob-y: 25px; }
+  .vm-contact-channels .vm-contact-slot-4 { --bob-x: clamp(190px, 26vw, 355px);  --bob-y: -210px; }
+  .vm-contact-channels .vm-contact-slot-5 { --bob-x: clamp(220px, 30vw, 405px);  --bob-y: -95px; }
+  .vm-contact-channels .vm-contact-slot-6 { --bob-x: clamp(170px, 24vw, 335px);  --bob-y: 25px; }
+
+  .vm-contact-channels.is-contact-idle .vm-contact-float-item {
+    opacity: 0;
+    transform: translate3d(42vw, -300px, 0) scale(0.68);
+  }
+
+  .vm-contact-channels.is-contact-dispatching .vm-contact-float-item {
+    animation: vm-contact-dispatch 5.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(0.18s + var(--ch-idx, 0) * 135ms);
   }
 }
 
@@ -2688,8 +2862,71 @@ textarea {
   overflow-x: auto;
 }
 
+/* ---------- Public /resume Page & A4 Print Preset ---------- */
+.vm-public-resume-page {
+  min-height: 100vh;
+  background-color: var(--maroon);
+  color: var(--alabaster);
+  padding: clamp(88px, 10vh, 114px) 0 64px 0;
+}
+
+.vm-public-resume-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  background-color: var(--alabaster);
+  border: var(--border-w) solid var(--maroon);
+}
+
+.vm-public-resume-page .vm-latex-preview-sheet {
+  margin: 0 auto;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.34);
+}
+
+.vm-resume-status-card {
+  background-color: var(--alabaster);
+  color: var(--maroon);
+  border: var(--border-w) solid var(--maroon);
+  padding: 32px;
+}
+
+.vm-resume-status-title {
+  font-family: var(--font-display);
+  font-size: clamp(26px, 4vw, 44px);
+  margin: 6px 0 12px 0;
+  line-height: 0.95;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vm-hero-word.is-kinetic {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .vm-contact-channels.is-contact-dispatching .vm-contact-float-item {
+    animation: none;
+    opacity: 1;
+    transform: translate3d(
+      calc((var(--ch-idx, 0) - (var(--ch-count, 6) - 1) / 2) * 108px - 50%),
+      -50%,
+      0
+    );
+  }
+}
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
 @media print {
   .vm-nav-wrap,
+  .vm-perimeter-frame,
   .vm-floating-right-cluster,
   .vm-cursor-dot,
   .vm-cursor-ring,
@@ -2702,15 +2939,18 @@ textarea {
   }
 
   .vm-admin-shell,
-  .vm-admin-box-alabaster {
+  .vm-admin-box-alabaster,
+  .vm-public-resume-page {
     background: #ffffff !important;
     border: none !important;
     padding: 0 !important;
     margin: 0 !important;
+    min-height: 0 !important;
   }
 
   .vm-latex-preview-sheet {
     border: none !important;
+    box-shadow: none !important;
     padding: 0 !important;
     max-width: 100% !important;
   }

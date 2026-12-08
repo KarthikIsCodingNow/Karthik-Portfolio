@@ -221,6 +221,7 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
       created_date_label TEXT NOT NULL,
       latex_source TEXT NOT NULL,
       summary_json TEXT NOT NULL,
+      is_public INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
@@ -249,6 +250,7 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
     { table: 'projects', col: 'image_name', sql: 'ALTER TABLE projects ADD COLUMN image_name TEXT NULL' },
     { table: 'projects', col: 'image_mime', sql: 'ALTER TABLE projects ADD COLUMN image_mime TEXT NULL' },
     { table: 'projects', col: 'image_size', sql: 'ALTER TABLE projects ADD COLUMN image_size INTEGER NULL' },
+    { table: 'resume_snapshots', col: 'is_public', sql: 'ALTER TABLE resume_snapshots ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0' },
   ];
 
   const PRAGMA_BY_TABLE: Record<string, string> = {
@@ -258,6 +260,7 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
     cgpa_history: 'PRAGMA table_info(cgpa_history)',
     certificates: 'PRAGMA table_info(certificates)',
     projects: 'PRAGMA table_info(projects)',
+    resume_snapshots: 'PRAGMA table_info(resume_snapshots)',
   };
 
   const tableColsCache = new Map<string, Set<string>>();
@@ -430,6 +433,7 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
       created_date_label TEXT NOT NULL,
       latex_source TEXT NOT NULL,
       summary_json TEXT NOT NULL,
+      is_public INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
     );
 
@@ -456,5 +460,6 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_name TEXT NULL;
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_mime TEXT NULL;
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_size INTEGER NULL;
+    ALTER TABLE resume_snapshots ADD COLUMN IF NOT EXISTS is_public INTEGER NOT NULL DEFAULT 0;
   `);
 }

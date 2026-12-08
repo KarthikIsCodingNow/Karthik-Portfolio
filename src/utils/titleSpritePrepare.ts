@@ -155,14 +155,14 @@ export async function renderHeroTitleSpriteCanvas(
     Number(options.heroSizeVw ?? 16)
   );
 
-  const fontPx = 150;
+  const fontPx = 104;
   const lineHeightPx = Math.round(fontPx * 0.85);
   const trackingPx = fontPx * -0.04;
   const fontCss = `900 ${fontPx}px ${fontCssFamily}`;
 
   const scratch = document.createElement('canvas');
-  scratch.width = 2400;
-  scratch.height = 800;
+  scratch.width = 1600;
+  scratch.height = 560;
   const sctx = scratch.getContext('2d');
   if (!sctx) {
     throw new Error('Canvas 2D context is unavailable.');
@@ -229,9 +229,9 @@ export async function renderHeroTitleSpriteCanvas(
   let maxX = -1;
   let maxY = -1;
 
-  for (let y = 0; y < workH; y++) {
+  for (let y = 0; y < workH; y += 2) {
     const rowOff = y * workW * 4;
-    for (let x = 0; x < workW; x++) {
+    for (let x = 0; x < workW; x += 2) {
       if (imgData[rowOff + x * 4 + 3] > 6) {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;

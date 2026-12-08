@@ -1212,7 +1212,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     async (req, res) => {
       const ownerId = req.user!.id;
       const snapshots = await db.queryAll(
-        `SELECT id, version_label, created_date_label, latex_source, summary_json, created_at
+        `SELECT id, version_label, created_date_label, latex_source, summary_json, is_public, created_at
          FROM resume_snapshots
          WHERE owner_id = ?
          ORDER BY id DESC
@@ -1269,8 +1269,8 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
 
       const nowIso = new Date().toISOString();
       const insertedId = await db.insertReturningId(
-        `INSERT INTO resume_snapshots (owner_id, version_label, created_date_label, latex_source, summary_json, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO resume_snapshots (owner_id, version_label, created_date_label, latex_source, summary_json, is_public, created_at)
+         VALUES (?, ?, ?, ?, ?, 0, ?)`,
         [
           ownerId,
           generated.versionLabel,
@@ -1307,7 +1307,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       });
 
       const snapshots = await db.queryAll(
-        `SELECT id, version_label, created_date_label, latex_source, summary_json, created_at
+        `SELECT id, version_label, created_date_label, latex_source, summary_json, is_public, created_at
          FROM resume_snapshots
          WHERE owner_id = ?
          ORDER BY id DESC
@@ -1319,6 +1319,59 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         generated: snapshots[0] || null,
         snapshots,
       });
+    }
+  );
+
+  router.post(
+    '/resume-snapshots/:id/publish',
+    requirePermission('profile:write'),
+    async (req, res) => {
+      const idParam = idParamSchema.safeParse(req.params);
+      if (!idParam.success) {
+        res.status(400).json({ error: 'Invalid snapshot ID.' });
+        return;
+      }
+
+      const ownerId = req.user!.id;
+      const targetId = idParam.data.id;
+      const existing = await db.queryOne<{ id: number; is_public: number }>(
+        'SELECT id, is_public FROM resume_snapshots WHERE id = ? AND owner_id = ?',
+        [targetId, ownerId]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Resume snapshot not found.' });
+        return;
+      }
+
+      const makePublic = Boolean((req.body as { isPublic?: unknown })?.isPublic);
+      await db.execute(
+        'UPDATE resume_snapshots SET is_public = 0 WHERE owner_id = ?',
+        [ownerId]
+      );
+      if (makePublic) {
+        await db.execute(
+          'UPDATE resume_snapshots SET is_public = 1 WHERE id = ? AND owner_id = ?',
+          [targetId, ownerId]
+        );
+      }
+
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: makePublic ? 'resume_published_public' : 'resume_unpublished_public',
+        resourceType: 'resume_snapshot',
+        resourceId: String(targetId),
+        after: { isPublic: makePublic },
+      });
+
+      const snapshots = await db.queryAll(
+        `SELECT id, version_label, created_date_label, latex_source, summary_json, is_public, created_at
+         FROM resume_snapshots
+         WHERE owner_id = ?
+         ORDER BY id DESC
+         LIMIT 2`,
+        [ownerId]
+      );
+      res.json({ snapshots });
     }
   );
 

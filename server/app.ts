@@ -90,6 +90,14 @@ export function createApp(db: DbClient, config: AppConfig) {
 
     const customization = await getSiteCustomization(db);
 
+    const publicResume = await db.queryOne(
+      `SELECT id, version_label, created_date_label, latex_source, summary_json, is_public, created_at
+       FROM resume_snapshots
+       WHERE is_public = 1
+       ORDER BY id DESC
+       LIMIT 1`
+    );
+
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       profile,
@@ -97,7 +105,31 @@ export function createApp(db: DbClient, config: AppConfig) {
       certificates,
       projects,
       customization,
+      publicResume: publicResume || null,
     });
+  });
+
+  app.get('/resume.tex', publicRateLimiter, async (_req, res) => {
+    const publicResume = await db.queryOne<{
+      version_label: string;
+      latex_source: string;
+    }>(
+      `SELECT version_label, latex_source
+       FROM resume_snapshots
+       WHERE is_public = 1
+       ORDER BY id DESC
+       LIMIT 1`
+    );
+    if (!publicResume) {
+      res.status(404).type('text/plain').send('No public resume snapshot is currently published.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="karthikeya-ganugula-resume-${publicResume.version_label}.tex"`
+    );
+    res.type('text/plain; charset=utf-8').send(publicResume.latex_source);
   });
 
   app.use('/api/auth', buildAuthRouter(db, config));
@@ -118,7 +150,7 @@ export function createApp(db: DbClient, config: AppConfig) {
       })
     );
 
-    app.get(['/', '/admin', '/admin/*splat'], (_req, res) => {
+    app.get(['/', '/resume', '/admin', '/admin/*splat'], (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

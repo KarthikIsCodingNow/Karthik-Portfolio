@@ -81,6 +81,7 @@ export interface ResumeSnapshotItem {
   created_date_label: string;
   latex_source: string;
   summary_json: string;
+  is_public?: number;
   created_at: string;
 }
 
@@ -149,6 +150,9 @@ export interface SiteCustomization {
   scrollSpinSeconds: number;
   marqueeSpeedSeconds: number;
   borderWidthPx: number;
+  showBottomProgressBar?: boolean;
+  bottomBarColor?: string;
+  bottomBarHeightPx?: number;
 }
 
 export interface PublicPortfolioData {
@@ -157,4 +161,5 @@ export interface PublicPortfolioData {
   certificates: CertificateItem[];
   projects: ProjectItem[];
   customization: SiteCustomization;
+  publicResume?: ResumeSnapshotItem | null;
 }

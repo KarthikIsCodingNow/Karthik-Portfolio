@@ -84,6 +84,9 @@ export const siteCustomizationSchema = z.object({
   scrollSpinSeconds: z.coerce.number().min(4).max(40),
   marqueeSpeedSeconds: z.coerce.number().min(10).max(80),
   borderWidthPx: z.coerce.number().int().min(1).max(6),
+  showBottomProgressBar: z.boolean().default(true),
+  bottomBarColor: z.string().trim().regex(HEX_COLOR_RE, 'Invalid bottom bar hex color').default('#D96B43'),
+  bottomBarHeightPx: z.coerce.number().int().min(4).max(24).default(10),
 });
 
 export type SiteCustomization = z.infer<typeof siteCustomizationSchema>;
@@ -182,6 +185,9 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   scrollSpinSeconds: 12,
   marqueeSpeedSeconds: 28,
   borderWidthPx: 2,
+  showBottomProgressBar: true,
+  bottomBarColor: '#D96B43',
+  bottomBarHeightPx: 10,
 };
 
 export async function getSiteCustomization(

@@ -67,6 +67,173 @@ function splitMarqueeTokens(raw: string): string[] {
   return parts.length > 0 ? parts : [raw.trim()].filter(Boolean);
 }
 
+function renderKineticLines(
+  line1: string,
+  line2: string | undefined,
+  animateReveal: boolean
+): React.ReactNode {
+  const lines = [line1, line2].filter((l): l is string => Boolean(l && l.trim()));
+  let wordCounter = 0;
+
+  return lines.map((line, lineIdx) => {
+    const words = line.trim().split(/\s+/);
+    return (
+      <React.Fragment key={`line-${lineIdx}`}>
+        {lineIdx > 0 && <br />}
+        {words.map((word, wIdx) => {
+          const idx = wordCounter++;
+          return (
+            <React.Fragment key={`w-${lineIdx}-${wIdx}`}>
+              {wIdx > 0 && ' '}
+              <span className="vm-hero-word-mask">
+                <span
+                  className={`vm-hero-word ${animateReveal ? 'is-kinetic' : ''}`}
+                  style={{ '--word-idx': idx } as React.CSSProperties}
+                >
+                  {word}
+                </span>
+              </span>
+            </React.Fragment>
+          );
+        })}
+      </React.Fragment>
+    );
+  });
+}
+
+/**
+ * Adapts macOS Dock cosine-wave magnification for vertical Projects & Certifications lists:
+ * items start compact/tiny (scale 0.86), track pointer or reading scroll position at 60fps
+ * along a bell-shaped cosine curve, and spring smoothly back when left.
+ */
+function useDockMagnification(
+  listRef: React.RefObject<HTMLDivElement | null>,
+  isOpen: boolean
+) {
+  useEffect(() => {
+    const container = listRef.current;
+    if (!container || typeof window === 'undefined') return;
+
+    const reducedMotion = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
+    const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
+    const items = Array.from(
+      container.querySelectorAll<HTMLElement>('.vm-service-card, .vm-benchmark-row')
+    );
+
+    const applyRest = (smooth: boolean) => {
+      for (const item of items) {
+        item.style.transition = smooth
+          ? 'transform 0.2s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.22s ease, filter 0.22s ease'
+          : 'none';
+        item.style.transform = '';
+        item.style.opacity = '';
+        item.style.filter = '';
+        item.classList.remove('is-dock-focused');
+      }
+    };
+
+    if (!isOpen || reducedMotion || coarsePointer) {
+      applyRest(false);
+      return;
+    }
+
+    const baseScale = 0.85;
+    const maxScale = 1.05;
+    let pointerInside = false;
+    let lastClientY = window.innerHeight * 0.45;
+    let rafId = 0;
+
+    const updateWave = (focusY: number, instant: boolean) => {
+      const computed = items.map((item) => {
+        const rect = item.getBoundingClientRect();
+        if (rect.height <= 0) {
+          return { item, valid: false, bell: 0, insideCard: false, focused: false };
+        }
+        const centerY = rect.top + rect.height / 2;
+        const rawDist = Math.abs(focusY - centerY);
+        const insideCard = focusY >= rect.top && focusY <= rect.bottom;
+        const effectiveDist = insideCard ? rawDist * 0.28 : rawDist;
+        const effectRange = Math.max(225, rect.height * 0.92);
+        const bell =
+          effectiveDist < effectRange
+            ? Math.cos(((effectiveDist / effectRange) * Math.PI) / 2)
+            : 0;
+        const focused = insideCard || bell > 0.68;
+        return { item, valid: true, bell, insideCard, focused };
+      });
+
+      const hasFocused = computed.some((entry) => entry.valid && entry.focused);
+      if (!pointerInside && !hasFocused) {
+        applyRest(true);
+        return;
+      }
+
+      for (const entry of computed) {
+        const { item, valid, bell, focused } = entry;
+        if (!valid) continue;
+        item.style.transition = instant
+          ? 'none'
+          : 'transform 0.2s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.22s ease, filter 0.22s ease';
+
+        const scale = baseScale + (maxScale - baseScale) * bell;
+        item.style.transform = `scale(${scale.toFixed(4)})`;
+
+        if (focused) {
+          item.style.opacity = '1';
+          item.style.filter = 'blur(0px)';
+          item.classList.add('is-dock-focused');
+        } else {
+          const blurPx = hasFocused ? Math.max(1.2, (1 - bell * 0.55) * 2.4) : 0;
+          item.style.opacity = String((0.58 + 0.28 * bell).toFixed(3));
+          item.style.filter = blurPx > 0 ? `blur(${blurPx.toFixed(2)}px)` : 'blur(0px)';
+          item.classList.remove('is-dock-focused');
+        }
+      }
+    };
+
+    // Start items compact when accordion expands; gently reveal any centered item in reading focus
+    applyRest(false);
+
+    const onMouseMove = (e: MouseEvent) => {
+      pointerInside = true;
+      lastClientY = e.clientY;
+      updateWave(lastClientY, true);
+    };
+
+    const onMouseLeave = () => {
+      pointerInside = false;
+      applyRest(true);
+    };
+
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const focusY = pointerInside ? lastClientY : window.innerHeight * 0.44;
+        const cRect = container.getBoundingClientRect();
+        if (cRect.bottom > 60 && cRect.top < window.innerHeight - 60) {
+          updateWave(focusY, pointerInside);
+        } else if (!pointerInside) {
+          applyRest(true);
+        }
+      });
+    };
+
+    container.addEventListener('mousemove', onMouseMove);
+    container.addEventListener('mouseleave', onMouseLeave);
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      container.removeEventListener('mousemove', onMouseMove);
+      container.removeEventListener('mouseleave', onMouseLeave);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [listRef, isOpen]);
+}
+
 export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
   data,
   onNavigate,
@@ -82,6 +249,9 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
   const [geniePhase, setGeniePhase] = useState<GeniePhase>(() =>
     typeof window !== 'undefined' && window.scrollY > 40 ? 'docked' : 'hero'
   );
+  const [animateInitialTitle] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.scrollY <= 40
+  );
 
   // Accordion section states — stacked side headings open smoothly via intent dwell or manual arrow
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
@@ -91,15 +261,25 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
     contact: false,
   });
 
-  // Contact bottom channel modes: 'idle' -> 'bobbing' (slow buoy float) -> 'lineup' (horizontal row)
+  // Deterministic Contact flight sequence state (fly down from right pill -> bob -> lineup)
   const [contactVisible, setContactVisible] = useState(false);
-  const [contactLineup, setContactLineup] = useState(false);
+  const [pillOrigins, setPillOrigins] = useState<
+    Record<string, { x: number; y: number }>
+  >({});
 
   const dockTargetRef = useRef<HTMLDivElement | null>(null);
   const heroTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const projectsListRef = useRef<HTMLDivElement | null>(null);
+  const certsListRef = useRef<HTMLDivElement | null>(null);
+  const skillsListRef = useRef<HTMLDivElement | null>(null);
+  const contactChannelsRef = useRef<HTMLDivElement | null>(null);
   const pointerYRef = useRef<number | null>(null);
   const dwellTimerRef = useRef<number>(0);
   const manualClosedRef = useRef<Partial<Record<SectionKey, number>>>({});
+
+  useDockMagnification(projectsListRef, openSections.projects);
+  useDockMagnification(certsListRef, openSections.certifications);
+  useDockMagnification(skillsListRef, openSections.skills);
 
   const { profile, cgpaHistory, certificates, projects, customization } = data;
   const hasHeroBanner = isSafeMediaOrHttpUrl(customization.heroBannerUrl);
@@ -197,14 +377,13 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
       if (!contactEl) return;
       const rect = contactEl.getBoundingClientRect();
       const viewH = window.innerHeight;
-      const inView = rect.top < viewH * 0.84 && rect.bottom > 80;
-      setContactVisible(inView);
-
-      const nearBottom =
-        window.innerHeight + window.scrollY >=
-        document.documentElement.scrollHeight - 76;
-      const deepInContact = rect.top <= viewH * 0.16 && rect.height > 260;
-      setContactLineup(inView && (nearBottom || deepInContact));
+      const entered = rect.top < viewH * 0.86 && rect.bottom > 80;
+      const farAbove = rect.top > viewH * 1.15;
+      if (entered) {
+        setContactVisible(true);
+      } else if (farAbove) {
+        setContactVisible(false);
+      }
     };
 
     const scheduleDwell = (delayMs = 460) => {
@@ -339,6 +518,36 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
 
   const hideRailForContact = contactVisible && openSections.contact;
 
+  // Measure live right-pill button coordinates ONCE on entry into Contact for 1-to-1 physical handoff
+  useEffect(() => {
+    if (!hideRailForContact) {
+      return;
+    }
+    const chEl = contactChannelsRef.current;
+    const railEl = document.getElementById('vm-hero-rail');
+    if (!chEl || !railEl) return;
+
+    const chRect = chEl.getBoundingClientRect();
+    const chCenterX = chRect.left + chRect.width / 2;
+    const chCenterY = chRect.top + chRect.height / 2;
+    const nextOrigins: Record<string, { x: number; y: number }> = {};
+
+    const buttons = railEl.querySelectorAll<HTMLElement>('[data-rail-channel]');
+    buttons.forEach((btn) => {
+      const id = btn.getAttribute('data-rail-channel');
+      if (!id) return;
+      const bRect = btn.getBoundingClientRect();
+      nextOrigins[id] = {
+        x: Math.round(bRect.left + bRect.width / 2 - chCenterX),
+        y: Math.round(bRect.top + bRect.height / 2 - chCenterY),
+      };
+    });
+
+    if (Object.keys(nextOrigins).length > 0) {
+      setPillOrigins(nextOrigins);
+    }
+  }, [hideRailForContact]);
+
   return (
     <main className="vm-public-main">
       {/* FLOATING TOP-RIGHT PROFILE CIRCLE + PILL SOCIAL DOCK */}
@@ -349,6 +558,8 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
         showPortraitInCircle={geniePhase === 'docked'}
         railExpanded={geniePhase === 'docked'}
         hideRailForContact={hideRailForContact}
+        publicResume={data.publicResume}
+        onNavigate={onNavigate}
         dockTargetRef={dockTargetRef}
       />
 
@@ -374,7 +585,12 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
             >
               <span className="vm-hero-kicker">{heroKickerText}</span>
               <div className="vm-hero-title-wrap">
-                <div className="vm-hero-title vm-hero-title-glow" aria-hidden="true">
+                <div
+                  className={`vm-hero-title vm-hero-title-glow ${
+                    animateInitialTitle ? 'is-kinetic-glow' : ''
+                  }`}
+                  aria-hidden="true"
+                >
                   {customization.heroTitleLine1}
                   {customization.heroTitleLine2 ? (
                     <>
@@ -384,13 +600,11 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                   ) : null}
                 </div>
                 <h1 ref={heroTitleRef} className="vm-hero-title">
-                  {customization.heroTitleLine1}
-                  {customization.heroTitleLine2 ? (
-                    <>
-                      <br />
-                      {customization.heroTitleLine2}
-                    </>
-                  ) : null}
+                  {renderKineticLines(
+                    customization.heroTitleLine1,
+                    customization.heroTitleLine2,
+                    animateInitialTitle
+                  )}
                 </h1>
               </div>
             </div>
@@ -531,7 +745,10 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
             }`}
           >
             <div className="vm-accordion-inner">
-              <div className="vm-card-list-light">
+              <div
+                ref={projectsListRef}
+                className="vm-card-list-light vm-dock-card-list"
+              >
                 {/* Featured Internship Card */}
                 <article className="vm-service-card">
                   <div className="vm-card-index">
@@ -569,7 +786,37 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                   return (
                     <article
                       key={project.id}
-                      className="vm-service-card vm-service-card-with-media"
+                      className={`vm-service-card vm-service-card-with-media ${
+                        hasRepo ? 'vm-card-clickable' : ''
+                      }`}
+                      role={hasRepo ? 'link' : undefined}
+                      tabIndex={hasRepo ? 0 : undefined}
+                      title={hasRepo ? `Open ${project.title} repository` : undefined}
+                      onClick={
+                        hasRepo
+                          ? () => {
+                              window.open(
+                                project.repo_url,
+                                '_blank',
+                                'noopener,noreferrer'
+                              );
+                            }
+                          : undefined
+                      }
+                      onKeyDown={
+                        hasRepo
+                          ? (e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                window.open(
+                                  project.repo_url,
+                                  '_blank',
+                                  'noopener,noreferrer'
+                                );
+                              }
+                            }
+                          : undefined
+                      }
                     >
                       <div className="vm-card-index">
                         {String(idx + 1).padStart(2, '0')}
@@ -595,14 +842,15 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                               type="button"
                               className="vm-project-thumb-btn"
                               aria-label={`View full image for ${project.title}`}
-                              onClick={() =>
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setExpandedProjectImage({
                                   src: projectImgSrc,
                                   title: project.title,
                                   meta: `${project.category} · ${project.period}`,
                                   repoUrl: hasRepo ? project.repo_url : undefined,
-                                })
-                              }
+                                });
+                              }}
                             >
                               <img
                                 src={projectImgSrc}
@@ -617,6 +865,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                               target="_blank"
                               rel="noopener noreferrer"
                               className="vm-pill-tag vm-pill-tag-action vm-media-action-btn"
+                              onClick={(e) => e.stopPropagation()}
                             >
                               OPEN PROJECT <ArrowUpRight size={12} />
                             </a>
@@ -736,7 +985,10 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
             }`}
           >
             <div className="vm-accordion-inner">
-              <div className="vm-card-list-maroon">
+              <div
+                ref={certsListRef}
+                className="vm-card-list-maroon vm-dock-card-list"
+              >
                 {/* University + Live CGPA */}
                 <article className="vm-service-card vm-service-card-maroon">
                   <div className="vm-card-index">EDU</div>
@@ -930,7 +1182,10 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
             }`}
           >
             <div className="vm-accordion-inner">
-              <div className="vm-card-list-light">
+              <div
+                ref={skillsListRef}
+                className="vm-card-list-light vm-dock-card-list vm-benchmark-dock-list"
+              >
                 <div className="vm-benchmark-row">
                   <span className="vm-benchmark-label">LANGUAGES</span>
                   <span className="vm-benchmark-desc">
@@ -1025,11 +1280,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
             }`}
           >
             <div className="vm-accordion-inner">
-              <div
-                className={`vm-cta-center vm-cta-stage ${
-                  contactLineup ? 'is-lineup' : 'is-bobbing'
-                }`}
-              >
+              <div className="vm-cta-center vm-cta-stage">
                 <h2 className="vm-cta-heading">
                   {customization.ctaLine1}
                   {customization.ctaLine2 ? (
@@ -1040,10 +1291,13 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                   ) : null}
                 </h2>
 
-                {/* Dispatched Floating Channels: slow buoy bobbing around LET'S BUILD -> smooth glide into horizontal lineup */}
+                {/* Deterministic GPU-only sequence: live right pill -> fly down around LET'S BUILD -> lineup */}
                 <div
+                  ref={contactChannelsRef}
                   className={`vm-contact-channels ${
-                    contactLineup ? 'is-lineup' : 'is-bobbing'
+                    hideRailForContact
+                      ? 'is-contact-dispatching'
+                      : 'is-contact-idle'
                   }`}
                   style={
                     {
@@ -1052,23 +1306,32 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                   }
                   aria-label="Contact and social channels"
                 >
-                  {contactChannels.map((ch, idx) => (
-                    <a
-                      key={ch.id}
-                      href={ch.href}
-                      target={ch.external ? '_blank' : undefined}
-                      rel={ch.external ? 'noopener noreferrer' : undefined}
-                      className={`vm-contact-float-item ${ch.slotClass} vm-contact-bob-${idx % 3}`}
-                      style={
-                        {
-                          '--ch-idx': idx,
-                        } as React.CSSProperties
-                      }
-                    >
-                      <span className="vm-contact-float-circle">{ch.icon}</span>
-                      <span className="vm-contact-float-label">{ch.label}</span>
-                    </a>
-                  ))}
+                  {contactChannels.map((ch, idx) => {
+                    const pillOrigin = pillOrigins[ch.id];
+                    return (
+                      <a
+                        key={ch.id}
+                        href={ch.href}
+                        target={ch.external ? '_blank' : undefined}
+                        rel={ch.external ? 'noopener noreferrer' : undefined}
+                        className={`vm-contact-float-item ${ch.slotClass} vm-contact-bob-${idx % 3}`}
+                        style={
+                          {
+                            '--ch-idx': idx,
+                            ...(pillOrigin
+                              ? {
+                                  '--pill-x': `${pillOrigin.x}px`,
+                                  '--pill-y': `${pillOrigin.y}px`,
+                                }
+                              : {}),
+                          } as React.CSSProperties
+                        }
+                      >
+                        <span className="vm-contact-float-circle">{ch.icon}</span>
+                        <span className="vm-contact-float-label">{ch.label}</span>
+                      </a>
+                    );
+                  })}
                 </div>
 
                 <div className="vm-cta-actions">

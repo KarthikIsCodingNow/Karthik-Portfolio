@@ -20,6 +20,7 @@ import {
   computeHeroTitleSpriteHash,
 } from '../utils/titleSpritePrepare';
 import { ReorderModal, ReorderableItem } from '../components/ReorderModal';
+import { ResumeSheetPreview } from '../components/ResumeSheetPreview';
 
 interface AdminPageProps {
   currentRoute: string;
@@ -206,6 +207,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [resumeSnapshots, setResumeSnapshots] = useState<ResumeSnapshotItem[]>([]);
   const [selectedResumeIdx, setSelectedResumeIdx] = useState<number>(0);
   const [resumeGenerating, setResumeGenerating] = useState(false);
+  const [resumePublishingId, setResumePublishingId] = useState<number | null>(null);
 
   const recommendations = useMemo(
     () =>
@@ -1382,6 +1384,43 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       setStatusMsg(`COPIED ${snap.version_label} LATEX SOURCE TO CLIPBOARD.`);
     } catch {
       setErrorMsg('CLIPBOARD PERMISSION DENIED — USE DOWNLOAD .TEX INSTEAD.');
+    }
+  };
+
+  const handleTogglePublishResume = async (snap: ResumeSnapshotItem) => {
+    clearFeedback();
+    setResumePublishingId(snap.id);
+    const nextPublic = !snap.is_public;
+    try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      const res = await fetch(`/api/admin/resume-snapshots/${snap.id}/publish`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': token,
+        },
+        body: JSON.stringify({ isPublic: nextPublic }),
+      });
+      const data = (await safeParseJson(res)) as {
+        error?: string;
+        snapshots?: ResumeSnapshotItem[];
+      };
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Unable to update public resume toggle.');
+        return;
+      }
+      setResumeSnapshots(data.snapshots || []);
+      await onPortfolioUpdated();
+      setStatusMsg(
+        nextPublic
+          ? `${snap.version_label} IS NOW LIVE AT /resume AND /resume.tex (PRINTABLE A4 + RAW LATEX).`
+          : 'PUBLIC RESUME UNPUBLISHED — ONLY PRIVATE ADMIN PREVIEW IS ACTIVE.'
+      );
+    } catch {
+      setErrorMsg('NETWORK ERROR WHILE UPDATING PUBLIC RESUME STATUS.');
+    } finally {
+      setResumePublishingId(null);
     }
   };
 
@@ -3565,10 +3604,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 const activeSnap =
                   resumeSnapshots[selectedResumeIdx] || resumeSnapshots[0];
                 const profile = overview?.profile;
-                const activeCgpa =
-                  profile?.current_cgpa !== null && profile?.current_cgpa !== undefined
-                    ? `${profile.current_cgpa.toFixed(2)} / ${profile.cgpa_scale}`
-                    : 'In Progress';
+                const isPublished = Boolean(activeSnap.is_public);
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
                     <div
@@ -3594,10 +3630,46 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             onClick={() => setSelectedResumeIdx(idx)}
                           >
                             {idx === 0 ? 'CURRENT' : 'PREVIOUS'} // {snap.version_label} ({snap.created_date_label})
+                            {snap.is_public ? ' · LIVE PUBLIC' : ''}
                           </button>
                         ))}
                       </div>
                       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className={
+                            isPublished
+                              ? 'vm-btn-pill-dark'
+                              : 'vm-btn-pill-dark vm-btn-pill-outline-dark'
+                          }
+                          disabled={resumePublishingId === activeSnap.id}
+                          onClick={() => handleTogglePublishResume(activeSnap)}
+                        >
+                          {resumePublishingId === activeSnap.id
+                            ? 'UPDATING PUBLIC LINK…'
+                            : isPublished
+                              ? 'PUBLIC ON /resume (UNPUBLISH)'
+                              : 'PUBLISH TO /resume'}
+                        </button>
+                        {isPublished && (
+                          <>
+                            <button
+                              type="button"
+                              className="vm-btn-pill-dark vm-btn-pill-outline-dark"
+                              onClick={() => onNavigate('/resume')}
+                            >
+                              OPEN /resume ↗
+                            </button>
+                            <a
+                              href="/resume.tex"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="vm-btn-pill-dark vm-btn-pill-outline-dark"
+                            >
+                              RAW /resume.tex ↗
+                            </a>
+                          </>
+                        )}
                         <button
                           type="button"
                           className="vm-btn-pill-dark"
@@ -3624,120 +3696,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
                     {/* Monochrome with Royal Blue Headings ATS Sheet Preview (matches LaTeX & Print CSS) */}
                     {profile && (
-                      <article
-                        className="vm-latex-preview-sheet"
-                        aria-label="Generated monochrome resume preview"
-                      >
-                        <header className="vm-latex-header">
-                          <h2 className="vm-latex-name">{profile.full_name}</h2>
-                          <p className="vm-latex-contact">
-                            {customDraft.contactEmail || profile.email} ·{' '}
-                            {customDraft.contactPhone || profile.phone} ·{' '}
-                            {profile.location}
-                          </p>
-                          {profile.objective && (
-                            <p className="vm-latex-objective">
-                              <em>{profile.objective}</em>
-                            </p>
-                          )}
-                        </header>
-
-                        <section className="vm-latex-sec">
-                          <h3 className="vm-latex-sec-title">EDUCATION</h3>
-                          <div className="vm-latex-row">
-                            <strong>{profile.institution}</strong>
-                            <em>{profile.graduation_year}</em>
-                          </div>
-                          <div className="vm-latex-row">
-                            <em>{profile.degree}</em>
-                            <span>
-                              <strong>CGPA: {activeCgpa}</strong> ({profile.current_semester})
-                            </span>
-                          </div>
-                          <div className="vm-latex-row" style={{ marginTop: '4px' }}>
-                            <strong>{profile.inter_institution}</strong>
-                            <em>{profile.inter_year}</em>
-                          </div>
-                          <div className="vm-latex-row">
-                            <em>
-                              {profile.inter_board} ({profile.inter_stream})
-                            </em>
-                            <strong>Score: {profile.inter_score}</strong>
-                          </div>
-                          <div className="vm-latex-row" style={{ marginTop: '4px' }}>
-                            <strong>{profile.school_institution}</strong>
-                            <em>{profile.school_year}</em>
-                          </div>
-                          <div className="vm-latex-row">
-                            <em>{profile.school_board}</em>
-                            <strong>Score: {profile.school_score}</strong>
-                          </div>
-                        </section>
-
-                        {customDraft.internshipTitle && (
-                          <section className="vm-latex-sec">
-                            <h3 className="vm-latex-sec-title">EXPERIENCE</h3>
-                            <div className="vm-latex-row">
-                              <strong>{customDraft.internshipTitle}</strong>
-                              <em>{customDraft.internshipMeta}</em>
-                            </div>
-                            <ul className="vm-latex-list">
-                              <li>{customDraft.internshipSummary}</li>
-                              <li>
-                                <em>Technologies:</em> {customDraft.internshipTags}
-                              </li>
-                            </ul>
-                          </section>
-                        )}
-
-                        <section className="vm-latex-sec">
-                          <h3 className="vm-latex-sec-title">PROJECTS</h3>
-                          {(overview?.projects || []).slice(0, 8).map((p) => (
-                            <div key={p.id} style={{ marginBottom: '6px' }}>
-                              <div className="vm-latex-row">
-                                <strong>{p.title}</strong>
-                                <em>
-                                  {p.category} · {p.period}
-                                </em>
-                              </div>
-                              <ul className="vm-latex-list">
-                                <li>{p.summary}</li>
-                                {p.metric && (
-                                  <li>
-                                    <strong>Outcome / Benchmark:</strong> {p.metric}
-                                  </li>
-                                )}
-                                {p.stack && (
-                                  <li>
-                                    <em>Stack:</em> {p.stack}
-                                  </li>
-                                )}
-                              </ul>
-                            </div>
-                          ))}
-                        </section>
-
-                        {(overview?.certificates || []).length > 0 && (
-                          <section className="vm-latex-sec">
-                            <h3 className="vm-latex-sec-title">
-                              CERTIFICATIONS &amp; CREDENTIALS
-                            </h3>
-                            <ul className="vm-latex-list">
-                              {(overview?.certificates || []).slice(0, 12).map((c) => (
-                                <li key={c.id}>
-                                  <strong>{c.title}</strong> — <em>{c.issuer}</em> (
-                                  {c.issued_date}
-                                  {c.credential_id ? ` · ID: ${c.credential_id}` : ''})
-                                </li>
-                              ))}
-                            </ul>
-                          </section>
-                        )}
-
-                        <footer className="vm-latex-foot">
-                          <em>Generated on {activeSnap.created_date_label}</em>
-                        </footer>
-                      </article>
+                      <ResumeSheetPreview
+                        profile={profile}
+                        customization={customDraft}
+                        projects={overview?.projects || []}
+                        certificates={overview?.certificates || []}
+                        createdDateLabel={activeSnap.created_date_label}
+                      />
                     )}
 
                     <div className="vm-resume-toolbar">

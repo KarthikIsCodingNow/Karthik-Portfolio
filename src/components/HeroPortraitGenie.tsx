@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FileText, Mail, Phone } from 'lucide-react';
-import { SiteCustomization } from '../types/portfolio';
+import { FileText, Mail, Phone, Printer } from 'lucide-react';
+import { ResumeSnapshotItem, SiteCustomization } from '../types/portfolio';
 import {
   computeHeroPortraitHaloHash,
   computeHeroTitleSpriteHash,
@@ -28,7 +28,7 @@ interface Pt {
   r: number;
 }
 
-const GENIE_DUR_MS = 520;
+const GENIE_DUR_MS = 740;
 const SCROLL_TRIGGER_DOWN_PX = 48;
 const SCROLL_TRIGGER_UP_PX = 22;
 
@@ -141,7 +141,7 @@ function measureBottomGapFraction(off: HTMLCanvasElement): number {
   for (let y = off.height - 1; y >= 0; y--) {
     const rowOff = y * off.width * 4;
     for (let x = 0; x < off.width; x++) {
-      if (data[rowOff + x * 4 + 3] > 120) {
+      if (data[rowOff + x * 4 + 3] > 180) {
         const emptyRows = off.height - 1 - y;
         return emptyRows / off.height;
       }
@@ -173,6 +173,8 @@ interface FloatingProfileDockProps {
   showPortraitInCircle: boolean;
   railExpanded: boolean;
   hideRailForContact?: boolean;
+  publicResume?: ResumeSnapshotItem | null;
+  onNavigate?: (path: string) => void;
   dockTargetRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -183,6 +185,8 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
   showPortraitInCircle,
   railExpanded,
   hideRailForContact = false,
+  publicResume = null,
+  onNavigate,
   dockTargetRef,
 }) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -286,7 +290,47 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
             <Mail size={14} />
             <span>{customization.contactEmail}</span>
           </a>
-          {hasResume ? (
+          {publicResume ? (
+            <>
+              <a
+                href="/resume"
+                className="vm-profile-popover-action vm-profile-popover-action-accent"
+                onClick={(e) => {
+                  if (onNavigate) {
+                    e.preventDefault();
+                    setPopoverOpen(false);
+                    onNavigate('/resume');
+                  }
+                }}
+              >
+                <FileText size={14} />
+                <span>VIEW LIVE RESUME (/resume)</span>
+              </a>
+              <a
+                href="/resume?print=1"
+                className="vm-profile-popover-action"
+                onClick={(e) => {
+                  if (onNavigate) {
+                    e.preventDefault();
+                    setPopoverOpen(false);
+                    onNavigate('/resume?print=1');
+                  }
+                }}
+              >
+                <Printer size={14} />
+                <span>PRINT / SAVE A4 PDF</span>
+              </a>
+              <a
+                href="/resume.tex"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="vm-profile-popover-action"
+              >
+                <FileText size={14} />
+                <span>DOWNLOAD RAW .TEX ↗</span>
+              </a>
+            </>
+          ) : hasResume ? (
             <a
               href={customization.resumePdfUrl}
               target="_blank"
@@ -298,7 +342,7 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
             </a>
           ) : (
             <span className="vm-profile-popover-muted">
-              UPLOAD RESUME PDF IN ADMIN CUSTOMIZER
+              PUBLISH RESUME OR UPLOAD PDF IN ADMIN
             </span>
           )}
         </div>
@@ -306,6 +350,7 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
 
       {customization.showHeroSocialRail && (
         <aside
+          id="vm-hero-rail"
           className={`vm-hero-rail ${
             railExpanded && !hideRailForContact ? 'is-expanded' : 'is-collapsed'
           } ${hideRailForContact ? 'is-contact-dispersed' : ''}`}
@@ -318,6 +363,7 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               className="vm-hero-rail-btn"
+              data-rail-channel="linkedin"
               aria-label="LinkedIn"
               title="LinkedIn"
             >
@@ -330,6 +376,7 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               className="vm-hero-rail-btn"
+              data-rail-channel="leetcode"
               aria-label="LeetCode"
               title="LeetCode"
             >
@@ -342,6 +389,7 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               className="vm-hero-rail-btn"
+              data-rail-channel="github"
               aria-label="GitHub"
               title="GitHub"
             >
@@ -354,6 +402,7 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               className="vm-hero-rail-btn"
+              data-rail-channel="instagram"
               aria-label="Instagram"
               title="Instagram"
             >
@@ -363,6 +412,7 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
           <a
             href={mailHref}
             className="vm-hero-rail-btn"
+            data-rail-channel="email"
             aria-label={`Mail ${customization.contactEmail}`}
             title={customization.contactEmail}
           >
@@ -371,6 +421,7 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
           <a
             href={`tel:${sanitizedTel}`}
             className="vm-hero-rail-btn"
+            data-rail-channel="call"
             aria-label={`Call ${customization.contactPhone}`}
             title={customization.contactPhone}
           >
@@ -459,10 +510,11 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     2.2
   );
 
-  // Pre-load the Admin-baked v2 hero title sprite PNG (or bake once if stale/missing)
+  // Pre-load the Admin-baked hero title sprite PNG (or defer fallback bake so initial paint stays instant)
   useEffect(() => {
     titleOffscreenRef.current = null;
     let cancelled = false;
+    let idleTimer = 0;
 
     if (titleSpriteUrl) {
       const spriteImg = new Image();
@@ -473,7 +525,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
           spriteImg,
           spriteImg.naturalWidth,
           spriteImg.naturalHeight,
-          140
+          96
         );
         if (off) titleOffscreenRef.current = off;
       };
@@ -482,31 +534,34 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       };
       spriteImg.src = titleSpriteUrl;
     } else {
-      renderHeroTitleSpriteCanvas({
-        line1: customization.heroTitleLine1,
-        line2: customization.heroTitleLine2,
-        displayFont: customization.displayFont,
-        heroSizeVw: customization.heroSizeVw,
-        textColor: customization.secondaryBg,
-        haloColor: resolvedHaloColor,
-        haloIntensity: resolvedHaloIntensity,
-      })
-        .then((baked) => {
-          if (cancelled) return;
-          titleOffscreenRef.current = downscaleCanvasToHeight(
-            baked,
-            baked.width,
-            baked.height,
-            140
-          );
+      idleTimer = window.setTimeout(() => {
+        renderHeroTitleSpriteCanvas({
+          line1: customization.heroTitleLine1,
+          line2: customization.heroTitleLine2,
+          displayFont: customization.displayFont,
+          heroSizeVw: customization.heroSizeVw,
+          textColor: customization.secondaryBg,
+          haloColor: resolvedHaloColor,
+          haloIntensity: resolvedHaloIntensity,
         })
-        .catch(() => {
-          if (!cancelled) titleOffscreenRef.current = null;
-        });
+          .then((baked) => {
+            if (cancelled) return;
+            titleOffscreenRef.current = downscaleCanvasToHeight(
+              baked,
+              baked.width,
+              baked.height,
+              96
+            );
+          })
+          .catch(() => {
+            if (!cancelled) titleOffscreenRef.current = null;
+          });
+      }, 650);
     }
 
     return () => {
       cancelled = true;
+      window.clearTimeout(idleTimer);
     };
   }, [
     titleSpriteUrl,
@@ -532,7 +587,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       if (cancelled) return;
-      const targetH = 160;
+      const targetH = 108;
       const aspect =
         img.naturalWidth > 0 && img.naturalHeight > 0
           ? img.naturalWidth / img.naturalHeight
@@ -547,7 +602,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         ctx.drawImage(img, 0, 0, targetW, targetH);
         offscreenRef.current = off;
         const emptyFrac = measureBottomGapFraction(off);
-        if (emptyFrac > 0.005 && emptyFrac < 0.45) {
+        if (emptyFrac > 0.005 && emptyFrac < 0.72) {
           setBottomShiftPct(Number((emptyFrac * 100).toFixed(2)));
         }
       }
@@ -591,16 +646,19 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
 
   const scheduleDelayedClear = useCallback(() => {
     cancelAnimationFrame(clearRafRef.current);
-    clearRafRef.current = requestAnimationFrame(() => {
-      clearRafRef.current = requestAnimationFrame(() => {
-        clearRafRef.current = requestAnimationFrame(() => {
-          const cvs = canvasRef.current;
-          if (cvs) {
-            cvs.getContext('2d')?.clearRect(0, 0, cvs.width, cvs.height);
-          }
-        });
-      });
-    });
+    let framesLeft = 6;
+    const stepClear = () => {
+      if (framesLeft > 0) {
+        framesLeft -= 1;
+        clearRafRef.current = requestAnimationFrame(stepClear);
+        return;
+      }
+      const cvs = canvasRef.current;
+      if (cvs) {
+        cvs.getContext('2d')?.clearRect(0, 0, cvs.width, cvs.height);
+      }
+    };
+    clearRafRef.current = requestAnimationFrame(stepClear);
   }, []);
 
   const animateTowards = useCallback(
@@ -620,6 +678,11 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       const portraitOff = offscreenRef.current;
       const titleOff = titleOffscreenRef.current;
       const cvs = canvasRef.current;
+      const stageEl = titleRef.current?.closest('.vm-hero-stage') as HTMLElement | null;
+      const getHorizonY = () => {
+        if (!stageEl) return window.innerHeight * 0.68;
+        return stageEl.getBoundingClientRect().bottom;
+      };
 
       const rawTitleFrame = getRectOrFallback(titleRef.current, {
         x: window.innerWidth * 0.12,
@@ -668,80 +731,82 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       );
       const dockPt = getDockPoint();
 
-      // Paint frame at current progress BEFORE hiding DOM nodes so 0 frames go blank
-      ctx.clearRect(0, 0, viewW, viewH);
-      if (titleOff) {
-        const titleFade = Math.pow(clamp(1 - progressRef.current * 1.15, 0, 1), 1.35);
-        drawGenieSprite(
-          ctx,
-          titleOff,
-          progressRef.current,
-          dockPt,
-          titleFrame,
-          titleFade
-        );
-      }
-      if (portraitOff) {
-        drawGenieSprite(ctx, portraitOff, progressRef.current, dockPt, portraitFrame, 1);
-      }
+      const drawLocalizedHeroFrame = (
+        p: number,
+        tFrame: RectFrame,
+        pFrame: RectFrame
+      ) => {
+        const horizonY = getHorizonY();
+        const clipBottom = Math.max(dockPt.y + dockPt.r + 12, horizonY);
 
-      onPhaseChange(nextTarget === 1 ? 'to-dock' : 'to-hero');
+        ctx.clearRect(0, 0, viewW, viewH);
+        ctx.save();
+        // Horizon threshold: localize Genie visibility strictly above the dividing line
+        ctx.beginPath();
+        ctx.rect(0, 0, viewW, clipBottom);
+        ctx.clip();
+
+        if (titleOff) {
+          const titleFade = Math.pow(clamp(1 - p * 1.15, 0, 1), 1.35);
+          drawGenieSprite(ctx, titleOff, p, dockPt, tFrame, titleFade);
+        }
+        if (portraitOff) {
+          drawGenieSprite(ctx, portraitOff, p, dockPt, pFrame, 1);
+        }
+        ctx.restore();
+      };
+
+      // Paint initial frame synchronously, then switch DOM visibility cleanly on next frame -> 0 flicker
+      drawLocalizedHeroFrame(progressRef.current, titleFrame, portraitFrame);
 
       cancelAnimationFrame(rafRef.current);
       let prevTs: number | null = null;
+      let phaseSwitched = false;
 
       const tick = (ts: number) => {
+        if (!phaseSwitched) {
+          phaseSwitched = true;
+          onPhaseChange(nextTarget === 1 ? 'to-dock' : 'to-hero');
+        }
         if (prevTs === null) prevTs = ts;
         const dt = Math.min(48, Math.max(0, ts - prevTs));
         prevTs = ts;
 
         const dir = targetRef.current > progressRef.current ? 1 : -1;
-        const nextVal = progressRef.current + (dir * dt) / GENIE_DUR_MS;
+        // Fast-scroll protection: accelerate cleanly and snap docked once hero horizon clears the dock
+        const speedBoost =
+          dir === 1 ? clamp(1 + window.scrollY / 280, 1, 2.15) : 1;
+        const horizonNow = getHorizonY();
+        if (dir === 1 && horizonNow <= dockPt.y + 36) {
+          progressRef.current = 1;
+          setHasEnteredGenie(true);
+          onPhaseChange('docked');
+          scheduleDelayedClear();
+          return;
+        }
+
+        const nextVal =
+          progressRef.current + (dir * dt * speedBoost) / GENIE_DUR_MS;
         const clamped =
           dir === 1
             ? Math.min(targetRef.current, clamp(nextVal, 0, 1))
             : Math.max(targetRef.current, clamp(nextVal, 0, 1));
 
         progressRef.current = clamped;
-        ctx.clearRect(0, 0, viewW, viewH);
 
-        // Refresh title & portrait base coords on restore so scrolling back to 0 aligns pixel-perfect
-        const activeTitleFrame =
-          nextTarget === 0 && titleOff
-            ? fitTitleFrameToSprite(
-                getRectOrFallback(titleRef.current, rawTitleFrame),
-                titleOff
-              )
-            : titleFrame;
-        const activePortraitFrame =
-          nextTarget === 0
-            ? getRectOrFallback(
-                portraitImgRef.current || portraitWrapRef.current,
-                portraitFrame
-              )
-            : portraitFrame;
+        // Refresh title & portrait base coords relative to current scroll so fast scroll stays aligned
+        const activeTitleFrame = titleOff
+          ? fitTitleFrameToSprite(
+              getRectOrFallback(titleRef.current, rawTitleFrame),
+              titleOff
+            )
+          : titleFrame;
+        const activePortraitFrame = getRectOrFallback(
+          portraitImgRef.current || portraitWrapRef.current,
+          portraitFrame
+        );
 
-        if (titleOff) {
-          const titleFade = Math.pow(clamp(1 - clamped * 1.15, 0, 1), 1.35);
-          drawGenieSprite(
-            ctx,
-            titleOff,
-            clamped,
-            dockPt,
-            activeTitleFrame,
-            titleFade
-          );
-        }
-        if (portraitOff) {
-          drawGenieSprite(
-            ctx,
-            portraitOff,
-            clamped,
-            dockPt,
-            activePortraitFrame,
-            1
-          );
-        }
+        drawLocalizedHeroFrame(clamped, activeTitleFrame, activePortraitFrame);
 
         if (Math.abs(clamped - targetRef.current) > 0.002) {
           rafRef.current = requestAnimationFrame(tick);

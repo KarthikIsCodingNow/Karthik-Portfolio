@@ -76,6 +76,9 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   scrollSpinSeconds: 12,
   marqueeSpeedSeconds: 28,
   borderWidthPx: 2,
+  showBottomProgressBar: true,
+  bottomBarColor: '#D96B43',
+  bottomBarHeightPx: 10,
 };
 
 export type CustomizerCategory =
@@ -824,6 +827,39 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
     relatedKeys: ['githubUrl', 'leetcodeUrl', 'codechefUrl'],
   },
   {
+    key: 'showBottomProgressBar',
+    label: 'Show Perimeter Progress Frame',
+    category: 'navigation',
+    type: 'boolean',
+    description:
+      'Toggle the full-rectangle progress frame growing from top/bottom midpoints to meet at the left & right midpoints.',
+    keywords: ['bottom', 'bar', 'perimeter', 'rectangle', 'progress', 'scrubber', 'scroll'],
+    relatedKeys: ['bottomBarColor', 'bottomBarHeightPx', 'accentColor'],
+  },
+  {
+    key: 'bottomBarColor',
+    label: 'Perimeter Progress Bar Color',
+    category: 'colors',
+    type: 'color',
+    description:
+      'Fill color for the 4-edge perimeter reading progress frame (preset to match your theme accent).',
+    keywords: ['bottom', 'bar', 'perimeter', 'progress', 'scrubber', 'color', 'accent', 'theme'],
+    relatedKeys: ['showBottomProgressBar', 'bottomBarHeightPx', 'accentColor'],
+  },
+  {
+    key: 'bottomBarHeightPx',
+    label: 'Perimeter Progress Bar Thickness (px)',
+    category: 'motion',
+    type: 'number',
+    min: 4,
+    max: 24,
+    step: 1,
+    description:
+      'Stroke thickness in pixels of all four edges of the perimeter reading progress bar.',
+    keywords: ['bottom', 'bar', 'perimeter', 'height', 'thickness', 'width', 'progress'],
+    relatedKeys: ['showBottomProgressBar', 'bottomBarColor'],
+  },
+  {
     key: 'codechefUrl',
     label: 'CodeChef Profile URL',
     category: 'navigation',
@@ -1134,4 +1170,13 @@ export function applyCustomizationToRoot(config: SiteCustomization): void {
   root.style.setProperty('--marquee-dur', `${config.marqueeSpeedSeconds}s`);
   root.style.setProperty('--marquee-rev-dur', `${Math.round(config.marqueeSpeedSeconds * 1.2)}s`);
   root.style.setProperty('--border-w', `${config.borderWidthPx}px`);
+  const bottomBarHex =
+    config.bottomBarColor && /^#[0-9A-Fa-f]{6}$/.test(config.bottomBarColor)
+      ? config.bottomBarColor
+      : accentHex;
+  const bottomBarRgb = hexToRgbTriplet(bottomBarHex);
+  const barHeight = Math.max(4, Math.min(24, Number(config.bottomBarHeightPx ?? 10)));
+  root.style.setProperty('--bottom-bar-color', bottomBarHex);
+  root.style.setProperty('--bottom-bar-glow', `rgba(${bottomBarRgb}, 0.55)`);
+  root.style.setProperty('--bottom-bar-height', `${barHeight}px`);
 }

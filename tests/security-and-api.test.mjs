@@ -1079,6 +1079,48 @@ test('Projects media editing, certificate issuer logos, and site asset uploads',
     assert.match(storedAfterThree.snapshots[0].latex_source, /\\definecolor\{headingblue\}/);
     assert.match(storedAfterThree.snapshots[0].latex_source, /Generated on /);
     assert.ok(storedAfterThree.snapshots[0].id > storedAfterThree.snapshots[1].id);
+
+    // 9. Public resume link stays private until explicitly published
+    assert.equal((await fetch(`${ctx.baseUrl}/resume.tex`)).status, 404);
+    const portfolioBeforePublish = await (await fetch(`${ctx.baseUrl}/data/portfolio.json`)).json();
+    assert.equal(portfolioBeforePublish.publicResume, null);
+
+    const publishRes = await fetch(
+      `${ctx.baseUrl}/api/admin/resume-snapshots/${storedAfterThree.snapshots[0].id}/publish`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': activeCsrf,
+          Cookie: cookieJar,
+        },
+        body: JSON.stringify({ isPublic: true }),
+      }
+    );
+    assert.equal(publishRes.status, 200);
+
+    const texRes = await fetch(`${ctx.baseUrl}/resume.tex`);
+    assert.equal(texRes.status, 200);
+    const texText = await texRes.text();
+    assert.match(texText, /\\documentclass\[10\.5pt,letterpaper\]\{article\}/);
+
+    const portfolioAfterPublish = await (await fetch(`${ctx.baseUrl}/data/portfolio.json`)).json();
+    assert.equal(portfolioAfterPublish.publicResume.id, storedAfterThree.snapshots[0].id);
+
+    const unpublishRes = await fetch(
+      `${ctx.baseUrl}/api/admin/resume-snapshots/${storedAfterThree.snapshots[0].id}/publish`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': activeCsrf,
+          Cookie: cookieJar,
+        },
+        body: JSON.stringify({ isPublic: false }),
+      }
+    );
+    assert.equal(unpublishRes.status, 200);
+    assert.equal((await fetch(`${ctx.baseUrl}/resume.tex`)).status, 404);
   } finally {
     await ctx.close();
   }

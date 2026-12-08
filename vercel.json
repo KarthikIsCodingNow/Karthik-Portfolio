@@ -12,8 +12,10 @@
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/data/(.*)", "destination": "/api/index" },
     { "source": "/media/(.*)", "destination": "/api/index" },
+    { "source": "/resume.tex", "destination": "/api/index" },
     { "source": "/healthz", "destination": "/api/index" },
     { "source": "/readyz", "destination": "/api/index" },
+    { "source": "/resume", "destination": "/index.html" },
     { "source": "/admin", "destination": "/index.html" },
     { "source": "/admin/(.*)", "destination": "/index.html" }
   ],

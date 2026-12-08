@@ -81,6 +81,7 @@ export const FrontendCustomizerStudio: React.FC<
     | 'accentColor'
     | 'accentSecondary'
     | 'heroHaloColor'
+    | 'bottomBarColor'
     | null
   >(null);
 
@@ -90,7 +91,8 @@ export const FrontendCustomizerStudio: React.FC<
       | 'secondaryBg'
       | 'accentColor'
       | 'accentSecondary'
-      | 'heroHaloColor';
+      | 'heroHaloColor'
+      | 'bottomBarColor';
     short: string;
     label: string;
   }> = [
@@ -99,6 +101,7 @@ export const FrontendCustomizerStudio: React.FC<
     { key: 'accentColor', short: 'ACCENT 1', label: 'Primary Accent Color' },
     { key: 'accentSecondary', short: 'ACCENT 2', label: 'Secondary Accent Color' },
     { key: 'heroHaloColor', short: 'HERO HALO', label: 'Hero PNG & Title Halo' },
+    { key: 'bottomBarColor', short: 'BOTTOM BAR', label: 'Bottom Progress Bar' },
   ];
 
   React.useEffect(() => {
@@ -120,11 +123,13 @@ export const FrontendCustomizerStudio: React.FC<
     if (key === 'accentColor') {
       const prevAccent = (draft.accentColor || '#D96B43').toUpperCase();
       const prevHalo = (draft.heroHaloColor || prevAccent).toUpperCase();
+      const prevBottom = (draft.bottomBarColor || prevAccent).toUpperCase();
       const nextAccent = String(value);
       onChangeDraft({
         ...draft,
         accentColor: nextAccent,
         ...(prevHalo === prevAccent ? { heroHaloColor: nextAccent } : {}),
+        ...(prevBottom === prevAccent ? { bottomBarColor: nextAccent } : {}),
       });
       return;
     }
@@ -473,6 +478,7 @@ export const FrontendCustomizerStudio: React.FC<
                   accentColor: preset.accentColor,
                   accentSecondary: preset.accentSecondary,
                   heroHaloColor: preset.accentColor,
+                  bottomBarColor: preset.accentColor,
                 })
               }
             >
@@ -678,19 +684,21 @@ export const FrontendCustomizerStudio: React.FC<
                                 | 'accentColor'
                                 | 'accentSecondary'
                                 | 'heroHaloColor'
+                                | 'bottomBarColor'
                             )
                           }
                         >
                           OPEN COLOR WHEEL
                         </button>
-                        {field.key === 'heroHaloColor' && (
+                        {(field.key === 'heroHaloColor' ||
+                          field.key === 'bottomBarColor') && (
                           <button
                             type="button"
                             className="vm-filter-pill"
                             onClick={() =>
                               updateField(
-                                'heroHaloColor',
-                                draft.accentColor || '#D96B43'
+                                field.key,
+                                (draft.accentColor || '#D96B43') as SiteCustomization[typeof field.key]
                               )
                             }
                           >
@@ -724,7 +732,8 @@ export const FrontendCustomizerStudio: React.FC<
                   {field.type === 'number' && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                       {(field.key === 'heroPortraitScale' ||
-                        field.key === 'heroHaloIntensity') && (
+                        field.key === 'heroHaloIntensity' ||
+                        field.key === 'bottomBarHeightPx') && (
                         <input
                           type="range"
                           aria-label={`${field.label} slider`}
@@ -750,7 +759,8 @@ export const FrontendCustomizerStudio: React.FC<
                         className="vm-input-light"
                         style={
                           field.key === 'heroPortraitScale' ||
-                          field.key === 'heroHaloIntensity'
+                          field.key === 'heroHaloIntensity' ||
+                          field.key === 'bottomBarHeightPx'
                             ? { width: '92px', flexShrink: 0 }
                             : undefined
                         }
