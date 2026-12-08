@@ -1,6 +1,6 @@
 import { type MotionValue } from 'framer-motion';
 import { useEffect, useRef } from 'react';
-import { getScreenBallsSnapshot } from '../lib/ballCursorBridge';
+import { getHeroStickerCollider, getScreenBallsSnapshot } from '../lib/ballCursorBridge';
 import type { WeatherModeId } from '../shared/customization';
 
 interface WeatherEffectsOverlayProps {
@@ -29,6 +29,9 @@ interface WeatherParticle {
   settledAge: number;
   maxSettledAge: number;
   restOffsetY: number;
+  settledOnSticker?: boolean;
+  stickerRelX?: number;
+  stickerRelY?: number;
 }
 
 interface RainSplash {
@@ -97,6 +100,9 @@ export function WeatherEffectsOverlay({
         settledAge: 0,
         maxSettledAge: 11 + Math.random() * 8,
         restOffsetY: Math.random() * 10,
+        settledOnSticker: false,
+        stickerRelX: 0,
+        stickerRelY: 0,
       };
 
       if (mode === 'fall') {
@@ -352,8 +358,29 @@ export function WeatherEffectsOverlay({
               }
             }
 
+            const sticker = getHeroStickerCollider();
+
+            // Release sticker-rested particles cleanly as soon as slide moves or gust disturbs them
+            if (p.settledOnSticker) {
+              if (
+                !sticker.active ||
+                Math.abs(slideWindX) > 1.35 ||
+                slideLiftY > 0.9 ||
+                p.settledAge > Math.min(7.5, p.maxSettledAge)
+              ) {
+                p.settled = false;
+                p.settledOnSticker = false;
+                p.settledAge = 0;
+                p.vx += slideWindX * 0.25 + (Math.random() - 0.5) * 1.4;
+                p.vy = -0.6 + Math.random() * 0.9;
+              } else {
+                p.x = sticker.left + (p.stickerRelX ?? 0.5) * sticker.width;
+                p.y = sticker.top + (p.stickerRelY ?? 0.5) * sticker.height;
+              }
+            }
+
             // Slide gusts can also lift settled particles gently off the bottom
-            if (p.settled && (Math.abs(slideWindX) > 2.2 || slideLiftY > 1.5)) {
+            if (p.settled && !p.settledOnSticker && (Math.abs(slideWindX) > 2.2 || slideLiftY > 1.5)) {
               p.settled = false;
               p.settledAge = 0;
               p.vx += slideWindX * 0.22;
@@ -402,12 +429,43 @@ export function WeatherEffectsOverlay({
                 p.vy = Math.abs(p.vy) * 0.4;
               }
 
-              if (settleSupported && p.y >= floorY) {
+              // Solid PNG Hero Sticker collision (leaves/petals/snowflakes land & rest until slide moves)
+              if (
+                settleSupported &&
+                p.vy > 0 &&
+                sticker.active &&
+                sticker.gridW > 0 &&
+                sticker.gridH > 0 &&
+                p.x >= sticker.left &&
+                p.x <= sticker.left + sticker.width &&
+                p.y >= sticker.top &&
+                p.y <= sticker.top + sticker.height
+              ) {
+                const relX = (p.x - sticker.left) / sticker.width;
+                const relY = (p.y - sticker.top) / sticker.height;
+                const gx = Math.min(sticker.gridW - 1, Math.max(0, Math.floor(relX * sticker.gridW)));
+                const gy = Math.min(sticker.gridH - 1, Math.max(0, Math.floor(relY * sticker.gridH)));
+                const hereSolid = sticker.alphaMask[gy * sticker.gridW + gx] === 1;
+                const aboveSolid = gy > 0 && sticker.alphaMask[(gy - 1) * sticker.gridW + gx] === 1;
+                if (hereSolid && !aboveSolid) {
+                  p.vy = 0;
+                  p.vx = 0;
+                  p.rotSpeed = 0;
+                  p.settled = true;
+                  p.settledOnSticker = true;
+                  p.stickerRelX = relX;
+                  p.stickerRelY = Math.max(0, relY - 0.012);
+                  p.settledAge = 0;
+                }
+              }
+
+              if (settleSupported && !p.settled && p.y >= floorY) {
                 p.y = floorY;
                 p.vy = 0;
                 p.vx *= 0.35;
                 p.rotSpeed *= 0.2;
                 p.settled = true;
+                p.settledOnSticker = false;
                 p.settledAge = 0;
               }
             }

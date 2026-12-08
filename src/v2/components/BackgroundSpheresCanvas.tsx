@@ -2,6 +2,7 @@ import { type MotionValue } from 'framer-motion';
 import { useEffect, useRef } from 'react';
 import type { SpheresPhysicsMode, SpheresRenderStyle } from '../shared/customization';
 import {
+  clearScreenBallsSnapshot,
   hammerRuntime,
   updateScreenBallsSnapshot,
   type ScreenBallSample,
@@ -271,7 +272,11 @@ export function BackgroundSpheresCanvas({
 
     const computePoolSize = (w: number, h: number) => {
       const densityScale = 0.72 + Math.max(4, Math.min(32, count)) / 24;
-      return Math.max(104, Math.min(210, Math.round(((w * h) / 7200) * densityScale)));
+      const isCompact = w <= 768 || window.matchMedia('(pointer: coarse)').matches;
+      const rawPool = Math.round(((w * h) / (isCompact ? 11500 : 7200)) * densityScale);
+      return isCompact
+        ? Math.max(28, Math.min(46, rawPool))
+        : Math.max(104, Math.min(210, rawPool));
     };
 
     const spawnNewBall = (fromTop: boolean): SphereBody => {
@@ -461,8 +466,7 @@ export function BackgroundSpheresCanvas({
 
     const stepPhysics = () => {
       if (introLockedRef.current) {
-        ctx.clearRect(0, 0, width, height);
-        rafId = requestAnimationFrame(stepPhysics);
+        rafId = 0;
         return;
       }
 
@@ -480,8 +484,8 @@ export function BackgroundSpheresCanvas({
         ? 0
         : useSandClock
         ? Math.max(6, Math.round(fillRatio * fullPool))
-        : Math.max(8, Math.min(64, count * 2));
-      const targetCount = isCompactNow ? Math.min(rawTargetCount, 10) : rawTargetCount;
+        : Math.max(8, Math.min(isCompactNow ? 26 : 64, count * 2));
+      const targetCount = rawTargetCount;
 
       // Step & cull shatter shards and impact shockwaves
       const rings = ringsRef.current;
@@ -794,6 +798,17 @@ export function BackgroundSpheresCanvas({
       rafId = requestAnimationFrame(stepPhysics);
     };
 
+    if (introLocked) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      clearScreenBallsSnapshot();
+      return () => {
+        window.removeEventListener('resize', resize);
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerleave', onPointerLeave);
+        window.removeEventListener('pointerdown', onPointerDown);
+      };
+    }
+
     if (reducedMotion) {
       renderFrame();
     } else {
@@ -807,7 +822,7 @@ export function BackgroundSpheresCanvas({
       window.removeEventListener('pointerleave', onPointerLeave);
       window.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [enabled, count, seed, viewportSize?.width, viewportSize?.height]);
+  }, [enabled, count, seed, introLocked, viewportSize?.width, viewportSize?.height]);
 
   if (!enabled) return null;
 

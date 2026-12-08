@@ -150,7 +150,7 @@ export function ResumePage() {
           <p>
             {error
               ? error
-              : 'Generate and publish a resume snapshot from the Admin Vault Resume Studio to expose the printable A4 sheet and LaTeX source.'}
+              : 'Generate and publish a resume snapshot from the Admin Vault Resume Studio to expose the printable A4 PDF.'}
           </p>
         </div>
       </div>
@@ -172,15 +172,12 @@ export function ResumePage() {
           </span>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
-          <a href="/resume.tex" download className="mono-pill-btn">
-            Download .tex
-          </a>
           <button
             type="button"
             className="mono-pill-btn primary"
             onClick={() => window.print()}
           >
-            Print / Save as PDF
+            Download PDF
           </button>
         </div>
       </div>

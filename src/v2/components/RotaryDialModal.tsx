@@ -196,8 +196,13 @@ export function RotaryDialModal({
 
   const [activeIdx, setActiveIdx] = useState(0);
   const [expandedItem, setExpandedItem] = useState<RotaryDialItem | null>(null);
+  const [stageDims, setStageDims] = useState<{ width: number; height: number }>({
+    width: 640,
+    height: 520,
+  });
 
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const stageBoxRef = useRef<HTMLDivElement | null>(null);
   const targetRotRef = useRef(0);
   const rawRot = useMotionValue(0);
   const dialRotation = useSpring(rawRot, { stiffness: Math.max(300, stiffness), damping: 32, mass: 1 });
@@ -244,6 +249,36 @@ export function RotaryDialModal({
       document.documentElement.style.overflow = prevOverflow;
     };
   }, []);
+
+  useEffect(() => {
+    const el = stageBoxRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 40 && r.height > 40) {
+        setStageDims({ width: r.width, height: r.height });
+      }
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
+  const isNarrowStage = stageDims.width <= 540;
+  const effectiveInnerRadius = isNarrowStage
+    ? Math.min(innerRadius, 114)
+    : innerRadius;
+  const dialScale = Math.min(
+    1,
+    Math.max(0.54, (stageDims.width - 28) / 480),
+    Math.max(0.54, (stageDims.height - 28) / 450)
+  );
+  const plateMarginTop = Math.round((isNarrowStage ? 140 : 178) * dialScale);
 
   const snapToIndex = (idx: number, releaseVelocity = 0) => {
     const snappedRot = -idx * stepDeg;
@@ -518,6 +553,7 @@ export function RotaryDialModal({
 
         {/* Closer Magnified Oblique 3D Stage */}
         <motion.div
+          ref={stageBoxRef}
           className="rotary-stage"
           style={{ x: stageBounceX }}
           onPointerDown={handleStagePointerDown}
@@ -527,7 +563,10 @@ export function RotaryDialModal({
         >
           <div
             className="rotary-plate-tilt"
-            style={{ transform: `translateZ(95px) rotateX(${tiltDeg}deg)` }}
+            style={{
+              marginTop: plateMarginTop,
+              transform: `translateZ(${Math.round(70 * dialScale)}px) scale(${dialScale.toFixed(3)}) rotateX(${tiltDeg}deg)`,
+            }}
           >
             <motion.div
               className="rotary-invisible-plate"
@@ -539,7 +578,7 @@ export function RotaryDialModal({
                   item={item}
                   index={idx}
                   count={count}
-                  innerRadius={innerRadius}
+                  innerRadius={effectiveInnerRadius}
                   activeZoneDeg={activeZoneDeg}
                   dialRotation={dialRotation}
                   isActive={idx === activeIdx}

@@ -33,10 +33,16 @@ import { SlideIconGlyph, SlidePresetDecoration } from '../components/SlideVisual
 import { Tub3DIntroCanvas } from '../components/Tub3DIntroCanvas';
 import { WeatherEffectsOverlay } from '../components/WeatherEffectsOverlay';
 import { buildThemeOutlinedDataUrl, loadProcessedBossSprite } from '../lib/bossSprites';
+import {
+  clearHeroStickerCollider,
+  samplePngStickerMask,
+  updateHeroStickerCollider,
+} from '../lib/ballCursorBridge';
 import { ensureIconContrast } from '../lib/contrastColor';
 import { applyCustomizationTokens, DEFAULT_SITE_CUSTOMIZATION } from '../lib/customization';
 import { applyMagneticDetent1D, applyRubberBand } from '../lib/physicalResistance';
 import type { PortfolioDataResponse } from '../lib/types';
+import { ResumeSheetPreview } from '../../components/ResumeSheetPreview';
 
 const SCROLL_PER_STEP = 744;
 
@@ -412,6 +418,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const [emailHovered, setEmailHovered] = useState(false);
   const [phoneCopiedMsg, setPhoneCopiedMsg] = useState('');
   const [policyOpen, setPolicyOpen] = useState(false);
+  const [resumeModalOpen, setResumeModalOpen] = useState(false);
   const [rotaryTarget, setRotaryTarget] = useState<{
     title: string;
     route?: string;
@@ -461,6 +468,9 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const isProgrammaticSnapRef = useRef(false);
   const baseScaleRef = useRef(0.68);
   const emailBtnRef = useRef<HTMLButtonElement | null>(null);
+  const heroStickerImgRef = useRef<HTMLImageElement | null>(null);
+  const heroStickerMaskRef = useRef<Uint8Array | null>(null);
+  const touchStepLockUntilRef = useRef<number>(0);
   const overscrollAccumRef = useRef(0);
   const overscrollValue = useMotionValue(0);
   const overscrollAnimRef = useRef<{ stop: () => void } | null>(null);
@@ -497,7 +507,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
   const totalFrames = slideOrder.length;
   const isCompactMobile = viewportDims.width <= 768;
-  const scrollPerStep = isCompactMobile ? 220 : SCROLL_PER_STEP;
+  const scrollPerStep = isCompactMobile ? 160 : SCROLL_PER_STEP;
   const rawTurntableRadius = customization.layout.turntableRadius || 2400;
   const thetaStep = ((customization.layout.turntableAngleDeg || 32) * Math.PI) / 180;
   const turntableStiffness = customization.layout.turntableStiffness || 260;
@@ -505,18 +515,11 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const magneticSnap = customization.layout.magneticSnap ?? true;
   const rawCardWidth = customization.layout.cardWidth || 1200;
   const rawCardHeight = customization.layout.cardHeight || 720;
-  const isWide169 =
-    !isCompactMobile &&
-    rawCardWidth === 1200 &&
-    rawCardHeight === 720 &&
-    viewportDims.width / Math.max(1, viewportDims.height) >= 1.68;
   const cardWidth = isCompactMobile
-    ? Math.min(rawCardWidth, 460)
-    : isWide169
-      ? 1280
-      : rawCardWidth;
+    ? Math.min(rawCardWidth, 420)
+    : rawCardWidth;
   const cardHeight = isCompactMobile
-    ? Math.min(Math.max(rawCardHeight, 540), 620)
+    ? Math.min(Math.max(rawCardHeight, 560), 660)
     : rawCardHeight;
   const turntableRadius = isCompactMobile
     ? Math.max(960, Math.round(cardWidth * 2.15))
@@ -703,18 +706,23 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
     const onStagePointerMove = (e: PointerEvent) => {
       const st = stageSwipeRef.current;
-      if (!st.active || rotaryTarget || bossFightOpen || introActive) return;
+      if (!st.active || rotaryTarget || resumeModalOpen || bossFightOpen || introActive) return;
 
       const dx = st.startX - e.clientX;
       const dy = st.startY - e.clientY;
-      // On touch devices, ignore primarily-vertical gestures so native touch scrolling is unobstructed
-      if (st.pointerType === 'touch' && !st.dragging) {
-        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+      // On touch devices, step cleanly 1 slide at a time for either vertical or horizontal swipes
+      if (st.pointerType === 'touch') {
+        const now = performance.now();
+        if (now < touchStepLockUntilRef.current) return;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (Math.max(absX, absY) >= 28) {
+          const step = absX >= absY ? (dx > 0 ? 1 : -1) : dy > 0 ? 1 : -1;
+          const curIdx = Math.round(clamp(activeIndex.get(), [0, totalFrames - 1]));
+          touchStepLockUntilRef.current = now + 260;
           st.active = false;
-          return;
-        }
-        if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-          st.dragging = true;
+          st.dragging = false;
+          handleFocusFrame(curIdx + step);
         }
         return;
       }
@@ -729,8 +737,6 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         st.dragging = true;
       }
       if (!st.dragging) return;
-
-      if (st.pointerType === 'touch') return;
 
       const rawScrollTarget = st.startScroll + dx * 1.45;
       if (rawScrollTarget < 0) {
@@ -760,20 +766,34 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       const pType = st.pointerType;
       const releaseVel = st.velPxPerSec;
       const totalDx = st.startX - e.clientX;
+      const totalDy = st.startY - e.clientY;
       st.active = false;
       st.dragging = false;
-      if (!wasDragging) return;
 
-      if (pType === 'touch' && Math.abs(totalDx) >= 34) {
-        const curIdx = Math.round(clamp(activeIndex.get(), [0, totalFrames - 1]));
-        handleFocusFrame(curIdx + (totalDx > 0 ? 1 : -1));
+      if (pType === 'touch') {
+        const now = performance.now();
+        if (now >= touchStepLockUntilRef.current && Math.max(Math.abs(totalDx), Math.abs(totalDy)) >= 24) {
+          const step = Math.abs(totalDx) >= Math.abs(totalDy)
+            ? totalDx > 0 ? 1 : -1
+            : totalDy > 0 ? 1 : -1;
+          const curIdx = Math.round(clamp(activeIndex.get(), [0, totalFrames - 1]));
+          touchStepLockUntilRef.current = now + 260;
+          handleFocusFrame(curIdx + step);
+        }
         return;
       }
+
+      if (!wasDragging) return;
 
       if (Math.abs(overscrollValue.get()) > 0.5) {
         const boundIdx = window.scrollY >= maxScroll - 1 ? totalFrames - 1 : 0;
         springBackOverscroll(boundIdx, releaseVel);
       }
+    };
+
+    const onStagePointerCancel = () => {
+      stageSwipeRef.current.active = false;
+      stageSwipeRef.current.dragging = false;
     };
 
     const onTouchMove = () => {
@@ -790,14 +810,14 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('pointermove', onStagePointerMove, { passive: true });
     window.addEventListener('pointerup', onStagePointerUp);
-    window.addEventListener('pointercancel', onStagePointerUp);
+    window.addEventListener('pointercancel', onStagePointerCancel);
     window.addEventListener('touchmove', onTouchMove, { passive: true });
     window.addEventListener('keydown', onIntroKey);
     return () => {
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('pointermove', onStagePointerMove);
       window.removeEventListener('pointerup', onStagePointerUp);
-      window.removeEventListener('pointercancel', onStagePointerUp);
+      window.removeEventListener('pointercancel', onStagePointerCancel);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('keydown', onIntroKey);
       window.clearTimeout(wheelIdleTimer);
@@ -897,13 +917,70 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   }, []);
 
   useEffect(() => {
-    if (!policyOpen) return;
-    const onPolicyKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPolicyOpen(false);
+    if (!policyOpen && !resumeModalOpen) return;
+    const onModalKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPolicyOpen(false);
+        setResumeModalOpen(false);
+      }
     };
-    window.addEventListener('keydown', onPolicyKey);
-    return () => window.removeEventListener('keydown', onPolicyKey);
-  }, [policyOpen]);
+    window.addEventListener('keydown', onModalKey);
+    return () => window.removeEventListener('keydown', onModalKey);
+  }, [policyOpen, resumeModalOpen]);
+
+  // Publish live hero PNG sticker bounds to weather particles while Bio slide is stationary
+  useEffect(() => {
+    const bioIdx = slideOrder.indexOf('bio');
+    const canCollide =
+      !isPreview &&
+      bioIdx >= 0 &&
+      activeSlideIdxState === bioIdx &&
+      (!enableLandingIntro || !introActive) &&
+      !rotaryTarget &&
+      !resumeModalOpen &&
+      !bossFightOpen &&
+      customization.layout.showPortrait &&
+      Boolean(customization.assets.portraitUrl);
+
+    if (!canCollide) {
+      clearHeroStickerCollider();
+      return;
+    }
+
+    const syncBounds = () => {
+      const img = heroStickerImgRef.current;
+      const mask = heroStickerMaskRef.current;
+      if (!img || !mask) {
+        clearHeroStickerCollider();
+        return;
+      }
+      const dist = Math.abs(activeIndex.get() - bioIdx);
+      if (dist > 0.14) {
+        clearHeroStickerCollider();
+        return;
+      }
+      const rect = img.getBoundingClientRect();
+      updateHeroStickerCollider(rect, mask);
+    };
+
+    const timer = window.setInterval(syncBounds, 120);
+    syncBounds();
+    return () => {
+      window.clearInterval(timer);
+      clearHeroStickerCollider();
+    };
+  }, [
+    isPreview,
+    slideOrder,
+    activeSlideIdxState,
+    enableLandingIntro,
+    introActive,
+    rotaryTarget,
+    resumeModalOpen,
+    bossFightOpen,
+    customization.layout.showPortrait,
+    customization.assets.portraitUrl,
+  ]);
 
   useEffect(() => {
     if (!bossFightOpen && !bossBlackout && darkVeilRef.current && resetShardsNonce > 0) {
@@ -1018,9 +1095,9 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       const vh = previewProps?.viewportSize?.height ?? window.innerHeight;
       setViewportDims({ width: vw, height: vh });
       const compact = vw <= 768;
-      const stepPx = compact ? 220 : SCROLL_PER_STEP;
+      const stepPx = compact ? 160 : SCROLL_PER_STEP;
       const base = compact
-        ? clamp(Math.min((vw - 20) / cardWidth, (vh - 148) / cardHeight), [0.46, 0.98])
+        ? clamp(Math.min((vw - 20) / cardWidth, (vh - 108) / cardHeight), [0.46, 0.96])
         : clamp(Math.min((vw - 120) / cardWidth, (vh - 150) / cardHeight), [0.24, 0.86]);
       baseScaleRef.current = base;
       const fitScreenScale = Math.min(vw / cardWidth, vh / cardHeight);
@@ -1226,39 +1303,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         items: academicItems,
       });
     } else if (slideId === 'resume') {
-      setRotaryTarget({
-        title: 'Resume & Technical Profile',
-        route: '/resume',
-        items: [
-          {
-            id: 'res-a4',
-            tag: 'PRINTABLE A4',
-            subtitle: profile?.full_name || 'Karthikeya Ganugula',
-            title: 'View Interactive A4 Resume',
-            summary: 'Clean monochrome A4 print-ready resume compiled from live database records.',
-            internalRoute: '/resume',
-            linkLabel: 'Open /resume',
-          },
-          {
-            id: 'res-tex',
-            tag: 'LATEX SOURCE',
-            subtitle: 'Deterministic Compiler',
-            title: 'Download Raw .tex Source',
-            summary: 'Sanitized single-page LaTeX source generated directly from your Vault.',
-            linkUrl: '/resume.tex',
-            linkLabel: 'Download .tex',
-          },
-          {
-            id: 'res-skills',
-            tag: 'SKILLS & RECORDS',
-            subtitle: 'Stack & Milestones',
-            title: 'Languages, AI/ML & Achievements',
-            summary: `${customization.skills.languages} · ${customization.skills.aiAndData}`,
-            internalRoute: '/skills',
-            linkLabel: 'Open /skills',
-          },
-        ],
-      });
+      setResumeModalOpen(true);
     }
   };
 
@@ -1460,16 +1505,26 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                           onClick={(e) => e.stopPropagation()}
                         >
                           <img
+                            ref={heroStickerImgRef}
                             src={customization.assets.portraitUrl}
                             alt={profile?.full_name || 'Engineer portrait'}
                             style={{ transform: stickerTransform }}
+                            crossOrigin="anonymous"
+                            onLoad={(e) => {
+                              heroStickerMaskRef.current = samplePngStickerMask(e.currentTarget);
+                            }}
                           />
                         </a>
                       ) : (
                         <img
+                          ref={heroStickerImgRef}
                           src={customization.assets.portraitUrl}
                           alt={profile?.full_name || 'Engineer portrait'}
                           style={{ transform: stickerTransform }}
+                          crossOrigin="anonymous"
+                          onLoad={(e) => {
+                            heroStickerMaskRef.current = samplePngStickerMask(e.currentTarget);
+                          }}
                         />
                       ))}
                   </div>
@@ -1518,7 +1573,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             onActivate={() => openRotaryForSection('experience')}
             slideMultiplier={customization.layout.physicsCursorForce}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
+            <div className="folio-slide-inner-row">
               <h3
                 className="folio-dolly-title"
                 style={{ fontSize: 224, color: meta?.accentColor || 'var(--color-ink)' }}
@@ -1530,7 +1585,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                 <div
                   className="folio-orange-circle"
                   style={{
-                    height: 310,
+                    height: isCompactMobile ? 148 : 310,
                     marginLeft: 0,
                     display: 'flex',
                     alignItems: 'center',
@@ -1540,14 +1595,14 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                 >
                   <PixelBitmapIcon
                     src={BUILTIN_SLIDE_BITMAP_ICONS.experience || '/slide-icons/icon_experience_clock.png'}
-                    size={172}
+                    size={isCompactMobile ? 88 : 172}
                     color={expIconColor}
                   />
                 </div>
               ) : (
                 <PixelBitmapIcon
                   src={BUILTIN_SLIDE_BITMAP_ICONS.experience || '/slide-icons/icon_experience_clock.png'}
-                  size={172}
+                  size={isCompactMobile ? 112 : 172}
                   color={expIconColor}
                 />
               )}
@@ -1587,10 +1642,10 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             onActivate={() => openRotaryForSection('projects')}
             slideMultiplier={customization.layout.physicsCursorForce}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
+            <div className="folio-slide-inner-row">
               <PixelBitmapIcon
                 src="/slide-icons/icon_projects_tools.png"
-                size={188}
+                size={isCompactMobile ? 112 : 188}
                 color={projIconColor}
               />
               <h3
@@ -1676,10 +1731,10 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             onActivate={() => openRotaryForSection('credentials')}
             slideMultiplier={customization.layout.physicsCursorForce}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
+            <div className="folio-slide-inner-row">
               <PixelBitmapIcon
                 src="/slide-icons/icon_credentials_lock_key.png"
-                size={184}
+                size={isCompactMobile ? 112 : 184}
                 color={credIconColor}
               />
               <h3
@@ -1725,10 +1780,10 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             onActivate={() => openRotaryForSection('resume')}
             slideMultiplier={customization.layout.physicsCursorForce}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 38 }}>
+            <div className="folio-slide-inner-row">
               <PixelBitmapIcon
                 src="/slide-icons/icon_resume_paper.png"
-                size={196}
+                size={isCompactMobile ? 116 : 196}
                 color={resIconColor}
               />
               <h3
@@ -2244,33 +2299,6 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         />
       )}
 
-      {(!enableLandingIntro || !introActive) && !bossFightOpen && (
-        <nav aria-label="Slide controls" className="folio-slide-nav-dock">
-          <button
-            type="button"
-            className="folio-slide-nav-btn"
-            disabled={activeSlideIdxState <= 0}
-            onClick={() => handleFocusFrame(activeSlideIdxState - 1)}
-            aria-label="Previous slide"
-          >
-            ←
-          </button>
-          <span className="folio-slide-nav-status" aria-live="polite">
-            {String(activeSlideIdxState + 1).padStart(2, '0')} / {String(totalFrames).padStart(2, '0')} ·{' '}
-            {slideOrder[activeSlideIdxState]?.replace(/^custom-.*/, 'Custom') || 'Slide'}
-          </span>
-          <button
-            type="button"
-            className="folio-slide-nav-btn"
-            disabled={activeSlideIdxState >= totalFrames - 1}
-            onClick={() => handleFocusFrame(activeSlideIdxState + 1)}
-            aria-label="Next slide"
-          >
-            →
-          </button>
-        </nav>
-      )}
-
       <div
         aria-hidden="true"
         className="folio-ghost"
@@ -2309,6 +2337,77 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           />
         )}
       </AnimatePresence>
+
+      {/* Direct Site-Style Resume Popup with PDF Download Only */}
+      {resumeModalOpen && (
+        <div
+          className="modal-backdrop resume-popup-backdrop resume-popup-printable"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="resume-modal-title"
+          onClick={() => setResumeModalOpen(false)}
+        >
+          <div className="resume-popup-shell" onClick={(e) => e.stopPropagation()}>
+            <div className="resume-popup-header">
+              <div>
+                <span className="mono" style={{ color: 'var(--color-ink-muted)', fontSize: '0.72rem' }}>
+                  CURRICULUM VITAE // {profile?.full_name || 'Karthikeya Ganugula'}
+                </span>
+                <h2 id="resume-modal-title" style={{ margin: '2px 0 0', fontSize: '1.25rem' }}>
+                  Resume
+                </h2>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {customization.assets.resumePdfUrl ? (
+                  <a
+                    href={customization.assets.resumePdfUrl}
+                    download
+                    className="mono-pill-btn primary"
+                  >
+                    Download PDF
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="mono-pill-btn primary"
+                    onClick={() => window.print()}
+                  >
+                    Download PDF
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="modal-close-circle"
+                  aria-label="Close resume"
+                  onClick={() => setResumeModalOpen(false)}
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            <div className="resume-popup-body">
+              {profile ? (
+                <ResumeSheetPreview
+                  profile={profile as unknown as Parameters<typeof ResumeSheetPreview>[0]['profile']}
+                  customization={{
+                    contactEmail: profile.email || 'karthikeyaganugula07@gmail.com',
+                    contactPhone: profile.phone || '',
+                    internshipTitle: customization.copy.practiceRole,
+                    internshipMeta: `${customization.copy.practiceOrg} · ${customization.copy.practicePeriod}`,
+                    internshipSummary: customization.copy.practiceSummary,
+                    internshipTags: `${customization.skills.languages}, ${customization.skills.systemsAndWeb}`,
+                  }}
+                  projects={projects as unknown as Parameters<typeof ResumeSheetPreview>[0]['projects']}
+                  certificates={certificates as unknown as Parameters<typeof ResumeSheetPreview>[0]['certificates']}
+                  createdDateLabel={data?.publicResume?.created_date_label || 'Live'}
+                />
+              ) : (
+                <p className="mono">LOADING RESUME...</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Easter Egg Oni Demon Boss Fight Overlay */}
       <AnimatePresence>

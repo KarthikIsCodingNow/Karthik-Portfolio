@@ -40,6 +40,90 @@ export function getScreenBallsSnapshot(): readonly ScreenBallSample[] {
   return activeScreenBalls;
 }
 
+export interface HeroStickerCollider {
+  active: boolean;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  gridW: number;
+  gridH: number;
+  /** Row-major boolean mask (1 = opaque PNG pixel, 0 = transparent) */
+  alphaMask: Uint8Array;
+}
+
+const stickerCollider: HeroStickerCollider = {
+  active: false,
+  left: 0,
+  top: 0,
+  width: 0,
+  height: 0,
+  gridW: 0,
+  gridH: 0,
+  alphaMask: new Uint8Array(0),
+};
+
+export function samplePngStickerMask(
+  img: HTMLImageElement,
+  gridW = 48,
+  gridH = 48
+): Uint8Array | null {
+  try {
+    const c = document.createElement('canvas');
+    c.width = gridW;
+    c.height = gridH;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, gridW, gridH);
+    ctx.drawImage(img, 0, 0, gridW, gridH);
+    const data = ctx.getImageData(0, 0, gridW, gridH).data;
+    const mask = new Uint8Array(gridW * gridH);
+    for (let i = 0; i < gridW * gridH; i++) {
+      mask[i] = data[i * 4 + 3] >= 90 ? 1 : 0;
+    }
+    return mask;
+  } catch {
+    // Fallback circular silhouette mask when external host disallows canvas pixel reads
+    const fallback = new Uint8Array(gridW * gridH);
+    const cx = (gridW - 1) / 2;
+    const cy = (gridH - 1) / 2;
+    const rx = gridW * 0.42;
+    const ry = gridH * 0.46;
+    for (let y = 0; y < gridH; y++) {
+      for (let x = 0; x < gridW; x++) {
+        const nx = (x - cx) / rx;
+        const ny = (y - cy) / ry;
+        fallback[y * gridW + x] = nx * nx + ny * ny <= 1 ? 1 : 0;
+      }
+    }
+    return fallback;
+  }
+}
+
+export function updateHeroStickerCollider(
+  rect: { left: number; top: number; width: number; height: number },
+  alphaMask: Uint8Array,
+  gridW = 48,
+  gridH = 48
+): void {
+  stickerCollider.active = rect.width > 8 && rect.height > 8 && alphaMask.length === gridW * gridH;
+  stickerCollider.left = rect.left;
+  stickerCollider.top = rect.top;
+  stickerCollider.width = rect.width;
+  stickerCollider.height = rect.height;
+  stickerCollider.gridW = gridW;
+  stickerCollider.gridH = gridH;
+  stickerCollider.alphaMask = alphaMask;
+}
+
+export function clearHeroStickerCollider(): void {
+  stickerCollider.active = false;
+}
+
+export function getHeroStickerCollider(): Readonly<HeroStickerCollider> {
+  return stickerCollider;
+}
+
 function parseHexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '').trim();
   if (clean.length === 3) {

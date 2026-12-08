@@ -1831,8 +1831,12 @@ html.portfolio-v1 body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 12px 24px;
+  min-height: 44px;
+  padding: 11px 22px;
   border-radius: 9999px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
   border: 2px solid var(--maroon);
   background-color: var(--maroon);
   color: var(--alabaster);
@@ -1852,8 +1856,12 @@ html.portfolio-v1 body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 12px 24px;
+  min-height: 44px;
+  padding: 11px 22px;
   border-radius: 9999px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
   border: 2px solid var(--alabaster);
   background-color: var(--alabaster);
   color: var(--maroon);
@@ -2377,8 +2385,26 @@ html.portfolio-v1 body {
   }
 
   .vm-hero-rail-btn {
-    width: 38px;
-    height: 38px;
+    width: 42px;
+    height: 42px;
+  }
+
+  .vm-nav-pill,
+  .vm-profile-circle,
+  .vm-hero-rail {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .vm-nav-pill {
+    scrollbar-width: none;
+  }
+
+  .vm-nav-pill-link {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    min-height: 36px;
   }
 
   .vm-profile-popover {

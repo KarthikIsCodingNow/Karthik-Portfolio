@@ -176,6 +176,19 @@ export function HammerCursorOverlay({
       hammerRuntime.smashing = true;
     };
 
+    const onTouchSync = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t) return;
+      if (!s.seenMove) {
+        s.seenMove = true;
+        lastClientX = t.clientX;
+        lastClientY = t.clientY;
+        setVisible(true);
+      }
+      s.cursorX = t.clientX;
+      s.cursorY = t.clientY;
+    };
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onUnequip?.();
@@ -184,6 +197,8 @@ export function HammerCursorOverlay({
 
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerdown', onDown, { passive: true });
+    window.addEventListener('touchstart', onTouchSync, { passive: true });
+    window.addEventListener('touchmove', onTouchSync, { passive: true });
     window.addEventListener('keydown', onKey);
 
     let rafId = 0;
@@ -363,6 +378,8 @@ export function HammerCursorOverlay({
       hammerRuntime.thrownOut = false;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('touchstart', onTouchSync);
+      window.removeEventListener('touchmove', onTouchSync);
       window.removeEventListener('keydown', onKey);
     };
   }, [active, variant, onUnequip]);
