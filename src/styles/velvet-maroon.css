@@ -1,4 +1,4 @@
-:root {
+html.portfolio-v1 {
   --maroon: #380B12;
   --alabaster: #F5EFEA;
   --accent: #D96B43;
@@ -38,13 +38,13 @@
   --radius-sharp: 0px;
 }
 
-*,
-*::before,
-*::after {
+html.portfolio-v1 *,
+html.portfolio-v1 *::before,
+html.portfolio-v1 *::after {
   box-sizing: border-box;
 }
 
-::selection {
+html.portfolio-v1 ::selection {
   background: var(--accent);
   color: var(--alabaster);
 }
@@ -72,14 +72,14 @@
   color: var(--maroon);
 }
 
-html {
+html.portfolio-v1 {
   background-color: var(--maroon);
   color: var(--alabaster);
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
 }
 
-body {
+html.portfolio-v1 body {
   margin: 0;
   background-color: var(--maroon);
   color: var(--alabaster);
@@ -89,15 +89,15 @@ body {
   overflow-x: clip;
 }
 
-a {
+html.portfolio-v1 a {
   color: inherit;
   text-decoration: none;
 }
 
-button,
-input,
-select,
-textarea {
+html.portfolio-v1 button,
+html.portfolio-v1 input,
+html.portfolio-v1 select,
+html.portfolio-v1 textarea {
   font-family: var(--font-mono);
   letter-spacing: -0.02em;
   border-radius: var(--radius-sharp);

@@ -61,6 +61,75 @@ export interface ResumeInput {
   generatedAt?: Date;
 }
 
+export interface ResumeSummaryJson {
+  projectCount: number;
+  certCount: number;
+  cgpaText: string;
+  generatedAtIso: string;
+  generatedAt: string;
+  profile: {
+    fullName: string;
+    email: string;
+    phone: string;
+    location: string;
+    degree: string;
+    institution: string;
+    graduationYear: string;
+    currentCgpa: number | null;
+    cgpaScale: number;
+    currentSemester: string;
+    objective: string;
+    interInstitution: string;
+    interBoard: string;
+    interStream: string;
+    interScore: string;
+    interYear: string;
+    schoolInstitution: string;
+    schoolBoard: string;
+    schoolScore: string;
+    schoolYear: string;
+  };
+  practice: {
+    role: string;
+    org: string;
+    period: string;
+    summary: string;
+  };
+  links: {
+    githubUrl: string;
+    linkedinUrl: string;
+    websiteUrl: string;
+  };
+  skills: {
+    languages: string;
+    systemsAndWeb: string;
+    aiAndData: string;
+    competitiveProgramming: string;
+  };
+  cgpaHistory: {
+    semesterLabel: string;
+    sgpa: number;
+    cgpa: number;
+    credits: number | null;
+  }[];
+  projects: {
+    title: string;
+    period: string;
+    category: string;
+    summary: string;
+    stack: string;
+    metric: string;
+    repoUrl: string;
+  }[];
+  certificates: {
+    title: string;
+    kind: string;
+    issuer: string;
+    issuedDate: string;
+    credentialId: string;
+  }[];
+}
+
 export interface GeneratedResumeResult {
   latexSource: string;
   createdDateLabel: string;
@@ -301,12 +370,76 @@ export function buildResumeLatex(input: ResumeInput): GeneratedResumeResult {
 
   lines.push('', '\\end{document}', '');
 
-  const summaryJson = JSON.stringify({
+  const summaryPayload: ResumeSummaryJson = {
     projectCount: projects.length,
     certCount: certificates.length,
     cgpaText,
     generatedAtIso: now.toISOString(),
-  });
+    generatedAt: now.toISOString(),
+    profile: {
+      fullName: profile.full_name,
+      email,
+      phone,
+      location: profile.location,
+      degree: profile.degree,
+      institution: profile.institution,
+      graduationYear: profile.graduation_year,
+      currentCgpa: profile.current_cgpa,
+      cgpaScale: profile.cgpa_scale,
+      currentSemester: profile.current_semester,
+      objective: profile.objective,
+      interInstitution: profile.inter_institution,
+      interBoard: profile.inter_board,
+      interStream: profile.inter_stream,
+      interScore: profile.inter_score,
+      interYear: profile.inter_year,
+      schoolInstitution: profile.school_institution,
+      schoolBoard: profile.school_board,
+      schoolScore: profile.school_score,
+      schoolYear: profile.school_year,
+    },
+    practice: {
+      role: customization.internshipTitle || 'AI/ML & Computer Vision Intern',
+      org: customization.internshipMeta || 'Forest Ecology Lab, SRMAP, Amaravati',
+      period: '',
+      summary: customization.internshipSummary || '',
+    },
+    links: {
+      githubUrl: customization.githubUrl || '',
+      linkedinUrl: customization.linkedinUrl || '',
+      websiteUrl: 'https://karthikeyag.vercel.app',
+    },
+    skills: {
+      languages: 'JavaScript, TypeScript, C, Python, Java, HTML5, CSS',
+      systemsAndWeb: 'React, Node.js, Express, PostgreSQL, Neon, SQLite, Vercel, Git/GitHub',
+      aiAndData: 'Machine Learning, Computer Vision, TensorFlow, PyTorch, OpenCV, Algorithms & Data Structures',
+      competitiveProgramming:
+        'India Book of Records (8 levels of Hindi & Sanskrit exams by age 11); National-level Chess, Karate (State 2nd Place), Taekwondo (1st Place AP Inter-School), 10K Endurance Run (8:12/km)',
+    },
+    cgpaHistory: cgpaHistory.map((c) => ({
+      semesterLabel: c.semester_label,
+      sgpa: c.sgpa,
+      cgpa: c.cgpa,
+      credits: c.credits,
+    })),
+    projects: projects.map((p) => ({
+      title: p.title,
+      period: p.period,
+      category: p.category,
+      summary: p.summary,
+      stack: p.stack,
+      metric: p.metric,
+      repoUrl: p.repo_url,
+    })),
+    certificates: certificates.map((c) => ({
+      title: c.title,
+      kind: c.kind,
+      issuer: c.issuer,
+      issuedDate: c.issued_date,
+      credentialId: c.credential_id,
+    })),
+  };
+  const summaryJson = JSON.stringify(summaryPayload);
 
   return {
     latexSource: lines.join('\n'),

@@ -155,6 +155,15 @@ const STATIC_ADMIN_INDEX: StaticSearchEntry[] = [
     categoryTag: 'RESUME',
     keywords: ['resume', 'cv', 'latex', 'tex', 'pdf', 'download', 'maker', 'generate'],
   },
+  {
+    id: 'sec-version',
+    title: 'Portfolio Version Switcher (V1 / V2)',
+    breadcrumb: 'ADMIN › VERSION',
+    description: 'Toggle which portfolio design (V1 Classic Velvet or V2 Studio Vault) is live on your main domain.',
+    targetRoute: '/admin/version',
+    categoryTag: 'VERSION',
+    keywords: ['version', 'v1', 'v2', 'toggle', 'switch', 'design', 'theme', 'live'],
+  },
 ];
 
 export function searchAdminRecommendations(

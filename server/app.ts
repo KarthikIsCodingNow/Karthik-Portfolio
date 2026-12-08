@@ -11,7 +11,11 @@ import { buildAdminRouter } from './routes/admin.js';
 import { buildMediaRouter } from './routes/media.js';
 import { buildRequireAuth } from './middleware/auth.js';
 import { buildPublicRateLimiter } from './middleware/rateLimit.js';
-import { getSiteCustomization } from './utils/customization.js';
+import {
+  getActivePortfolioVersion,
+  getSiteCustomization,
+} from './utils/customization.js';
+import { getSiteCustomizationV2 } from './utils/customizationV2.js';
 import { logInfo } from './logger.js';
 
 export function createApp(db: DbClient, config: AppConfig) {
@@ -88,7 +92,9 @@ export function createApp(db: DbClient, config: AppConfig) {
        FROM projects ORDER BY sort_order ASC, id DESC`
     );
 
+    const activeVersion = await getActivePortfolioVersion(db);
     const customization = await getSiteCustomization(db);
+    const customizationV2 = await getSiteCustomizationV2(db);
 
     const publicResume = await db.queryOne(
       `SELECT id, version_label, created_date_label, latex_source, summary_json, is_public, created_at
@@ -100,11 +106,13 @@ export function createApp(db: DbClient, config: AppConfig) {
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({
+      activeVersion,
       profile,
       cgpaHistory,
       certificates,
       projects,
       customization,
+      customizationV2,
       publicResume: publicResume || null,
     });
   });
@@ -150,9 +158,12 @@ export function createApp(db: DbClient, config: AppConfig) {
       })
     );
 
-    app.get(['/', '/resume', '/admin', '/admin/*splat'], (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    app.get(
+      ['/', '/projects', '/academics', '/credentials', '/skills', '/resume', '/admin', '/admin/*splat'],
+      (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      }
+    );
   }
 
   app.use(errorHandler);

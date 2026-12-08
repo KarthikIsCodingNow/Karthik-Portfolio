@@ -1,0 +1,139 @@
+import '@fontsource/plus-jakarta-sans/400.css';
+import '@fontsource/plus-jakarta-sans/500.css';
+import '@fontsource/plus-jakarta-sans/600.css';
+import '@fontsource/plus-jakarta-sans/700.css';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/500.css';
+import '@fontsource/instrument-serif/400.css';
+import '@fontsource/instrument-serif/400-italic.css';
+import '@fontsource/space-mono/400.css';
+import '@fontsource/space-mono/700.css';
+import './styles/tokens.css';
+import './styles/app.css';
+
+import { useEffect, useState } from 'react';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
+import type { SiteCustomizationConfig } from './shared/customization';
+import { ViscousCursor } from './components/ViscousCursor';
+import { usePortfolioData } from './lib/usePortfolioData';
+import { AcademicsPage } from './pages/AcademicsPage';
+import { AdminPage } from './pages/AdminPage';
+import { CredentialsPage } from './pages/CredentialsPage';
+import { HomePage } from './pages/HomePage';
+import { ProjectsPage } from './pages/ProjectsPage';
+import { ResumePage } from './pages/ResumePage';
+import { SkillsPage } from './pages/SkillsPage';
+
+export interface V2AppProps {
+  activeVersion: 'v1' | 'v2';
+  onVersionSaved: (nextVersion: 'v1' | 'v2') => Promise<void>;
+  onSwitchAdminUi: (ui: 'v1' | 'v2') => void;
+}
+
+function GlobalCursorLayer() {
+  const location = useLocation();
+  const { customization } = usePortfolioData();
+  const [liveConfig, setLiveConfig] = useState<SiteCustomizationConfig>(customization);
+  const [activeSlideId, setActiveSlideId] = useState<string>('bio');
+  const [hammerSuspended, setHammerSuspended] = useState(false);
+
+  useEffect(() => {
+    setLiveConfig(customization);
+  }, [customization]);
+
+  useEffect(() => {
+    const onCustomUpdate = (e: Event) => {
+      const cfg = (e as CustomEvent<SiteCustomizationConfig>).detail;
+      if (cfg) setLiveConfig(cfg);
+    };
+    const onHammerMode = (e: Event) => {
+      setHammerSuspended(Boolean((e as CustomEvent<boolean>).detail));
+    };
+    const onSlideChange = (e: Event) => {
+      const sid = (e as CustomEvent<string>).detail;
+      if (sid) setActiveSlideId(sid);
+    };
+    window.addEventListener('portfolio:customization-updated', onCustomUpdate);
+    window.addEventListener('portfolio:hammer-mode', onHammerMode);
+    window.addEventListener('portfolio:slide-changed', onSlideChange);
+    return () => {
+      window.removeEventListener('portfolio:customization-updated', onCustomUpdate);
+      window.removeEventListener('portfolio:hammer-mode', onHammerMode);
+      window.removeEventListener('portfolio:slide-changed', onSlideChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (location.pathname !== '/') {
+      setHammerSuspended(false);
+    }
+  }, [location.pathname]);
+
+  const effectiveSlide =
+    location.pathname === '/' ? activeSlideId : location.pathname.replace('/', '') || 'bio';
+
+  return (
+    <ViscousCursor
+      enabled={(liveConfig.layout.enableViscousCursor ?? true) && !hammerSuspended}
+      activeSlideId={effectiveSlide}
+      colors={liveConfig.colors}
+    />
+  );
+}
+
+function V2Telemetry() {
+  const location = useLocation();
+  return (
+    <>
+      <Analytics />
+      <SpeedInsights framework="vite" route={location.pathname || '/'} />
+    </>
+  );
+}
+
+export function V2App({
+  activeVersion,
+  onVersionSaved,
+  onSwitchAdminUi,
+}: V2AppProps) {
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.remove('portfolio-v1');
+    root.classList.add('portfolio-v2');
+    document.title = 'Karthikeya Ganugula — Engineering & Systems';
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (icon) icon.href = '/favicon.svg';
+    return () => {
+      root.classList.remove('portfolio-v2', 'has-viscous-cursor');
+    };
+  }, []);
+
+  return (
+    <BrowserRouter>
+      <V2Telemetry />
+      <GlobalCursorLayer />
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/academics" element={<AcademicsPage />} />
+        <Route path="/credentials" element={<CredentialsPage />} />
+        <Route path="/skills" element={<SkillsPage />} />
+        <Route path="/resume" element={<ResumePage />} />
+        <Route
+          path="/admin/*"
+          element={
+            <AdminPage
+              activeVersion={activeVersion}
+              onVersionSaved={onVersionSaved}
+              onSwitchAdminUi={onSwitchAdminUi}
+            />
+          }
+        />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default V2App;

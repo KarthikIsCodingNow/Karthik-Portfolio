@@ -2,6 +2,7 @@ import { DbClient } from './client.js';
 import { hashPassword } from '../utils/crypto.js';
 import { strongPasswordSchema } from '../utils/validation.js';
 import { DEFAULT_CUSTOMIZATION } from '../utils/customization.js';
+import { DEFAULT_SITE_CUSTOMIZATION_V2 } from '../utils/customizationV2.js';
 import { logInfo } from '../logger.js';
 
 export async function ensureInitialAdminFromEnv(db: DbClient): Promise<number> {
@@ -226,14 +227,35 @@ export async function seedPortfolioIfEmpty(
     }
   }
 
-  const customCount = await db.queryOne<{ count: number | string }>(
-    'SELECT COUNT(*) AS count FROM site_customization'
+  const customV1Count = await db.queryOne<{ count: number | string }>(
+    "SELECT COUNT(*) AS count FROM site_customization WHERE version = 'v1'"
   );
 
-  if (Number(customCount?.count || 0) === 0) {
+  if (Number(customV1Count?.count || 0) === 0) {
     await db.execute(
-      'INSERT INTO site_customization (owner_id, config_json) VALUES (?, ?)',
+      "INSERT INTO site_customization (owner_id, version, config_json) VALUES (?, 'v1', ?)",
       [ownerId, JSON.stringify(DEFAULT_CUSTOMIZATION)]
+    );
+  }
+
+  const customV2Count = await db.queryOne<{ count: number | string }>(
+    "SELECT COUNT(*) AS count FROM site_customization WHERE version = 'v2'"
+  );
+
+  if (Number(customV2Count?.count || 0) === 0) {
+    await db.execute(
+      "INSERT INTO site_customization (owner_id, version, config_json) VALUES (?, 'v2', ?)",
+      [ownerId, JSON.stringify(DEFAULT_SITE_CUSTOMIZATION_V2)]
+    );
+  }
+
+  const settingsCount = await db.queryOne<{ count: number | string }>(
+    'SELECT COUNT(*) AS count FROM site_settings WHERE id = 1'
+  );
+
+  if (Number(settingsCount?.count || 0) === 0) {
+    await db.execute(
+      "INSERT INTO site_settings (id, active_version) VALUES (1, 'v1')"
     );
   }
 }

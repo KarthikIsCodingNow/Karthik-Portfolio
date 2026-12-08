@@ -40,10 +40,15 @@ export const totpCodeSchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, 'MFA code must be 6 digits'),
 });
 
-export const mfaDisableSchema = z.object({
-  currentPassword: z.string().min(1).max(128),
-  code: z.string().trim().regex(/^\d{6}$/, 'MFA code must be 6 digits'),
-});
+export const mfaDisableSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(128).optional(),
+    password: z.string().min(1).max(128).optional(),
+    code: z.string().trim().regex(/^\d{6}$/, 'MFA code must be 6 digits'),
+  })
+  .refine((data) => Boolean(data.currentPassword || data.password), {
+    message: 'Current password is required.',
+  });
 
 export const resetRequestSchema = z.object({
   email: z.string().trim().email().max(254),
@@ -60,11 +65,18 @@ export const changePasswordSchema = z.object({
 });
 
 export const profileUpdateSchema = z.object({
+  fullName: z.string().trim().min(1).max(120).optional(),
+  email: z.string().trim().email().max(254).optional(),
+  phone: z.string().trim().max(40).optional(),
+  location: z.string().trim().max(120).optional(),
+  degree: z.string().trim().min(1).max(160).optional(),
+  institution: z.string().trim().min(1).max(200).optional(),
+  graduationYear: z.string().trim().min(1).max(24).optional(),
   currentCgpa: z.coerce.number().min(0).max(10).nullable().optional(),
-  cgpaScale: z.coerce.number().min(4).max(10).default(10),
-  currentSemester: z.string().trim().min(1).max(60),
-  availabilityStatus: z.string().trim().min(1).max(160),
-  objective: z.string().trim().min(10).max(1200),
+  cgpaScale: z.coerce.number().min(4).max(10).optional(),
+  currentSemester: z.string().trim().min(1).max(60).optional(),
+  availabilityStatus: z.string().trim().min(1).max(160).optional(),
+  objective: z.string().trim().min(10).max(1200).optional(),
   interInstitution: z.string().trim().min(1).max(120).optional(),
   interBoard: z.string().trim().min(1).max(120).optional(),
   interStream: z.string().trim().min(1).max(80).optional(),
@@ -80,20 +92,20 @@ export const cgpaEntrySchema = z.object({
   semesterLabel: z.string().trim().min(1).max(60),
   sgpa: z.coerce.number().min(0).max(10),
   cgpa: z.coerce.number().min(0).max(10),
-  credits: z.coerce.number().int().min(1).max(60).optional(),
-  recordedDate: z.string().trim().min(4).max(32),
+  credits: z.coerce.number().int().min(1).max(60).nullable().optional(),
+  recordedDate: z.string().trim().max(32).default(''),
   notes: z.string().trim().max(300).default(''),
 });
 
 export const certificateCreateSchema = z.object({
-  title: z.string().trim().min(2).max(160),
+  title: z.string().trim().min(2).max(180),
   kind: z.enum(['certificate', 'badge']),
-  issuer: z.string().trim().min(2).max(120),
-  issuedDate: z.string().trim().min(3).max(40),
+  issuer: z.string().trim().min(2).max(160),
+  issuedDate: z.string().trim().min(2).max(60),
   credentialId: z.string().trim().max(120).default(''),
   credentialUrl: safeHttpUrlSchema.default(''),
-  description: z.string().trim().max(600).default(''),
-  skills: z.string().trim().max(240).default(''),
+  description: z.string().trim().max(1000).default(''),
+  skills: z.string().trim().max(400).default(''),
 });
 
 export const certificateUpdateSchema = certificateCreateSchema.extend({
@@ -102,17 +114,21 @@ export const certificateUpdateSchema = certificateCreateSchema.extend({
 });
 
 export const projectCreateSchema = z.object({
-  title: z.string().trim().min(2).max(160),
-  period: z.string().trim().min(2).max(60),
-  category: z.string().trim().min(2).max(60),
-  summary: z.string().trim().min(10).max(900),
-  stack: z.string().trim().min(2).max(200),
-  metric: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(2).max(180),
+  period: z.string().trim().max(60).default(''),
+  category: z.string().trim().max(120).default(''),
+  summary: z.string().trim().min(10).max(1500),
+  stack: z.string().trim().max(400).default(''),
+  metric: z.string().trim().max(240).default(''),
   repoUrl: safeHttpUrlSchema.default(''),
 });
 
 export const projectUpdateSchema = projectCreateSchema.extend({
   removeImage: z.enum(['true', 'false']).optional(),
+});
+
+export const siteVersionSchema = z.object({
+  activeVersion: z.enum(['v1', 'v2']),
 });
 
 export const siteAssetKindSchema = z.object({

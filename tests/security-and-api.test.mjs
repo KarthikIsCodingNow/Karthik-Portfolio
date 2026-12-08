@@ -1133,3 +1133,143 @@ test('PostgreSQL placeholder converter ignores ? inside single-quoted literals',
   );
   assert.equal(pgSql, "SELECT * FROM t WHERE note = 'why?' AND a = $1 AND b = $2");
 });
+
+test('Portfolio version switcher, V1/V2 customization isolation, and V2 snake_case profile patch', async () => {
+  const ctx = await createTestServer(false);
+  try {
+    // 1. Unauthenticated version toggle is blocked
+    const unauthVerRes = await fetch(`${ctx.baseUrl}/api/admin/version`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ activeVersion: 'v2' }),
+    });
+    assert.equal(unauthVerRes.status, 401);
+
+    // 2. Public feed initially defaults to v1 with both V1 and V2 configs present
+    const initFeed = await (await fetch(`${ctx.baseUrl}/data/portfolio.json`)).json();
+    assert.equal(initFeed.activeVersion, 'v1');
+    assert.equal(initFeed.customization.primaryBg, '#380B12');
+    assert.equal(initFeed.customizationV2.themePreset, 'studio-gallery');
+
+    // 3. Authenticate admin
+    const csrfRes = await fetch(`${ctx.baseUrl}/api/auth/csrf`);
+    const { csrfToken } = await csrfRes.json();
+    let cookieJar = mergeCookies('', csrfRes.headers.getSetCookie());
+
+    const loginRes = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        email: 'karthikeyaganugula07@gmail.com',
+        password: 'StrongPass!2026#Test',
+      }),
+    });
+    assert.equal(loginRes.status, 200);
+    const loginBody = await loginRes.json();
+    const activeCsrf = loginBody.csrfToken;
+    cookieJar = mergeCookies(cookieJar, loginRes.headers.getSetCookie());
+
+    // 4. Missing CSRF rejected on version switch
+    const noCsrfVer = await fetch(`${ctx.baseUrl}/api/admin/version`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({ activeVersion: 'v2' }),
+    });
+    assert.equal(noCsrfVer.status, 403);
+
+    // 5. Switch live version to v2 and verify public feed + overview
+    const switchV2 = await fetch(`${ctx.baseUrl}/api/admin/version`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({ activeVersion: 'v2' }),
+    });
+    assert.equal(switchV2.status, 200);
+    assert.equal((await switchV2.json()).activeVersion, 'v2');
+
+    const v2Feed = await (await fetch(`${ctx.baseUrl}/data/portfolio.json`)).json();
+    assert.equal(v2Feed.activeVersion, 'v2');
+
+    // 6. Save V2 customization and verify V1 customization remains untouched
+    const updatedV2Config = {
+      ...initFeed.customizationV2,
+      themePreset: 'nocturne-dark',
+      colors: {
+        ...initFeed.customizationV2.colors,
+        bgColor: '#161616',
+        surfaceColor: '#1c1c1c',
+      },
+    };
+    const saveV2Res = await fetch(`${ctx.baseUrl}/api/admin/v2/customization`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify(updatedV2Config),
+    });
+    assert.equal(saveV2Res.status, 200);
+
+    const afterV2SaveFeed = await (await fetch(`${ctx.baseUrl}/data/portfolio.json`)).json();
+    assert.equal(afterV2SaveFeed.customization.primaryBg, '#380B12');
+    assert.equal(afterV2SaveFeed.customizationV2.themePreset, 'nocturne-dark');
+
+    // 7. V2 snake_case partial profile update works without clobbering other fields
+    const snakeProfileRes = await fetch(`${ctx.baseUrl}/api/admin/profile`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({
+        current_cgpa: 9.42,
+        availability_status: 'Updated via V2 Admin',
+      }),
+    });
+    assert.equal(snakeProfileRes.status, 200);
+
+    const afterProfileFeed = await (await fetch(`${ctx.baseUrl}/data/portfolio.json`)).json();
+    assert.equal(afterProfileFeed.profile.current_cgpa, 9.42);
+    assert.equal(afterProfileFeed.profile.availability_status, 'Updated via V2 Admin');
+
+    // 8. Reset V2 customization & switch back to v1
+    const resetV2Res = await fetch(`${ctx.baseUrl}/api/admin/v2/customization/reset`, {
+      method: 'POST',
+      headers: {
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+    });
+    assert.equal(resetV2Res.status, 200);
+
+    const switchV1 = await fetch(`${ctx.baseUrl}/api/admin/version`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': activeCsrf,
+        Cookie: cookieJar,
+      },
+      body: JSON.stringify({ activeVersion: 'v1' }),
+    });
+    assert.equal(switchV1.status, 200);
+
+    const finalFeed = await (await fetch(`${ctx.baseUrl}/data/portfolio.json`)).json();
+    assert.equal(finalFeed.activeVersion, 'v1');
+    assert.equal(finalFeed.customizationV2.themePreset, 'studio-gallery');
+    assert.equal(finalFeed.customization.primaryBg, '#380B12');
+  } finally {
+    await ctx.close();
+  }
+});

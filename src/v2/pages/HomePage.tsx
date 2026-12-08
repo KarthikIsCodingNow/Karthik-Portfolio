@@ -1,0 +1,2160 @@
+import {
+  animate,
+  AnimatePresence,
+  motion,
+  MotionConfig,
+  useMotionValue,
+  useMotionValueEvent,
+  useScroll,
+  useSpring,
+  useTransform,
+  type MotionValue,
+} from 'framer-motion';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  DEFAULT_SLIDE_ORDER,
+  type CustomSlideItem,
+  type SlideId,
+  type SlideMetaConfig,
+} from '../shared/customization';
+import { BackgroundSpheresCanvas } from '../components/BackgroundSpheresCanvas';
+import { LinkedInBrandIcon } from '../components/BrandIcons';
+import { HammerCursorOverlay } from '../components/HammerCursorOverlay';
+import { Minimap } from '../components/Minimap';
+import { OniBossBattle } from '../components/OniBossBattle';
+import { PixelBitmapIcon } from '../components/PixelBitmapIcon';
+import { PullStringSwitch } from '../components/PullStringSwitch';
+import { RotaryDialModal, type RotaryDialItem } from '../components/RotaryDialModal';
+import { SlideIconGlyph, SlidePresetDecoration } from '../components/SlideVisualDecoration';
+import { Tub3DIntroCanvas } from '../components/Tub3DIntroCanvas';
+import { WeatherEffectsOverlay } from '../components/WeatherEffectsOverlay';
+import { buildThemeOutlinedDataUrl, loadProcessedBossSprite } from '../lib/bossSprites';
+import { ensureIconContrast } from '../lib/contrastColor';
+import { applyCustomizationTokens, DEFAULT_SITE_CUSTOMIZATION } from '../lib/customization';
+import { applyMagneticDetent1D, applyRubberBand } from '../lib/physicalResistance';
+import type { PortfolioDataResponse } from '../lib/types';
+
+const SCROLL_PER_STEP = 744;
+
+function clamp(val: number, range: [number, number]): number {
+  const [min, max] = range;
+  return Math.min(Math.max(val, min), max);
+}
+
+function ClipReveal({
+  children,
+  delay = 0,
+  y = 100,
+  variant,
+}: {
+  children: ReactNode;
+  delay?: number;
+  y?: number;
+  variant?: 'offset';
+}) {
+  return (
+    <motion.span className="folio-clip-reveal" data-variant={variant}>
+      <motion.span
+        initial={{ y }}
+        animate={{ y: 0 }}
+        transition={{
+          y: {
+            type: 'spring',
+            stiffness: 240,
+            damping: 32,
+            mass: 0.1,
+            restSpeed: 1e-4,
+            restDelta: 1e-4,
+            delay: delay ? delay + 0.2 : 0.2,
+          },
+        }}
+      >
+        {children}
+      </motion.span>
+    </motion.span>
+  );
+}
+
+interface TurntableSlotProps {
+  slotIndex: number;
+  activeIndex: MotionValue<number>;
+  stageScale: MotionValue<number>;
+  turntableRadius: number;
+  thetaStep: number;
+  cardWidth: number;
+  cardHeight: number;
+  variant?: 'default' | 'main' | 'slide';
+  label?: string;
+  color?: string;
+  slideMeta?: SlideMetaConfig;
+  isFinale?: boolean;
+  fullscreenAll?: boolean;
+  onFocusFrame?: (slotIndex: number) => void;
+  onActivate?: () => void;
+  slideMultiplier?: number;
+  children: ReactNode;
+}
+
+function TurntableSlot({
+  slotIndex,
+  activeIndex,
+  stageScale,
+  turntableRadius,
+  thetaStep,
+  cardWidth,
+  cardHeight,
+  variant = 'default',
+  label,
+  color,
+  slideMeta,
+  isFinale = false,
+  fullscreenAll = false,
+  onFocusFrame,
+  onActivate,
+  slideMultiplier = 1,
+  children,
+}: TurntableSlotProps) {
+  const x = useTransform(activeIndex, (curr) => {
+    const theta = (slotIndex - curr) * thetaStep;
+    return turntableRadius * Math.sin(theta);
+  });
+
+  const y = useTransform(activeIndex, (curr) => {
+    const theta = (slotIndex - curr) * thetaStep;
+    return turntableRadius * (1 - Math.cos(theta));
+  });
+
+  const rotate = useTransform(activeIndex, (curr) => {
+    const theta = (slotIndex - curr) * thetaStep;
+    return (theta * 180) / Math.PI;
+  });
+
+  const opacity = useTransform(activeIndex, (curr) => {
+    const absTheta = Math.abs((slotIndex - curr) * thetaStep);
+    if (absTheta <= 1.25) return 1;
+    if (absTheta >= 1.7) return 0;
+    return 1 - (absTheta - 1.25) / (1.7 - 1.25);
+  });
+
+  const zIndex = useTransform(activeIndex, (curr) =>
+    Math.round(50 - Math.abs(slotIndex - curr) * 5)
+  );
+
+  const inverseScale = useTransform(stageScale, (s) => 1 / s);
+  const labelTop = useTransform(stageScale, (s) => -28 / s);
+
+  // Dolly-Zoom Physics:
+  // As the card turns off-center, the card shrinks while text scales up dramatically;
+  // As the card settles into viewer POV, the card magnifies while text zooms down cleanly to 1.0 full legibility!
+  const dollyScale = useTransform(activeIndex, (curr) => {
+    const dist = clamp(Math.abs(curr - slotIndex), [0, 0.72]);
+    const t = Math.sin((dist / 0.72) * (Math.PI / 2));
+    return 1 + t * 0.85 * slideMultiplier;
+  });
+
+  const dollyX = useTransform(activeIndex, (curr) => {
+    const delta = slotIndex - curr;
+    return delta * 150 * slideMultiplier;
+  });
+
+  const handleClick = () => {
+    const curr = activeIndex.get();
+    if (Math.abs(curr - slotIndex) > 0.35) {
+      onFocusFrame?.(slotIndex);
+      return;
+    }
+    onActivate?.();
+  };
+
+  const displayLabel = slideMeta?.label?.trim() || label;
+  const resolvedSurfaceColor = slideMeta?.bgColor?.trim() || color;
+  const finaleLabelOpacity = useTransform(activeIndex, (curr) => {
+    if (!isFinale && !fullscreenAll) return 1;
+    const dist = Math.abs(curr - slotIndex);
+    return dist < 0.25 ? clamp(dist / 0.25, [0, 1]) : 1;
+  });
+
+  const innerContent = (
+    <>
+      {displayLabel && (
+        <motion.div
+          className="folio-label"
+          style={{ scale: inverseScale, top: labelTop, opacity: finaleLabelOpacity }}
+        >
+          {displayLabel}
+        </motion.div>
+      )}
+      <div
+        className="folio-sheet-surface"
+        data-sheet="true"
+        style={resolvedSurfaceColor ? { background: resolvedSurfaceColor } : undefined}
+        onFocus={() => onFocusFrame?.(slotIndex)}
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        <SlidePresetDecoration
+          element={slideMeta?.element}
+          accentColor={slideMeta?.accentColor || 'var(--color-accent)'}
+        />
+        {slideMeta?.icon && slideMeta.icon !== 'none' && (
+          <div style={{ position: 'absolute', top: 32, left: 38, zIndex: 4, pointerEvents: 'none' }}>
+            <SlideIconGlyph
+              icon={slideMeta.icon}
+              size={34}
+              color={slideMeta.accentColor || 'var(--color-ink)'}
+            />
+          </div>
+        )}
+        {variant === 'slide' ? (
+          <motion.div
+            className="folio-contents"
+            style={{ justifyContent: 'center', scale: dollyScale, x: dollyX }}
+          >
+            {children}
+          </motion.div>
+        ) : (
+          children
+        )}
+      </div>
+    </>
+  );
+
+  if (onActivate) {
+    return (
+      <motion.div
+        className="folio-turntable-slot"
+        style={{ x, y, rotate, opacity, zIndex, width: cardWidth, height: cardHeight }}
+      >
+        <button
+          type="button"
+          className="folio-frame"
+          data-variant={variant}
+          style={{
+            width: cardWidth,
+            height: cardHeight,
+            background: 'none',
+            border: 'none',
+            padding: 0,
+            textAlign: 'left',
+            cursor: 'pointer',
+          }}
+          aria-label={label}
+          onClick={handleClick}
+          onFocus={() => onFocusFrame?.(slotIndex)}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {innerContent}
+        </button>
+      </motion.div>
+    );
+  }
+
+  return (
+    <motion.div
+      className="folio-turntable-slot"
+      style={{ x, y, rotate, opacity, zIndex, width: cardWidth, height: cardHeight }}
+    >
+      <div
+        className="folio-frame"
+        data-variant={variant}
+        style={{ width: cardWidth, height: cardHeight }}
+        onClick={() => {
+          const curr = activeIndex.get();
+          if (Math.abs(curr - slotIndex) > 0.35) onFocusFrame?.(slotIndex);
+        }}
+      >
+        {innerContent}
+      </div>
+    </motion.div>
+  );
+}
+
+function ContactCorner({
+  label,
+  icon,
+  position,
+  href,
+}: {
+  label: string;
+  icon: ReactNode;
+  position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  href: string;
+}) {
+  const [hovered, setHovered] = useState(false);
+
+  const innerStack = (
+    <div className="folio-corner-stack" aria-hidden="true">
+      <MotionConfig transition={{ type: 'spring', stiffness: 280, damping: 32 }}>
+        <motion.span animate={{ y: hovered ? -78 : 0, opacity: hovered ? 0 : 1 }}>
+          {icon}
+        </motion.span>
+        <motion.span animate={{ y: hovered ? 0 : 78, opacity: hovered ? 1 : 0 }}>
+          {label}
+        </motion.span>
+      </MotionConfig>
+    </div>
+  );
+
+  if (!href) {
+    return (
+      <span
+        data-position={position}
+        className="folio-corner-link"
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        title={`Configure ${label} URL in /admin`}
+        aria-label={label}
+      >
+        {innerStack}
+      </span>
+    );
+  }
+  return (
+    <a
+      href={href}
+      data-position={position}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="folio-corner-link"
+      aria-label={label}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={() => setHovered(false)}
+    >
+      {innerStack}
+    </a>
+  );
+}
+
+function FinaleFloatItem({
+  label,
+  icon,
+  delaySec = 0,
+  href,
+  onClick,
+}: {
+  label: string;
+  icon: ReactNode;
+  delaySec?: number;
+  href?: string;
+  onClick?: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const content = (
+    <div className="finale-pill-stack">
+      <MotionConfig transition={{ type: 'spring', stiffness: 300, damping: 30 }}>
+        <motion.span animate={{ y: hovered ? -44 : 0, opacity: hovered ? 0 : 1 }}>
+          {icon}
+        </motion.span>
+        <motion.span animate={{ y: hovered ? 0 : 44, opacity: hovered ? 1 : 0 }}>
+          {label}
+        </motion.span>
+      </MotionConfig>
+    </div>
+  );
+
+  if (href) {
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="finale-float-pill"
+        aria-label={label}
+        style={{ animationDelay: `${delaySec}s` }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onFocus={() => setHovered(true)}
+        onBlur={() => setHovered(false)}
+      >
+        {content}
+      </a>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className="finale-float-pill"
+      aria-label={label}
+      style={{ animationDelay: `${delaySec}s` }}
+      onClick={onClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={() => setHovered(false)}
+    >
+      {content}
+    </button>
+  );
+}
+
+export function HomePage() {
+  const [data, setData] = useState<PortfolioDataResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [cancelAnimation, setCancelAnimation] = useState(false);
+  const [maxScroll, setMaxScroll] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const [emailHovered, setEmailHovered] = useState(false);
+  const [phoneCopiedMsg, setPhoneCopiedMsg] = useState('');
+  const [policyOpen, setPolicyOpen] = useState(false);
+  const [rotaryTarget, setRotaryTarget] = useState<{
+    title: string;
+    route?: string;
+    items: RotaryDialItem[];
+  } | null>(null);
+
+  // 3D Darkroom Tub + Pull String Intro state
+  const [introActive, setIntroActive] = useState(true);
+  const [introLaunching, setIntroLaunching] = useState(false);
+  const [roomLit, setRoomLit] = useState(false);
+  const [burstNonce, setBurstNonce] = useState(0);
+  const [resetShardsNonce, setResetShardsNonce] = useState(0);
+  const [hammerActive, setHammerActive] = useState(false);
+  const [hammerStartPos, setHammerStartPos] = useState<{ x: number; y: number } | null>(null);
+  const [foundHammer, setFoundHammer] = useState(false);
+  const [defeatedOni, setDefeatedOni] = useState(false);
+  const [bossFightOpen, setBossFightOpen] = useState(false);
+  const [bossBlackout, setBossBlackout] = useState(false);
+  const [roamerSpot, setRoamerSpot] = useState<
+    'top-right' | 'left-mid' | 'right-mid' | 'bottom-right' | 'top-left' | 'bottom-left'
+  >('top-right');
+  const [roamerVisible, setRoamerVisible] = useState(false);
+  const [roamerHammerUrl, setRoamerHammerUrl] = useState('/bossfight/hammer_normal.png');
+  const [activeSlideId, setActiveSlideId] = useState<string>('bio');
+
+  const rootRef = useRef<HTMLElement | null>(null);
+  const centerRattleRef = useRef<HTMLDivElement | null>(null);
+  const darkVeilRef = useRef<HTMLDivElement | null>(null);
+  const introTimerRef = useRef<number | undefined>(undefined);
+  const introCooldownUntilRef = useRef<number>(0);
+  const wheelActiveRef = useRef(false);
+  const snapAnimRef = useRef<{ stop: () => void } | null>(null);
+  const snapTimerRef = useRef<number | undefined>(undefined);
+  const isProgrammaticSnapRef = useRef(false);
+  const baseScaleRef = useRef(0.68);
+  const emailBtnRef = useRef<HTMLButtonElement | null>(null);
+  const overscrollAccumRef = useRef(0);
+  const overscrollValue = useMotionValue(0);
+  const overscrollAnimRef = useRef<{ stop: () => void } | null>(null);
+  const scrollVelRef = useRef({ lastPos: 0, lastTs: 0, velPxPerFrame: 0 });
+  const stageSwipeRef = useRef({
+    active: false,
+    dragging: false,
+    startX: 0,
+    startScroll: 0,
+    lastX: 0,
+    lastTs: 0,
+    velPxPerSec: 0,
+  });
+
+  const customization = data?.customization ?? DEFAULT_SITE_CUSTOMIZATION;
+  const profile = data?.profile;
+  const projects = data?.projects ?? [];
+  const certificates = data?.certificates ?? [];
+  const cgpaHistory = data?.cgpaHistory ?? [];
+
+  const slideOrder: SlideId[] =
+    customization.layout.slideOrder?.length >= 2
+      ? customization.layout.slideOrder
+      : DEFAULT_SLIDE_ORDER;
+  const customSlidesMap = useMemo(() => {
+    const m = new Map<string, CustomSlideItem>();
+    for (const cs of customization.layout.customSlides ?? []) {
+      m.set(cs.id, cs);
+    }
+    return m;
+  }, [customization.layout.customSlides]);
+
+  const totalFrames = slideOrder.length;
+  const turntableRadius = customization.layout.turntableRadius || 2400;
+  const thetaStep = ((customization.layout.turntableAngleDeg || 32) * Math.PI) / 180;
+  const turntableStiffness = customization.layout.turntableStiffness || 260;
+  const turnZoomRatio = customization.layout.turnZoomRatio || 0.78;
+  const magneticSnap = customization.layout.magneticSnap ?? true;
+  const cardWidth = customization.layout.cardWidth || 1200;
+  const cardHeight = customization.layout.cardHeight || 720;
+  const enableLandingIntro = customization.layout.enableLandingIntro ?? true;
+  const fullscreenSlides = customization.layout.fullscreenSlides ?? false;
+  const slideFocusZoomPct = clamp(
+    customization.layout.slideFocusZoomPct ?? (fullscreenSlides ? 100 : 74),
+    [55, 100]
+  );
+  const isNearFullscreen = slideFocusZoomPct >= 94;
+  const getSettledScale = (base: number, fullScreenScale: number) => {
+    const t = clamp((slideFocusZoomPct - 55) / 45, [0, 1]);
+    const compactScale = customization.layout.enablePhysicsBalls ? base * 0.96 : base * 0.9;
+    return compactScale + (fullScreenScale - compactScale) * t;
+  };
+  const tubSides = customization.layout.tubSides ?? totalFrames;
+
+  const stageScale = useSpring(0.7, { stiffness: 420, damping: 36, mass: 0.35 });
+  const rawIndex = useMotionValue(0);
+  const activeIndex = useSpring(rawIndex, {
+    stiffness: turntableStiffness,
+    damping: 32,
+    mass: 0.35,
+  });
+  const scrollProgress = useMotionValue(0);
+  const trackerX = useMotionValue(0);
+  const { scrollY } = useScroll();
+
+  useEffect(() => {
+    let active = true;
+    fetch('/data/portfolio.json')
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Failed to load portfolio feed');
+        return (await res.json()) as PortfolioDataResponse;
+      })
+      .then((payload) => {
+        if (!active) return;
+        const resolvedCustom = payload.customizationV2 ?? payload.customization;
+        const normalizedPayload: PortfolioDataResponse = {
+          ...payload,
+          customization: resolvedCustom,
+        };
+        setData(normalizedPayload);
+        applyCustomizationTokens(resolvedCustom);
+        if (resolvedCustom.layout.enableLandingIntro === false) {
+          setIntroActive(false);
+        }
+      })
+      .catch(() => {
+        if (active) applyCustomizationTokens(DEFAULT_SITE_CUSTOMIZATION);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const triggerIntroExit = () => {
+    if (!introActive || introLaunching) return;
+    setIntroLaunching(true);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    rawIndex.jump(0);
+    activeIndex.jump(0);
+    scrollProgress.jump(0);
+    trackerX.jump(0);
+    introCooldownUntilRef.current = performance.now() + 920;
+
+    window.clearTimeout(introTimerRef.current);
+    introTimerRef.current = window.setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      rawIndex.jump(0);
+      activeIndex.jump(0);
+      scrollProgress.jump(0);
+      trackerX.jump(0);
+      setIntroActive(false);
+      setIntroLaunching(false);
+      setBurstNonce((n) => n + 1);
+      const fullScreenScale = Math.max(
+        window.innerWidth / cardWidth,
+        window.innerHeight / cardHeight
+      );
+      stageScale.set(getSettledScale(baseScaleRef.current, fullScreenScale));
+    }, 360);
+  };
+
+  const tickCount = customization.layout.physicsBallCount || 18;
+  const maxTrackPx = Math.max(20, (tickCount - 1) * 10 - 12);
+
+  // Sideways & vertical wheel support + boundary rubber-banding + pointer stage drag
+  useEffect(() => {
+    let wheelIdleTimer: number | undefined;
+
+    const springBackOverscroll = (boundaryIdx: number, releaseVelPxPerSec = 0) => {
+      if (Math.abs(overscrollValue.get()) < 0.5 && Math.abs(overscrollAccumRef.current) < 0.5) {
+        overscrollAccumRef.current = 0;
+        overscrollValue.set(0);
+        return;
+      }
+      overscrollAnimRef.current?.stop();
+      overscrollAccumRef.current = 0;
+      overscrollAnimRef.current = animate(overscrollValue, 0, {
+        type: 'spring',
+        stiffness: 350,
+        damping: 32,
+        mass: 1,
+        velocity: Math.max(-2200, Math.min(2200, releaseVelPxPerSec)),
+        onUpdate: (v) => {
+          rawIndex.set(boundaryIdx + v / SCROLL_PER_STEP);
+        },
+      });
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (rotaryTarget || bossFightOpen) return;
+
+      if (introActive || performance.now() < introCooldownUntilRef.current) {
+        if (Math.abs(e.deltaY) > 2 || Math.abs(e.deltaX) > 2) {
+          e.preventDefault();
+          if (introActive) triggerIntroExit();
+          window.scrollTo({ top: 0, behavior: 'auto' });
+          rawIndex.jump(0);
+        }
+        return;
+      }
+
+      wheelActiveRef.current = true;
+      isProgrammaticSnapRef.current = false;
+      snapAnimRef.current?.stop();
+      overscrollAnimRef.current?.stop();
+
+      const primaryDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const curPos = window.scrollY;
+      const atMinBound = curPos <= 1 && primaryDelta < 0;
+      const atMaxBound = maxScroll > 0 && curPos >= maxScroll - 1 && primaryDelta > 0;
+
+      if (atMinBound || atMaxBound) {
+        e.preventDefault();
+        overscrollAccumRef.current += primaryDelta * 0.45;
+        const damped = applyRubberBand(overscrollAccumRef.current, 115, 0.55);
+        overscrollValue.set(damped);
+        const boundIdx = atMaxBound ? totalFrames - 1 : 0;
+        rawIndex.set(boundIdx + damped / SCROLL_PER_STEP);
+      } else {
+        overscrollAccumRef.current = 0;
+        overscrollValue.set(0);
+        // Translate sideways scrolling (deltaX) into vertical scrollTop
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 0.5) {
+          e.preventDefault();
+          window.scrollBy({ top: e.deltaX, behavior: 'auto' });
+        }
+      }
+
+      window.clearTimeout(wheelIdleTimer);
+      wheelIdleTimer = window.setTimeout(() => {
+        wheelActiveRef.current = false;
+        if (Math.abs(overscrollValue.get()) > 0.5) {
+          const boundIdx = window.scrollY >= maxScroll - 1 ? totalFrames - 1 : 0;
+          springBackOverscroll(boundIdx, 0);
+        }
+      }, 115);
+    };
+
+    const onStagePointerMove = (e: PointerEvent) => {
+      const st = stageSwipeRef.current;
+      if (!st.active || rotaryTarget || bossFightOpen || introActive) return;
+
+      const now = performance.now();
+      const dtSec = Math.max(0.005, (now - st.lastTs) / 1000);
+      st.velPxPerSec = ((st.lastX - e.clientX) / dtSec) * 0.9;
+      st.lastX = e.clientX;
+      st.lastTs = now;
+
+      const dx = st.startX - e.clientX;
+      if (!st.dragging && Math.abs(dx) > 10) {
+        st.dragging = true;
+      }
+      if (!st.dragging) return;
+
+      const rawScrollTarget = st.startScroll + dx * 1.45;
+      if (rawScrollTarget < 0) {
+        document.documentElement.scrollTop = 0;
+        const damped = applyRubberBand(rawScrollTarget * 0.55, 115, 0.55);
+        overscrollAccumRef.current = rawScrollTarget * 0.55;
+        overscrollValue.set(damped);
+        rawIndex.set(damped / SCROLL_PER_STEP);
+      } else if (rawScrollTarget > maxScroll) {
+        document.documentElement.scrollTop = maxScroll;
+        const excess = (rawScrollTarget - maxScroll) * 0.55;
+        const damped = applyRubberBand(excess, 115, 0.55);
+        overscrollAccumRef.current = excess;
+        overscrollValue.set(damped);
+        rawIndex.set(totalFrames - 1 + damped / SCROLL_PER_STEP);
+      } else {
+        overscrollAccumRef.current = 0;
+        overscrollValue.set(0);
+        document.documentElement.scrollTop = rawScrollTarget;
+      }
+    };
+
+    const onStagePointerUp = () => {
+      const st = stageSwipeRef.current;
+      if (!st.active) return;
+      const wasDragging = st.dragging;
+      const releaseVel = st.velPxPerSec;
+      st.active = false;
+      st.dragging = false;
+      if (!wasDragging) return;
+
+      if (Math.abs(overscrollValue.get()) > 0.5) {
+        const boundIdx = window.scrollY >= maxScroll - 1 ? totalFrames - 1 : 0;
+        springBackOverscroll(boundIdx, releaseVel);
+      }
+    };
+
+    const onTouchMove = () => {
+      if (introActive) triggerIntroExit();
+    };
+    const onIntroKey = (e: KeyboardEvent) => {
+      if (!introActive) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        triggerIntroExit();
+      }
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('pointermove', onStagePointerMove, { passive: true });
+    window.addEventListener('pointerup', onStagePointerUp);
+    window.addEventListener('pointercancel', onStagePointerUp);
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('keydown', onIntroKey);
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('pointermove', onStagePointerMove);
+      window.removeEventListener('pointerup', onStagePointerUp);
+      window.removeEventListener('pointercancel', onStagePointerUp);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('keydown', onIntroKey);
+      window.clearTimeout(wheelIdleTimer);
+      overscrollAnimRef.current?.stop();
+    };
+  }, [introActive, introLaunching, rotaryTarget, bossFightOpen, maxScroll, totalFrames]);
+
+  useEffect(() => {
+    let alive = true;
+    void loadProcessedBossSprite('/bossfight/hammer_normal.png').then((sp) => {
+      if (!alive) return;
+      const outlined = buildThemeOutlinedDataUrl(
+        sp,
+        customization.colors.inkColor,
+        customization.colors.accentColor,
+        'hammer_normal'
+      );
+      setRoamerHammerUrl(outlined);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [customization.colors.inkColor, customization.colors.accentColor]);
+
+  // Smoothly peek out from behind viewport borders -> linger with curious wiggle -> retract offscreen -> move to new spot
+  useEffect(() => {
+    if ((enableLandingIntro && introActive) || hammerActive || bossFightOpen || bossBlackout) {
+      setRoamerVisible(false);
+      return;
+    }
+
+    const spots: (
+      | 'top-right'
+      | 'left-mid'
+      | 'right-mid'
+      | 'bottom-right'
+      | 'top-left'
+      | 'bottom-left'
+    )[] = ['top-right', 'left-mid', 'right-mid', 'bottom-right', 'top-left', 'bottom-left'];
+
+    let mainTimer: number | undefined;
+    let swapSpotTimer: number | undefined;
+    let showing = false;
+
+    const cycle = (delayMs: number) => {
+      window.clearTimeout(mainTimer);
+      mainTimer = window.setTimeout(() => {
+        showing = !showing;
+        if (showing) {
+          setRoamerVisible(true);
+          cycle(5600 + Math.random() * 1400);
+        } else {
+          setRoamerVisible(false);
+          // Only pick a new border spot after the smooth 700ms retract finishes offscreen
+          window.clearTimeout(swapSpotTimer);
+          swapSpotTimer = window.setTimeout(() => {
+            setRoamerSpot((prev) => {
+              const choices = spots.filter((s) => s !== prev);
+              return choices[Math.floor(Math.random() * choices.length)] ?? 'top-right';
+            });
+          }, 750);
+          cycle(3000 + Math.random() * 1800);
+        }
+      }, delayMs);
+    };
+
+    cycle(950);
+    return () => {
+      window.clearTimeout(mainTimer);
+      window.clearTimeout(swapSpotTimer);
+    };
+  }, [enableLandingIntro, introActive, hammerActive, bossFightOpen, bossBlackout]);
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('portfolio:hammer-mode', {
+        detail: hammerActive || bossFightOpen || bossBlackout,
+      })
+    );
+  }, [hammerActive, bossFightOpen, bossBlackout]);
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('portfolio:slide-changed', { detail: activeSlideId }));
+  }, [activeSlideId]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setBossFightOpen(false);
+      setBossBlackout(false);
+      setHammerActive(false);
+      setRotaryTarget(null);
+      if (darkVeilRef.current) darkVeilRef.current.style.opacity = '0';
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(introTimerRef.current);
+    };
+  }, []);
+
+  useMotionValueEvent(activeIndex, 'change', (curr) => {
+    const nearest = Math.round(clamp(curr, [0, totalFrames - 1]));
+    const sid = slideOrder[nearest];
+    if (sid && sid !== activeSlideId) setActiveSlideId(sid);
+
+    const fullScreenScale = Math.max(
+      window.innerWidth / cardWidth,
+      window.innerHeight / cardHeight
+    );
+    const finaleBlend = clamp((curr - (totalFrames - 1.45)) / 0.45, [0, 1]);
+    const smoothFinale = finaleBlend * finaleBlend * (3 - 2 * finaleBlend);
+
+    const distFromNotch = Math.abs(curr - Math.round(curr));
+    const turnFactor = Math.sin(clamp(distFromNotch * 2, [0, 1]) * (Math.PI / 2));
+
+    const settledScale = getSettledScale(baseScaleRef.current, fullScreenScale);
+    if (!customization.layout.enablePhysicsBalls && slideFocusZoomPct <= 55) {
+      stageScale.set(settledScale + (fullScreenScale - settledScale) * smoothFinale);
+      return;
+    }
+    const turningScale = baseScaleRef.current * turnZoomRatio;
+    const baseTurnScale = settledScale - (settledScale - turningScale) * turnFactor;
+    stageScale.set(baseTurnScale + (fullScreenScale - baseTurnScale) * smoothFinale);
+  });
+
+  useMotionValueEvent(scrollY, 'change', (pos) => {
+    if (rotaryTarget || bossFightOpen) return;
+    if (introActive || introLaunching || performance.now() < introCooldownUntilRef.current) {
+      if (pos > 0) window.scrollTo({ top: 0, behavior: 'auto' });
+      if (introActive && pos > 6) triggerIntroExit();
+      return;
+    }
+    if (!cancelAnimation) setCancelAnimation(true);
+
+    const now = performance.now();
+    const dt = Math.max(8, now - scrollVelRef.current.lastTs);
+    const frameDelta = ((pos - scrollVelRef.current.lastPos) / dt) * 16;
+    scrollVelRef.current = { lastPos: pos, lastTs: now, velPxPerFrame: frameDelta };
+
+    const progress = maxScroll > 0 ? clamp(pos / maxScroll, [0, 1]) : 0;
+    const linearIdx = progress * Math.max(1, totalFrames - 1);
+
+    let resistedIdx = linearIdx;
+    if (magneticSnap) {
+      const nearest = Math.round(linearIdx);
+      resistedIdx = applyMagneticDetent1D(
+        linearIdx,
+        nearest,
+        0.26,
+        0.34,
+        Math.abs(frameDelta),
+        26
+      );
+    }
+
+    rawIndex.set(resistedIdx);
+    scrollProgress.set(progress);
+    trackerX.set(progress * maxTrackPx);
+
+    if (magneticSnap && !isProgrammaticSnapRef.current && maxScroll > 0 && !rotaryTarget) {
+      window.clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = window.setTimeout(() => {
+        if (wheelActiveRef.current || Math.abs(overscrollValue.get()) > 1) return;
+        const targetIdx = Math.round(clamp(pos / SCROLL_PER_STEP, [0, totalFrames - 1]));
+        const targetScroll = targetIdx * SCROLL_PER_STEP;
+        if (Math.abs(pos - targetScroll) < 3) return;
+        isProgrammaticSnapRef.current = true;
+        snapAnimRef.current = animate(scrollY, targetScroll, {
+          type: 'spring',
+          stiffness: 350,
+          damping: 32,
+          mass: 1,
+          velocity: Math.max(-1800, Math.min(1800, frameDelta * 45)),
+          onUpdate: (v) => {
+            document.documentElement.scrollTop = v;
+          },
+          onComplete: () => {
+            isProgrammaticSnapRef.current = false;
+          },
+        });
+      }, 145);
+    }
+  });
+
+  useEffect(() => {
+    const handleResize = () => {
+      const base = clamp(
+        Math.min(window.innerWidth / (cardWidth + 300), window.innerHeight / (cardHeight + 360)),
+        [0.24, 0.72]
+      );
+      baseScaleRef.current = base;
+      const fullScreenScale = Math.max(
+        window.innerWidth / cardWidth,
+        window.innerHeight / cardHeight
+      );
+      stageScale.jump(
+        enableLandingIntro && introActive
+          ? 0.22
+          : getSettledScale(base, fullScreenScale)
+      );
+      setMaxScroll(Math.max(1, totalFrames - 1) * SCROLL_PER_STEP);
+    };
+
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    document.documentElement.scrollTo(0, 0);
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.clearTimeout(snapTimerRef.current);
+    };
+  }, [loading, cardWidth, cardHeight, totalFrames, slideFocusZoomPct, customization.layout.enablePhysicsBalls]);
+
+  const handleFocusFrame = (slotIndex: number) => {
+    isProgrammaticSnapRef.current = true;
+    snapAnimRef.current?.stop();
+    snapAnimRef.current = animate(scrollY, SCROLL_PER_STEP * slotIndex, {
+      type: 'spring',
+      stiffness: 520,
+      damping: 42,
+      onUpdate: (v) => {
+        document.documentElement.scrollTop = v;
+      },
+      onComplete: () => {
+        isProgrammaticSnapRef.current = false;
+      },
+    });
+  };
+
+  const handleSeekProgress = (ratio: number) => {
+    if (introActive) triggerIntroExit();
+    snapAnimRef.current?.stop();
+    isProgrammaticSnapRef.current = false;
+    const target = ratio * maxScroll;
+    window.scrollTo({ top: target, behavior: 'auto' });
+  };
+
+  const handleCopyEmail = async () => {
+    const email = profile?.email || 'karthikeyaganugula07@gmail.com';
+    try {
+      await navigator.clipboard.writeText(email);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = email;
+      ta.setAttribute('readonly', 'true');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1000);
+  };
+
+  const handlePhoneAction = async () => {
+    const phone = profile?.phone || '+91 9281461306';
+    const isPhoneDevice =
+      window.matchMedia('(pointer: coarse)').matches ||
+      /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (isPhoneDevice) {
+      window.location.href = `tel:${phone.replace(/[^+\d]/g, '')}`;
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(phone);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = phone;
+      ta.setAttribute('readonly', 'true');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setPhoneCopiedMsg(`Copied ${phone} to clipboard`);
+    window.setTimeout(() => setPhoneCopiedMsg(''), 2200);
+  };
+
+  const openRotaryForSection = (slideId: SlideId) => {
+    if (slideId === 'projects') {
+      setRotaryTarget({
+        title: customization.copy.projectsEyebrow || 'Projects',
+        route: '/projects',
+        items: projects.map((p) => ({
+          id: `proj-${p.id}`,
+          tag: p.category || 'SYSTEM',
+          subtitle: p.period,
+          title: p.title,
+          summary: p.summary,
+          meta: p.metric,
+          chips: p.stack.split(',').map((s) => s.trim()).filter(Boolean),
+          linkUrl: p.repo_url || undefined,
+          linkLabel: 'Open Repository',
+          imageUrl: p.image_name ? `/media/projects/${p.image_name}` : undefined,
+        })),
+      });
+    } else if (slideId === 'credentials') {
+      setRotaryTarget({
+        title: customization.copy.credentialsEyebrow || 'Credentials',
+        route: '/credentials',
+        items: certificates.map((c) => ({
+          id: `cert-${c.id}`,
+          tag: c.kind.toUpperCase(),
+          subtitle: `${c.issuer} · ${c.issued_date}`,
+          title: c.title,
+          summary: c.description || `Issued by ${c.issuer}`,
+          meta: c.credential_id ? `ID: ${c.credential_id}` : undefined,
+          chips: c.skills.split(',').map((s) => s.trim()).filter(Boolean),
+          linkUrl: c.credential_url || undefined,
+          linkLabel: 'Verify Credential',
+          pdfUrl: c.file_name ? `/media/certificates/${c.file_name}` : undefined,
+        })),
+      });
+    } else if (slideId === 'experience' || slideId === 'academics') {
+      const academicItems: RotaryDialItem[] = [
+        {
+          id: 'exp-lab',
+          tag: 'WORK EXPERIENCE',
+          subtitle: customization.copy.practicePeriod,
+          title: `${customization.copy.practiceRole} — ${customization.copy.practiceOrg}`,
+          summary: customization.copy.practiceSummary,
+          imageUrl: customization.assets.bannerUrl || undefined,
+          internalRoute: '/academics',
+          linkLabel: 'Full Academics View',
+        },
+        {
+          id: 'edu-btech',
+          tag: 'UNDERGRADUATE',
+          subtitle: profile?.graduation_year || '2024 – 2028',
+          title: `${profile?.degree || 'B.Tech CSE'} — ${profile?.institution || 'SRM University AP'}`,
+          summary: profile?.objective || customization.copy.heroSubtitle,
+          meta:
+            profile?.current_cgpa !== null && profile?.current_cgpa !== undefined
+              ? `CGPA: ${profile.current_cgpa.toFixed(2)} / ${profile.cgpa_scale}`
+              : profile?.current_semester || '2024 – 2028 Batch',
+          internalRoute: '/academics',
+          linkLabel: 'Academic Ledger',
+        },
+        {
+          id: 'edu-inter',
+          tag: 'CLASS XII // SENIOR SECONDARY',
+          subtitle: profile?.inter_year || '2024',
+          title: `${profile?.inter_institution || 'Sr Junior College'} (${profile?.inter_board || 'BIEAP'})`,
+          summary: `${profile?.inter_stream || 'Science'} · Score: ${profile?.inter_score || '94.90%'}`,
+        },
+        {
+          id: 'edu-school',
+          tag: 'CLASS X // SECONDARY',
+          subtitle: profile?.school_year || '2022',
+          title: `${profile?.school_institution || 'Nri’s Indian Springs'} (${profile?.school_board || 'BSEAP'})`,
+          summary: `Secondary School Completion · Score: ${profile?.school_score || '95.83%'}`,
+        },
+        ...cgpaHistory.map((g) => ({
+          id: `cgpa-${g.id}`,
+          tag: g.semester_label,
+          subtitle: g.recorded_date,
+          title: `SGPA ${g.sgpa.toFixed(2)} · CGPA ${g.cgpa.toFixed(2)}`,
+          summary: g.notes || 'Semester academic standing',
+        })),
+      ];
+      setRotaryTarget({
+        title: slideId === 'experience' ? 'Experience & Academics' : 'Academics & Experience',
+        route: '/academics',
+        items: academicItems,
+      });
+    } else if (slideId === 'resume') {
+      setRotaryTarget({
+        title: 'Resume & Technical Profile',
+        route: '/resume',
+        items: [
+          {
+            id: 'res-a4',
+            tag: 'PRINTABLE A4',
+            subtitle: profile?.full_name || 'Karthikeya Ganugula',
+            title: 'View Interactive A4 Resume',
+            summary: 'Clean monochrome A4 print-ready resume compiled from live database records.',
+            internalRoute: '/resume',
+            linkLabel: 'Open /resume',
+          },
+          {
+            id: 'res-tex',
+            tag: 'LATEX SOURCE',
+            subtitle: 'Deterministic Compiler',
+            title: 'Download Raw .tex Source',
+            summary: 'Sanitized single-page LaTeX source generated directly from your Vault.',
+            linkUrl: '/resume.tex',
+            linkLabel: 'Download .tex',
+          },
+          {
+            id: 'res-skills',
+            tag: 'SKILLS & RECORDS',
+            subtitle: 'Stack & Milestones',
+            title: 'Languages, AI/ML & Achievements',
+            summary: `${customization.skills.languages} · ${customization.skills.aiAndData}`,
+            internalRoute: '/skills',
+            linkLabel: 'Open /skills',
+          },
+        ],
+      });
+    }
+  };
+
+  const manifestoLines = useMemo(() => {
+    const parts = customization.copy.footerHeadline
+      .split('.')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return parts.length > 0 ? parts.map((p) => `${p}.`) : ['Make it fast.', 'Make it end to end.'];
+  }, [customization.copy.footerHeadline]);
+
+  const bioLines = useMemo(() => {
+    const customRaw = customization.copy.heroBioLines?.trim();
+    if (customRaw) {
+      const split = customRaw
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (split.length > 0) return split;
+    }
+    const first = customization.copy.heroTitlePrimary || 'Karthikeya';
+    const last = customization.copy.heroTitleItalic || 'Ganugula';
+    const inst = profile?.institution || 'SRM University AP';
+    return [
+      `${first} ${last}`,
+      'is an engineering',
+      'undergrad at',
+      inst,
+      'building full-stack',
+      'and AI/CV systems.',
+    ];
+  }, [
+    customization.copy.heroBioLines,
+    customization.copy.heroTitlePrimary,
+    customization.copy.heroTitleItalic,
+    profile?.institution,
+  ]);
+
+  if (loading) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+        <span className="mono">LOADING TURNTABLE GALLERY...</span>
+      </div>
+    );
+  }
+
+  const renderSlideById = (slideId: SlideId, slotIndex: number) => {
+    const meta = customization.layout.slideMeta?.[slideId];
+    const isFinaleSlide = slotIndex === totalFrames - 1;
+
+    if (slideId.startsWith('custom-')) {
+      const custom = customSlidesMap.get(slideId);
+      if (!custom) return null;
+      const mergedMeta: SlideMetaConfig = {
+        label: meta?.label || custom.label,
+        title: meta?.title || custom.title,
+        description: meta?.description || custom.body,
+        icon: meta?.icon ?? custom.icon,
+        bgColor: meta?.bgColor || custom.bgColor,
+        accentColor: meta?.accentColor || custom.accentColor,
+        element: meta?.element ?? custom.element,
+      };
+      return (
+        <TurntableSlot
+          key={slideId}
+          slotIndex={slotIndex}
+          activeIndex={activeIndex}
+          stageScale={stageScale}
+          turntableRadius={turntableRadius}
+          thetaStep={thetaStep}
+          cardWidth={cardWidth}
+          cardHeight={cardHeight}
+          label={mergedMeta.label}
+          slideMeta={mergedMeta}
+          isFinale={isFinaleSlide}
+          fullscreenAll={isNearFullscreen}
+          onFocusFrame={handleFocusFrame}
+          onActivate={() =>
+            setRotaryTarget({
+              title: mergedMeta.label || custom.label,
+              items: [
+                {
+                  id: custom.id,
+                  tag: (mergedMeta.label || custom.label).toUpperCase(),
+                  title: mergedMeta.title || custom.title,
+                  summary: mergedMeta.description || custom.body || custom.title,
+                  linkUrl: custom.linkUrl || undefined,
+                  linkLabel: 'Open Link',
+                },
+              ],
+            })
+          }
+        >
+          <div className="folio-main-sheet" style={{ flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start', gap: 18 }}>
+            <h3
+              style={{
+                margin: 0,
+                fontFamily: 'var(--font-display)',
+                fontSize: '5.5rem',
+                lineHeight: 0.98,
+                letterSpacing: '-0.03em',
+                color: mergedMeta.accentColor || custom.accentColor,
+              }}
+            >
+              {mergedMeta.title || custom.title}
+            </h3>
+            {(mergedMeta.description || custom.body) && (
+              <p style={{ margin: 0, fontSize: '1.5rem', maxWidth: '48ch', color: 'var(--color-ink-muted)' }}>
+                {mergedMeta.description || custom.body}
+              </p>
+            )}
+          </div>
+        </TurntableSlot>
+      );
+    }
+
+    switch (slideId) {
+      case 'bio': {
+        const portraitHref =
+          customization.assets.portraitLinkUrl?.trim() ||
+          customization.links.instagramUrl?.trim() ||
+          '';
+        const stickerTransform = `translate(${customization.assets.portraitOffsetX ?? 0}%, ${customization.assets.portraitOffsetY ?? 0}%) scale(${customization.assets.portraitScale ?? 1})`;
+
+        return (
+          <TurntableSlot
+            key="bio"
+            slotIndex={slotIndex}
+            activeIndex={activeIndex}
+            stageScale={stageScale}
+            turntableRadius={turntableRadius}
+            thetaStep={thetaStep}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            variant="main"
+            label={customization.copy.heroEyebrow}
+            slideMeta={meta}
+            isFinale={isFinaleSlide}
+            fullscreenAll={isNearFullscreen}
+            onFocusFrame={handleFocusFrame}
+          >
+            <motion.div
+              initial={{ scale: 0.7 }}
+              animate={{ scale: 1 }}
+              transition={{
+                type: 'spring',
+                stiffness: 320,
+                damping: 60,
+                mass: 0.2,
+                restSpeed: 1e-4,
+                restDelta: 1e-4,
+              }}
+              className="folio-main-sheet"
+            >
+              {customization.layout.showPortrait && (
+                <motion.div
+                  className="folio-bio-circle"
+                  style={meta?.accentColor ? { background: meta.accentColor } : undefined}
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  whileHover={{ scale: 1.07, y: -12 }}
+                  transition={{
+                    type: 'spring',
+                    stiffness: 360,
+                    damping: 26,
+                  }}
+                >
+                  <div className="folio-bio-circle-mask">
+                    {customization.assets.portraitUrl &&
+                      (portraitHref ? (
+                        <a
+                          href={portraitHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="folio-bio-sticker-link"
+                          aria-label="Open portrait profile link"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <img
+                            src={customization.assets.portraitUrl}
+                            alt={profile?.full_name || 'Engineer portrait'}
+                            style={{ transform: stickerTransform }}
+                          />
+                        </a>
+                      ) : (
+                        <img
+                          src={customization.assets.portraitUrl}
+                          alt={profile?.full_name || 'Engineer portrait'}
+                          style={{ transform: stickerTransform }}
+                        />
+                      ))}
+                  </div>
+                </motion.div>
+              )}
+
+              <h1 className="folio-bio-lines">
+                {bioLines.map((line, i) => (
+                  <ClipReveal
+                    key={line}
+                    delay={i * 0.08}
+                    variant={i % 2 === 1 ? 'offset' : undefined}
+                  >
+                    {line}
+                  </ClipReveal>
+                ))}
+              </h1>
+            </motion.div>
+          </TurntableSlot>
+        );
+      }
+
+      case 'experience': {
+        const expCircleBg = meta?.accentColor || customization.colors.ballPrimaryColor;
+        const expIconColor = ensureIconContrast(
+          customization.colors.inkColor,
+          expCircleBg,
+          customization.colors
+        );
+        return (
+          <TurntableSlot
+            key="experience"
+            slotIndex={slotIndex}
+            activeIndex={activeIndex}
+            stageScale={stageScale}
+            turntableRadius={turntableRadius}
+            thetaStep={thetaStep}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            variant="slide"
+            label={`${customization.copy.practiceEyebrow} — ${customization.copy.practiceOrg}`}
+            slideMeta={meta}
+            isFinale={isFinaleSlide}
+            fullscreenAll={isNearFullscreen}
+            onFocusFrame={handleFocusFrame}
+            onActivate={() => openRotaryForSection('experience')}
+            slideMultiplier={customization.layout.physicsCursorForce}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
+              <h3
+                className="folio-dolly-title"
+                style={{ fontSize: 224, color: meta?.accentColor || 'var(--color-ink)' }}
+                aria-hidden="true"
+              >
+                {meta?.title || 'Lab'}
+              </h3>
+              <div
+                className="folio-orange-circle"
+                style={{
+                  height: 310,
+                  marginLeft: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  ...(meta?.accentColor ? { background: meta.accentColor } : {}),
+                }}
+              >
+                <PixelBitmapIcon
+                  src="/slide-icons/icon_experience_clock.png"
+                  size={172}
+                  color={expIconColor}
+                />
+              </div>
+            </div>
+            {meta?.description && (
+              <p style={{ position: 'absolute', bottom: 42, fontSize: '1.25rem', color: 'var(--color-ink-muted)', margin: 0 }}>
+                {meta.description}
+              </p>
+            )}
+          </TurntableSlot>
+        );
+      }
+
+      case 'projects': {
+        const projSurface = meta?.bgColor || customization.colors.surfaceColor;
+        const projIconColor = ensureIconContrast(
+          meta?.accentColor || customization.colors.inkColor,
+          projSurface,
+          customization.colors
+        );
+        return (
+          <TurntableSlot
+            key="projects"
+            slotIndex={slotIndex}
+            activeIndex={activeIndex}
+            stageScale={stageScale}
+            turntableRadius={turntableRadius}
+            thetaStep={thetaStep}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            variant="slide"
+            label={customization.copy.projectsEyebrow}
+            slideMeta={meta}
+            isFinale={isFinaleSlide}
+            fullscreenAll={isNearFullscreen}
+            onFocusFrame={handleFocusFrame}
+            onActivate={() => openRotaryForSection('projects')}
+            slideMultiplier={customization.layout.physicsCursorForce}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
+              <PixelBitmapIcon
+                src="/slide-icons/icon_projects_tools.png"
+                size={188}
+                color={projIconColor}
+              />
+              <h3
+                className="folio-dolly-title"
+                style={{ fontSize: 184, color: meta?.accentColor || 'var(--color-ink)' }}
+                aria-hidden="true"
+              >
+                {meta?.title || 'Projects'}
+              </h3>
+            </div>
+            {meta?.description && (
+              <p style={{ position: 'absolute', bottom: 42, fontSize: '1.25rem', color: 'var(--color-ink-muted)', margin: 0 }}>
+                {meta.description}
+              </p>
+            )}
+          </TurntableSlot>
+        );
+      }
+
+      case 'academics': {
+        const acadSurface = meta?.bgColor || customization.colors.surfaceColor;
+        const acadIconColor = ensureIconContrast(
+          meta?.accentColor || customization.colors.ballSecondaryColor,
+          acadSurface,
+          customization.colors
+        );
+        return (
+          <TurntableSlot
+            key="academics"
+            slotIndex={slotIndex}
+            activeIndex={activeIndex}
+            stageScale={stageScale}
+            turntableRadius={turntableRadius}
+            thetaStep={thetaStep}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            label={`${customization.copy.academicsEyebrow} — ${profile?.institution || 'SRM University AP'}`}
+            slideMeta={meta}
+            isFinale={isFinaleSlide}
+            fullscreenAll={isNearFullscreen}
+            onFocusFrame={handleFocusFrame}
+            onActivate={() => openRotaryForSection('academics')}
+          >
+            <div className="folio-contents" style={{ justifyContent: 'center', flexDirection: 'column', gap: 18 }}>
+              <PixelBitmapIcon
+                src="/slide-icons/icon_academics_book.png"
+                size={244}
+                color={acadIconColor}
+              />
+              {(meta?.title || meta?.description) && (
+                <p style={{ margin: 0, fontSize: '1.35rem', color: 'var(--color-ink-muted)' }}>
+                  {meta.title || meta.description}
+                </p>
+              )}
+            </div>
+          </TurntableSlot>
+        );
+      }
+
+      case 'credentials': {
+        const credSurface = meta?.bgColor || customization.colors.surfaceColor;
+        const credIconColor = ensureIconContrast(
+          meta?.accentColor || customization.colors.inkColor,
+          credSurface,
+          customization.colors
+        );
+        return (
+          <TurntableSlot
+            key="credentials"
+            slotIndex={slotIndex}
+            activeIndex={activeIndex}
+            stageScale={stageScale}
+            turntableRadius={turntableRadius}
+            thetaStep={thetaStep}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            variant="slide"
+            label={customization.copy.credentialsEyebrow}
+            slideMeta={meta}
+            isFinale={isFinaleSlide}
+            fullscreenAll={isNearFullscreen}
+            onFocusFrame={handleFocusFrame}
+            onActivate={() => openRotaryForSection('credentials')}
+            slideMultiplier={customization.layout.physicsCursorForce}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
+              <PixelBitmapIcon
+                src="/slide-icons/icon_credentials_lock_key.png"
+                size={184}
+                color={credIconColor}
+              />
+              <h3
+                className="folio-dolly-title"
+                style={{ fontSize: 144, color: meta?.accentColor || 'var(--color-ink)' }}
+                aria-hidden="true"
+              >
+                {meta?.title || 'Credentials'}
+              </h3>
+            </div>
+            {meta?.description && (
+              <p style={{ position: 'absolute', bottom: 42, fontSize: '1.25rem', color: 'var(--color-ink-muted)', margin: 0 }}>
+                {meta.description}
+              </p>
+            )}
+          </TurntableSlot>
+        );
+      }
+
+      case 'resume': {
+        const resSurface = meta?.bgColor || customization.colors.surfaceColor;
+        const resIconColor = ensureIconContrast(
+          meta?.accentColor || customization.colors.ballAccentColor,
+          resSurface,
+          customization.colors
+        );
+        return (
+          <TurntableSlot
+            key="resume"
+            slotIndex={slotIndex}
+            activeIndex={activeIndex}
+            stageScale={stageScale}
+            turntableRadius={turntableRadius}
+            thetaStep={thetaStep}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            variant="slide"
+            label="Resume"
+            slideMeta={meta}
+            isFinale={isFinaleSlide}
+            fullscreenAll={isNearFullscreen}
+            onFocusFrame={handleFocusFrame}
+            onActivate={() => openRotaryForSection('resume')}
+            slideMultiplier={customization.layout.physicsCursorForce}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 38 }}>
+              <PixelBitmapIcon
+                src="/slide-icons/icon_resume_paper.png"
+                size={196}
+                color={resIconColor}
+              />
+              <h3
+                className="folio-dolly-title"
+                style={{ fontSize: 205, color: meta?.accentColor || 'var(--color-red)' }}
+                aria-hidden="true"
+              >
+                {meta?.title || 'Resume'}
+              </h3>
+            </div>
+            {meta?.description && (
+              <p style={{ position: 'absolute', bottom: 42, fontSize: '1.25rem', color: 'var(--color-ink-muted)', margin: 0 }}>
+                {meta.description}
+              </p>
+            )}
+          </TurntableSlot>
+        );
+      }
+
+      case 'contact': {
+        const contactSurface = meta?.bgColor || customization.colors.surfaceColor;
+        const contactIconColor = ensureIconContrast(
+          customization.colors.inkColor,
+          contactSurface,
+          customization.colors
+        );
+        return (
+          <TurntableSlot
+            key="contact"
+            slotIndex={slotIndex}
+            activeIndex={activeIndex}
+            stageScale={stageScale}
+            turntableRadius={turntableRadius}
+            thetaStep={thetaStep}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            label="Contact"
+            slideMeta={meta}
+            isFinale={isFinaleSlide}
+            fullscreenAll={isNearFullscreen}
+            onFocusFrame={handleFocusFrame}
+          >
+            <div className="folio-contact-sheet">
+              <ContactCorner
+                label="GitHub"
+                icon={<PixelBitmapIcon src="/slide-icons/icon_contact_github.png" size={48} color={contactIconColor} />}
+                position="top-left"
+                href={customization.links.githubUrl}
+              />
+              <ContactCorner
+                label="Kaggle"
+                icon={<PixelBitmapIcon src="/slide-icons/icon_contact_kaggle.png" size={48} color={contactIconColor} />}
+                position="top-right"
+                href={
+                  customization.links.websiteUrl?.includes('kaggle')
+                    ? customization.links.websiteUrl
+                    : 'https://www.kaggle.com'
+                }
+              />
+              <ContactCorner
+                label="Instagram"
+                icon={<PixelBitmapIcon src="/slide-icons/icon_contact_instagram.png" size={48} color={contactIconColor} />}
+                position="bottom-left"
+                href={customization.links.instagramUrl}
+              />
+              <ContactCorner
+                label="LeetCode"
+                icon={<PixelBitmapIcon src="/slide-icons/icon_contact_leetcode.png" size={48} color={contactIconColor} />}
+                position="bottom-right"
+                href={customization.links.leetcodeUrl}
+              />
+
+              <button
+                ref={emailBtnRef}
+                type="button"
+                onClick={() => void handleCopyEmail()}
+                onMouseEnter={() => setEmailHovered(true)}
+                onMouseLeave={() => setEmailHovered(false)}
+                onFocus={() => setEmailHovered(true)}
+                onBlur={() => setEmailHovered(false)}
+                className="folio-email-center-btn"
+                aria-label="Copy email"
+                style={{ color: contactIconColor }}
+              >
+                <div className="folio-email-stack" aria-hidden="true">
+                  <MotionConfig
+                    transition={{ type: 'spring', stiffness: 280, damping: 32 }}
+                  >
+                    <motion.span
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                      animate={{ y: copied || emailHovered ? -96 : 0, opacity: copied || emailHovered ? 0 : 1 }}
+                    >
+                      <PixelBitmapIcon src="/slide-icons/icon_contact_mail.png" size={56} color={contactIconColor} />
+                    </motion.span>
+                    <motion.p animate={{ y: copied ? 0 : emailHovered ? 0 : 96, opacity: copied || emailHovered ? 1 : 0 }}>
+                      {copied ? 'Copied' : 'Email'}
+                    </motion.p>
+                  </MotionConfig>
+                </div>
+              </button>
+
+              <div role="region" aria-live="polite" className="vh">
+                {copied ? <h2>Copied email to clipboard</h2> : null}
+              </div>
+            </div>
+          </TurntableSlot>
+        );
+      }
+
+      case 'manifesto': {
+        const emailAddr = profile?.email || 'karthikeyaganugula07@gmail.com';
+        const gmailDraftUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(emailAddr)}&su=${encodeURIComponent('Connecting via Portfolio')}`;
+
+        return (
+          <TurntableSlot
+            key="manifesto"
+            slotIndex={slotIndex}
+            activeIndex={activeIndex}
+            stageScale={stageScale}
+            turntableRadius={turntableRadius}
+            thetaStep={thetaStep}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            color="var(--color-accent)"
+            label="Manifesto"
+            slideMeta={meta}
+            isFinale={isFinaleSlide}
+            fullscreenAll={isNearFullscreen}
+            onFocusFrame={handleFocusFrame}
+          >
+            <div className="folio-manifesto-sheet">
+              <p className="folio-manifesto-copy">
+                {(meta?.description ? [meta.description] : manifestoLines).map((line) => (
+                  <span key={line} style={{ display: 'block' }}>
+                    {line}
+                  </span>
+                ))}
+              </p>
+
+              {/* Floating Bobbing Contact Pills on Fullscreen Finale */}
+              <div className="finale-floating-grid">
+                <FinaleFloatItem
+                  label="GitHub"
+                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_github.png" size={26} color="currentColor" />}
+                  delaySec={0}
+                  href={customization.links.githubUrl || 'https://github.com'}
+                />
+                <FinaleFloatItem
+                  label="Instagram"
+                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_instagram.png" size={26} color="currentColor" />}
+                  delaySec={0.8}
+                  href={customization.links.instagramUrl || 'https://instagram.com'}
+                />
+                <FinaleFloatItem
+                  label="LeetCode"
+                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_leetcode.png" size={26} color="currentColor" />}
+                  delaySec={1.6}
+                  href={customization.links.leetcodeUrl || 'https://leetcode.com'}
+                />
+                <FinaleFloatItem
+                  label="Kaggle"
+                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_kaggle.png" size={26} color="currentColor" />}
+                  delaySec={2.1}
+                  href={
+                    customization.links.websiteUrl?.includes('kaggle')
+                      ? customization.links.websiteUrl
+                      : 'https://www.kaggle.com'
+                  }
+                />
+                <FinaleFloatItem
+                  label="LinkedIn"
+                  icon={<LinkedInBrandIcon size={24} />}
+                  delaySec={2.7}
+                  href={customization.links.linkedinUrl || 'https://linkedin.com'}
+                />
+                <FinaleFloatItem
+                  label="Gmail Draft"
+                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_mail.png" size={26} color="currentColor" />}
+                  delaySec={3.3}
+                  href={gmailDraftUrl}
+                />
+                <FinaleFloatItem
+                  label={phoneCopiedMsg ? 'Copied!' : profile?.phone || 'Phone'}
+                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_phone.png" size={26} color="currentColor" />}
+                  delaySec={4.0}
+                  onClick={() => void handlePhoneAction()}
+                />
+              </div>
+
+              {phoneCopiedMsg && (
+                <div
+                  role="status"
+                  className="mono"
+                  style={{
+                    position: 'absolute',
+                    bottom: 84,
+                    right: 64,
+                    background: '#000000',
+                    color: 'var(--color-accent)',
+                    padding: '8px 16px',
+                    borderRadius: 9999,
+                    fontSize: '0.82rem',
+                  }}
+                >
+                  {phoneCopiedMsg}
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '16px',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '15px',
+                  position: 'relative',
+                  zIndex: 2,
+                }}
+              >
+                <span>
+                  {profile?.location || 'Vijayawada, Andhra Pradesh'} · {emailAddr}
+                </span>
+                {isFinaleSlide && (
+                  <span
+                    className="finale-easter-taunt"
+                    style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '13px',
+                      opacity: 0.72,
+                    }}
+                  >
+                    {defeatedOni
+                      ? 'Easter egg cleared · Oni vanquished.'
+                      : !foundHammer
+                      ? 'P.S. Seems like you missed an easter egg peeking around the edges.'
+                      : 'P.S. You found the hammer — finish shattering the spheres to awaken what sleeps below.'}
+                  </span>
+                )}
+                <div style={{ display: 'flex', gap: '18px' }}>
+                  <Link to="/skills" style={{ textDecoration: 'underline' }}>
+                    Skills &amp; Records
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setPolicyOpen(true)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      font: 'inherit',
+                      cursor: 'pointer',
+                      textDecoration: 'underline',
+                    }}
+                  >
+                    Privacy &amp; Repository Policy
+                  </button>
+                </div>
+              </div>
+            </div>
+          </TurntableSlot>
+        );
+      }
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <main
+      ref={rootRef}
+      data-sheet="index"
+      data-cancel-animation={cancelAnimation}
+      className="folio-root"
+      onPointerDown={(e) => {
+        if (introActive || rotaryTarget || bossFightOpen) return;
+        const t = e.target as HTMLElement | null;
+        if (t?.closest('a, button, input, .folio-minimap-ticks, .secret-hammer-roamer')) return;
+        overscrollAnimRef.current?.stop();
+        snapAnimRef.current?.stop();
+        stageSwipeRef.current = {
+          active: true,
+          dragging: false,
+          startX: e.clientX,
+          startScroll: window.scrollY,
+          lastX: e.clientX,
+          lastTs: performance.now(),
+          velPxPerSec: 0,
+        };
+      }}
+    >
+      <HammerCursorOverlay
+        active={hammerActive && !bossBlackout}
+        variant={bossFightOpen ? '16bit' : 'normal'}
+        outlineOuterColor={customization.colors.inkColor}
+        outlineInnerColor={customization.colors.accentColor}
+        initialPoint={hammerStartPos}
+        onUnequip={() => {
+          if (!bossFightOpen && !bossBlackout) setHammerActive(false);
+        }}
+      />
+
+      {/* Uploaded Background Wallpaper Layer */}
+      {Boolean(customization.assets.backgroundWallpaperUrl) && (
+        <div
+          aria-hidden="true"
+          className="folio-wallpaper-layer"
+          style={{
+            backgroundImage: `url(${customization.assets.backgroundWallpaperUrl})`,
+            opacity: customization.layout.wallpaperOpacity ?? 0.48,
+          }}
+        />
+      )}
+
+      {/* Atmospheric & Seasonal Weather Layer */}
+      <WeatherEffectsOverlay
+        enabled={
+          (customization.layout.enableWeatherEffects ?? false) &&
+          !bossFightOpen &&
+          (!enableLandingIntro || !introActive || roomLit)
+        }
+        mode={customization.layout.weatherMode ?? 'fall'}
+        intensity={customization.layout.weatherIntensity ?? 1.1}
+        glowIntensity={customization.layout.weatherGlowIntensity ?? 1.2}
+        ambientGlow={customization.layout.weatherAmbientGlow ?? true}
+        slideIndexMotion={activeIndex}
+      />
+
+      {/* Roaming Easter Egg Hammer creeping out periodically from viewport borders (disappears once grabbed) */}
+      {(!enableLandingIntro || !introActive) &&
+        !hammerActive &&
+        !bossFightOpen &&
+        !bossBlackout && (
+          <button
+            type="button"
+            className={`secret-hammer-roamer spot-${roamerSpot} ${roamerVisible ? 'peeking' : 'tucked'}`}
+            title="Grab the hammer"
+            aria-label="Grab the secret hammer"
+            tabIndex={roamerVisible ? 0 : -1}
+            onClick={(e) => {
+              setRoamerVisible(false);
+              setFoundHammer(true);
+              setHammerStartPos({ x: e.clientX, y: e.clientY });
+              setHammerActive(true);
+            }}
+          >
+            <img
+              src={roamerHammerUrl}
+              alt=""
+              draggable={false}
+              className="secret-hammer-img"
+            />
+          </button>
+        )}
+
+      <BackgroundSpheresCanvas
+        enabled={customization.layout.enableBackgroundSpheres ?? true}
+        count={customization.layout.spheresCount ?? 16}
+        opacity={customization.layout.spheresOpacity ?? 0.78}
+        seed={customization.layout.spheresSeed ?? 2026}
+        physicsMode={customization.layout.spheresPhysicsMode ?? 'magnet'}
+        renderStyle={customization.layout.spheresRenderStyle ?? '3d'}
+        enableSandClockProgress={customization.layout.enableSandClockProgress ?? true}
+        enableBallLogos={customization.layout.enableBallLogos ?? true}
+        skillLogos={customization.assets.skillLogos ?? []}
+        totalSlides={totalFrames}
+        scrollProgress={scrollProgress}
+        evaporate={activeSlideId === slideOrder[slideOrder.length - 1]}
+        introLocked={enableLandingIntro && introActive}
+        burstNonce={burstNonce}
+        resetShardsNonce={resetShardsNonce}
+        onSphereBreak={(prog) => {
+          if (darkVeilRef.current) {
+            darkVeilRef.current.style.opacity =
+              prog <= 0 ? '0' : String(Math.min(0.76, prog * 0.76));
+          }
+          if (prog > 0 && centerRattleRef.current) {
+            const amp = Math.round(3 + prog * 8);
+            centerRattleRef.current.animate(
+              [
+                { transform: 'translate3d(0, 0, 0)' },
+                { transform: `translate3d(${-amp}px, ${Math.round(amp * 0.5)}px, 0)` },
+                { transform: `translate3d(${amp}px, ${-Math.round(amp * 0.4)}px, 0)` },
+                { transform: `translate3d(${-Math.round(amp * 0.4)}px, 0, 0)` },
+                { transform: 'translate3d(0, 0, 0)' },
+              ],
+              { duration: 210, easing: 'ease-out' }
+            );
+          }
+        }}
+        onTriggerBossFight={() => {
+          setBossBlackout(true);
+          window.setTimeout(() => {
+            setHammerActive(true);
+            setBossFightOpen(true);
+            setBossBlackout(false);
+          }, 820);
+        }}
+        palette={[
+          customization.colors.inkColor,
+          customization.colors.ballPrimaryColor,
+          customization.colors.ballSecondaryColor,
+          customization.colors.ballAccentColor,
+          customization.colors.accentColor,
+        ]}
+      />
+
+      {/* Imperative Progressive Awakening Darkness + Full Spotlight Blackout Transition */}
+      {!bossFightOpen && (
+        <div
+          ref={darkVeilRef}
+          aria-hidden="true"
+          className={`awakening-dark-veil ${bossBlackout ? 'blackout' : ''}`}
+          style={bossBlackout ? { opacity: 1 } : undefined}
+        >
+          {bossBlackout && <div className="darkroom-spotlight-cone" style={{ opacity: 0.78 }} />}
+        </div>
+      )}
+
+      {/* 3D Spotlight Darkroom + Pull-String Bulb Switch + Solid N-Sided GK. Tub */}
+      <AnimatePresence>
+        {enableLandingIntro && introActive && (
+          <motion.div
+            className="darkroom-overlay"
+            initial={{ opacity: 1 }}
+            animate={{
+              backgroundColor:
+                roomLit || introLaunching
+                  ? customization.colors.bgColor
+                  : '#09090b',
+            }}
+            exit={{ opacity: 0, scale: 1.05 }}
+            transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div
+              className="darkroom-noise"
+              style={{ opacity: roomLit ? 0.14 : 0.75 }}
+              aria-hidden="true"
+            />
+            <motion.div
+              className="darkroom-spotlight-cone"
+              animate={{
+                opacity: introLaunching ? 1 : roomLit ? 0.38 : 0.75,
+                scale: introLaunching ? 1.85 : 1,
+              }}
+              transition={{ duration: 1.15, ease: [0.22, 1, 0.36, 1] }}
+              aria-hidden="true"
+            />
+
+            <PullStringSwitch lit={roomLit} onToggle={() => setRoomLit((v) => !v)} />
+
+            <Tub3DIntroCanvas
+              sides={tubSides}
+              ballCount={customization.layout.spheresCount ?? 20}
+              seed={customization.layout.spheresSeed ?? 2026}
+              tubColor={customization.colors.tubColor || '#0e2249'}
+              tubLogoUrl={customization.assets.tubLogoUrl || ''}
+              tubLogoText={customization.copy.tubLogoText || 'GK.'}
+              tubLogoFont={customization.typography.tubLogoFont || 'sf-rounded'}
+              renderStyle={customization.layout.spheresRenderStyle ?? '3d'}
+              enableBallLogos={customization.layout.enableBallLogos ?? true}
+              skillLogos={customization.assets.skillLogos ?? []}
+              launching={introLaunching}
+              roomLit={roomLit}
+              onTriggerLaunch={triggerIntroExit}
+              palette={[
+                customization.colors.ballPrimaryColor,
+                customization.colors.ballSecondaryColor,
+                customization.colors.ballAccentColor,
+                customization.colors.accentColor,
+                '#ffffff',
+              ]}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {customization.layout.showAvailabilityBadge && (!enableLandingIntro || !introActive) && (
+        <Minimap
+          mode="index"
+          tickCount={tickCount}
+          trackerX={trackerX}
+          onSeekProgress={handleSeekProgress}
+        />
+      )}
+
+      <div
+        aria-hidden="true"
+        className="folio-ghost"
+        style={{
+          width: '100%',
+          height: `calc(100vh + ${maxScroll}px)`,
+        }}
+      />
+
+      <div ref={centerRattleRef} className="folio-center">
+        <motion.div
+          className="folio-turntable-stage"
+          animate={{
+            opacity: enableLandingIntro && introActive ? 0 : maxScroll > 0 ? 1 : 0,
+            filter: enableLandingIntro && introActive ? 'brightness(0.32)' : 'brightness(1)',
+          }}
+          transition={{ duration: 1.4, ease: [0.22, 1, 0.36, 1] }}
+          style={{
+            width: cardWidth,
+            height: cardHeight,
+            scale: stageScale,
+          }}
+        >
+          {slideOrder.map((slideId, idx) => renderSlideById(slideId, idx))}
+        </motion.div>
+      </div>
+
+      {/* 3D Rotary Cam-and-Follower Morph Modal */}
+      <AnimatePresence>
+        {rotaryTarget && (
+          <RotaryDialModal
+            sectionTitle={rotaryTarget.title}
+            sectionRoute={rotaryTarget.route}
+            items={rotaryTarget.items}
+            onClose={() => setRotaryTarget(null)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Easter Egg Oni Demon Boss Fight Overlay */}
+      <AnimatePresence>
+        {bossFightOpen && (
+          <OniBossBattle
+            celebrationPalette={[
+              customization.colors.accentColor,
+              customization.colors.ballPrimaryColor,
+              customization.colors.ballSecondaryColor,
+              customization.colors.ballAccentColor,
+              '#ffffff',
+            ]}
+            onVictory={() => {
+              setDefeatedOni(true);
+            }}
+            onExit={() => {
+              setBossFightOpen(false);
+              setBossBlackout(false);
+              setHammerActive(false);
+              if (darkVeilRef.current) darkVeilRef.current.style.opacity = '0';
+              setResetShardsNonce((n) => n + 1);
+              setBurstNonce((n) => n + 1);
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Privacy & Open-Source Repository Usage Policy Modal */}
+      {policyOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPolicyOpen(false)}
+        >
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '16px',
+              }}
+            >
+              <h3 className="project-card-title">
+                Privacy &amp; Open-Source Repository Usage Policy
+              </h3>
+              <button
+                type="button"
+                className="modal-close-circle"
+                aria-label="Close policy"
+                onClick={() => setPolicyOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <p style={{ lineHeight: 1.6, marginBottom: '12px' }}>
+              <strong>Privacy:</strong> This public portfolio serves read-only academic,
+              engineering, and credential artifacts without third-party advertising trackers or
+              behavioral profiling cookies. Administrative session cookies are strictly{' '}
+              <code>HttpOnly</code> and <code>SameSite=Strict</code>.
+            </p>
+            <p style={{ lineHeight: 1.6 }}>
+              <strong>Repository Usage Rights:</strong> Linked open-source repositories may be
+              inspected and referenced for technical evaluation and educational study under their
+              respective licenses. Unauthorized commercial repackaging or stripping author
+              attribution is prohibited.
+            </p>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

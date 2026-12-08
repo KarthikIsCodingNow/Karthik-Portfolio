@@ -156,10 +156,12 @@ export interface SiteCustomization {
 }
 
 export interface PublicPortfolioData {
+  activeVersion?: 'v1' | 'v2';
   profile: PortfolioProfile;
   cgpaHistory: CgpaEntry[];
   certificates: CertificateItem[];
   projects: ProjectItem[];
   customization: SiteCustomization;
+  customizationV2?: unknown;
   publicResume?: ResumeSnapshotItem | null;
 }

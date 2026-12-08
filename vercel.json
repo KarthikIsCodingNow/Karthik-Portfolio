@@ -15,6 +15,10 @@
     { "source": "/resume.tex", "destination": "/api/index" },
     { "source": "/healthz", "destination": "/api/index" },
     { "source": "/readyz", "destination": "/api/index" },
+    { "source": "/projects", "destination": "/index.html" },
+    { "source": "/academics", "destination": "/index.html" },
+    { "source": "/credentials", "destination": "/index.html" },
+    { "source": "/skills", "destination": "/index.html" },
     { "source": "/resume", "destination": "/index.html" },
     { "source": "/admin", "destination": "/index.html" },
     { "source": "/admin/(.*)", "destination": "/index.html" }

@@ -190,6 +190,38 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   bottomBarHeightPx: 10,
 };
 
+export type PortfolioVersion = 'v1' | 'v2';
+
+export async function getActivePortfolioVersion(
+  db: DbClient
+): Promise<PortfolioVersion> {
+  const row = await db.queryOne<{ active_version: string }>(
+    'SELECT active_version FROM site_settings WHERE id = 1 LIMIT 1'
+  );
+  return row?.active_version === 'v2' ? 'v2' : 'v1';
+}
+
+export async function setActivePortfolioVersion(
+  db: DbClient,
+  version: PortfolioVersion
+): Promise<void> {
+  const now = new Date().toISOString();
+  const existing = await db.queryOne<{ id: number }>(
+    'SELECT id FROM site_settings WHERE id = 1 LIMIT 1'
+  );
+  if (existing) {
+    await db.execute(
+      'UPDATE site_settings SET active_version = ?, updated_at = ? WHERE id = 1',
+      [version, now]
+    );
+  } else {
+    await db.execute(
+      'INSERT INTO site_settings (id, active_version, updated_at) VALUES (1, ?, ?)',
+      [version, now]
+    );
+  }
+}
+
 export async function getSiteCustomization(
   db: DbClient,
   ownerId?: number
@@ -197,11 +229,11 @@ export async function getSiteCustomization(
   const row =
     ownerId !== undefined
       ? await db.queryOne<{ config_json: string }>(
-          'SELECT config_json FROM site_customization WHERE owner_id = ? LIMIT 1',
+          "SELECT config_json FROM site_customization WHERE owner_id = ? AND version = 'v1' LIMIT 1",
           [ownerId]
         )
       : await db.queryOne<{ config_json: string }>(
-          'SELECT config_json FROM site_customization ORDER BY id ASC LIMIT 1'
+          "SELECT config_json FROM site_customization WHERE version = 'v1' ORDER BY id ASC LIMIT 1"
         );
 
   if (!row) {
@@ -229,7 +261,7 @@ export async function saveSiteCustomization(
   const json = JSON.stringify(config);
   const now = new Date().toISOString();
   const existing = await db.queryOne<{ id: number }>(
-    'SELECT id FROM site_customization WHERE owner_id = ? LIMIT 1',
+    "SELECT id FROM site_customization WHERE owner_id = ? AND version = 'v1' LIMIT 1",
     [ownerId]
   );
 
@@ -237,12 +269,12 @@ export async function saveSiteCustomization(
     await db.execute(
       `UPDATE site_customization
        SET config_json = ?, updated_at = ?
-       WHERE owner_id = ?`,
-      [json, now, ownerId]
+       WHERE id = ? AND owner_id = ?`,
+      [json, now, existing.id, ownerId]
     );
   } else {
     await db.execute(
-      `INSERT INTO site_customization (owner_id, config_json, updated_at) VALUES (?, ?, ?)`,
+      `INSERT INTO site_customization (owner_id, version, config_json, updated_at) VALUES (?, 'v1', ?, ?)`,
       [ownerId, json, now]
     );
   }

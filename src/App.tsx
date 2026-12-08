@@ -1,166 +1,144 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
-import { Analytics } from '@vercel/analytics/react';
-import { SpeedInsights } from '@vercel/speed-insights/react';
-import { PublicPortfolioData, SiteCustomization } from './types/portfolio';
-import { NavBar } from './components/NavBar';
-import { CustomCursor } from './components/CustomCursor';
-import { HomePage } from './pages/HomePage';
-import {
-  DEFAULT_CUSTOMIZATION,
-  applyCustomizationToRoot,
-} from './utils/customizerCatalog';
 
-const AdminPage = lazy(() =>
-  import('./pages/AdminPage').then((mod) => ({ default: mod.AdminPage }))
-);
+const V1App = lazy(() => import('./V1App'));
+const V2App = lazy(() => import('./v2/V2App'));
 
-const ResumePage = lazy(() =>
-  import('./pages/ResumePage').then((mod) => ({ default: mod.ResumePage }))
-);
+type PortfolioVersion = 'v1' | 'v2';
 
-function normalizeRoute(fullPathWithSearch: string): string {
-  const [pathname, search] = fullPathWithSearch.split('?');
-  if (pathname === '/resume') {
-    return search ? `/resume?${search}` : '/resume';
-  }
-  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-    return search ? `${pathname}?${search}` : pathname;
-  }
-  return '/';
+function readQueryOverride(param: string): PortfolioVersion | null {
+  const val = new URLSearchParams(window.location.search).get(param);
+  return val === 'v1' || val === 'v2' ? val : null;
 }
 
-function isAdminLocation(route: string): boolean {
-  const pathname = route.split('?')[0];
-  return pathname === '/admin' || pathname.startsWith('/admin/');
+function isAdminPath(): boolean {
+  const p = window.location.pathname;
+  return p === '/admin' || p.startsWith('/admin/');
 }
 
 export const App: React.FC = () => {
-  const [route, setRoute] = useState<string>(() =>
-    normalizeRoute(`${window.location.pathname}${window.location.search}`)
+  const [activeVersion, setActiveVersion] = useState<PortfolioVersion | null>(() => {
+    const preview = readQueryOverride('preview');
+    const adminUi = isAdminPath() ? readQueryOverride('admin') : null;
+    return adminUi || preview || null;
+  });
+  const [adminUiOverride, setAdminUiOverride] = useState<PortfolioVersion | null>(() =>
+    readQueryOverride('admin')
   );
-  const [portfolioData, setPortfolioData] =
-    useState<PublicPortfolioData | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [liveCustomization, setLiveCustomization] =
-    useState<SiteCustomization>(DEFAULT_CUSTOMIZATION);
+  const [previewOverride, setPreviewOverride] = useState<PortfolioVersion | null>(() =>
+    readQueryOverride('preview')
+  );
+  const [onAdminRoute, setOnAdminRoute] = useState<boolean>(() => isAdminPath());
 
-  const fetchPortfolio = useCallback(async () => {
-    const maxAttempts = 2;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        const res = await fetch('/data/portfolio.json', { cache: 'no-store' });
-        if (!res.ok) {
-          throw new Error('Failed to load portfolio data.');
-        }
-        const json = (await res.json()) as PublicPortfolioData;
-        const mergedCustom = {
-          ...DEFAULT_CUSTOMIZATION,
-          ...(json.customization || {}),
-        };
-        json.customization = mergedCustom;
-        setPortfolioData(json);
-        setLiveCustomization(mergedCustom);
-        applyCustomizationToRoot(mergedCustom);
-        setLoadError(null);
+  const syncLocationState = useCallback(() => {
+    setOnAdminRoute(isAdminPath());
+    setPreviewOverride(readQueryOverride('preview'));
+    const adminParam = readQueryOverride('admin');
+    if (adminParam) setAdminUiOverride(adminParam);
+  }, []);
+
+  const fetchActiveVersion = useCallback(async () => {
+    try {
+      const res = await fetch('/data/portfolio.json', { cache: 'no-store' });
+      if (res.ok) {
+        const json = (await res.json()) as { activeVersion?: string };
+        setActiveVersion(json.activeVersion === 'v2' ? 'v2' : 'v1');
         return;
-      } catch {
-        if (attempt < maxAttempts) {
-          await new Promise((resolve) => window.setTimeout(resolve, 600));
-          continue;
-        }
-        setLoadError('Unable to retrieve portfolio ledger.');
       }
+    } catch {
+      // Fall back to v1 if initial probe fails
     }
+    setActiveVersion((prev) => prev ?? 'v1');
   }, []);
 
   useEffect(() => {
-    fetchPortfolio();
-  }, [fetchPortfolio]);
+    void fetchActiveVersion();
+  }, [fetchActiveVersion]);
 
   useEffect(() => {
-    applyCustomizationToRoot(liveCustomization);
-  }, [liveCustomization]);
+    const origPushState = window.history.pushState.bind(window.history);
+    const origReplaceState = window.history.replaceState.bind(window.history);
+    const notify = () => syncLocationState();
 
-  useEffect(() => {
-    const onPopState = () => {
-      setRoute(
-        normalizeRoute(`${window.location.pathname}${window.location.search}`)
-      );
+    window.history.pushState = (...args) => {
+      origPushState(...args);
+      notify();
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.history.replaceState = (...args) => {
+      origReplaceState(...args);
+      notify();
+    };
+    window.addEventListener('popstate', notify);
+    return () => {
+      window.history.pushState = origPushState;
+      window.history.replaceState = origReplaceState;
+      window.removeEventListener('popstate', notify);
+    };
+  }, [syncLocationState]);
+
+  const handleVersionSaved = useCallback(async (nextVersion: PortfolioVersion) => {
+    setActiveVersion(nextVersion);
   }, []);
 
-  const handleNavigate = useCallback((nextPath: string) => {
-    const normalized = normalizeRoute(nextPath);
-    const current = `${window.location.pathname}${window.location.search}`;
-    if (current !== normalized) {
-      window.history.pushState({}, '', normalized);
-    }
-    setRoute(normalized);
-    window.scrollTo({ top: 0, behavior: 'auto' });
+  const handleSwitchAdminUi = useCallback((ui: PortfolioVersion) => {
+    setAdminUiOverride(ui);
+    const url = new URL(window.location.href);
+    url.searchParams.set('admin', ui);
+    window.history.replaceState({}, '', `${url.pathname}${url.search}`);
   }, []);
 
-  const onAdmin = isAdminLocation(route);
-  const [routePath, routeSearch] = route.split('?');
-  const onResume = routePath === '/resume';
-  const resumeAutoPrint = new URLSearchParams(routeSearch || '').get('print') === '1';
+  if (!activeVersion) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          fontSize: '12px',
+          letterSpacing: '0.12em',
+        }}
+      >
+        LOADING PORTFOLIO...
+      </div>
+    );
+  }
+
+  const effectiveVersion: PortfolioVersion = onAdminRoute
+    ? adminUiOverride ?? activeVersion
+    : previewOverride ?? activeVersion;
 
   return (
-    <>
-      <Analytics />
-      <SpeedInsights framework="vite" route={routePath || '/'} />
-      <CustomCursor />
-      <NavBar
-        currentPath={route}
-        onNavigate={handleNavigate}
-        customization={liveCustomization}
-      />
-      {onAdmin ? (
-        <Suspense
-          fallback={
-            <main className="vm-admin-shell">
-              <div className="vm-container">
-                <p className="font-mono-meta">LOADING ADMIN…</p>
-              </div>
-            </main>
-          }
+    <Suspense
+      fallback={
+        <div
+          style={{
+            minHeight: '100vh',
+            display: 'grid',
+            placeItems: 'center',
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontSize: '12px',
+            letterSpacing: '0.12em',
+          }}
         >
-          <AdminPage
-            currentRoute={route}
-            onNavigate={handleNavigate}
-            onPortfolioUpdated={fetchPortfolio}
-            onPreviewCustomization={setLiveCustomization}
-          />
-        </Suspense>
-      ) : onResume ? (
-        <Suspense
-          fallback={
-            <main className="vm-public-resume-page">
-              <div className="vm-container" style={{ maxWidth: '880px' }}>
-                <div className="vm-resume-status-card">
-                  <p className="font-mono-meta" style={{ margin: 0 }}>
-                    LOADING RESUME…
-                  </p>
-                </div>
-              </div>
-            </main>
-          }
-        >
-          <ResumePage
-            data={portfolioData}
-            error={loadError}
-            autoPrint={resumeAutoPrint}
-            onNavigate={handleNavigate}
-          />
-        </Suspense>
+          LOADING PORTFOLIO...
+        </div>
+      }
+    >
+      {effectiveVersion === 'v2' ? (
+        <V2App
+          activeVersion={activeVersion}
+          onVersionSaved={handleVersionSaved}
+          onSwitchAdminUi={handleSwitchAdminUi}
+        />
       ) : (
-        <HomePage
-          data={portfolioData}
-          error={loadError}
-          onNavigate={handleNavigate}
+        <V1App
+          activeVersion={activeVersion}
+          onVersionSaved={handleVersionSaved}
+          onSwitchAdminUi={handleSwitchAdminUi}
         />
       )}
-    </>
+    </Suspense>
   );
 };
+
+export default App;

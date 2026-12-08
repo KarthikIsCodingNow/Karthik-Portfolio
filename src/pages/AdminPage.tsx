@@ -27,9 +27,13 @@ interface AdminPageProps {
   onNavigate: (path: string) => void;
   onPortfolioUpdated: () => Promise<void>;
   onPreviewCustomization: (next: SiteCustomization) => void;
+  activeVersion?: 'v1' | 'v2';
+  onVersionSaved?: (nextVersion: 'v1' | 'v2') => Promise<void>;
+  onSwitchAdminUi?: (ui: 'v1' | 'v2') => void;
 }
 
 interface AdminOverview {
+  activeVersion?: 'v1' | 'v2';
   profile: PortfolioProfile;
   cgpaHistory: CgpaEntry[];
   certificates: CertificateItem[];
@@ -62,6 +66,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   onNavigate,
   onPortfolioUpdated,
   onPreviewCustomization,
+  activeVersion = 'v1',
+  onVersionSaved,
+  onSwitchAdminUi,
 }) => {
   const [pathname, searchPart] = currentRoute.split('?');
   const searchParams = useMemo(
@@ -75,6 +82,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [authenticated, setAuthenticated] = useState(false);
   const [adminEmail, setAdminEmail] = useState('');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [liveVersion, setLiveVersion] = useState<'v1' | 'v2'>(activeVersion);
+  const [versionSaving, setVersionSaving] = useState(false);
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -265,6 +274,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
     const data = (await res.json()) as AdminOverview;
     setOverview(data);
+    if (data.activeVersion === 'v1' || data.activeVersion === 'v2') {
+      setLiveVersion(data.activeVersion);
+    }
     setCurrentCgpa(
       data.profile.current_cgpa !== null && data.profile.current_cgpa !== undefined
         ? String(data.profile.current_cgpa)
@@ -1643,7 +1655,43 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     breadcrumbs.push({ label: 'AUDIT LOGS', route: '/admin/audit' });
   } else if (pathname === '/admin/resume') {
     breadcrumbs.push({ label: 'RESUME MAKER', route: '/admin/resume' });
+  } else if (pathname === '/admin/version') {
+    breadcrumbs.push({ label: 'PORTFOLIO VERSION', route: '/admin/version' });
   }
+
+  const handleSaveVersion = async (nextVersion: 'v1' | 'v2') => {
+    clearFeedback();
+    setVersionSaving(true);
+    try {
+      const token = csrfToken || (await refreshCsrf()).csrfToken;
+      const res = await fetch('/api/admin/version', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': token,
+        },
+        body: JSON.stringify({ activeVersion: nextVersion }),
+      });
+      const body = await safeParseJson(res);
+      if (!res.ok) {
+        setErrorMsg(String(body.error || 'Failed to update portfolio version.'));
+        return;
+      }
+      setLiveVersion(nextVersion);
+      if (onVersionSaved) {
+        await onVersionSaved(nextVersion);
+      }
+      await onPortfolioUpdated();
+      setStatusMsg(
+        `Live portfolio switched to ${nextVersion.toUpperCase()} (${nextVersion === 'v1' ? 'Classic Velvet' : 'Studio Vault'}).`
+      );
+    } catch {
+      setErrorMsg('Failed to update portfolio version.');
+    } finally {
+      setVersionSaving(false);
+    }
+  };
 
   return (
     <main className="vm-admin-shell">
@@ -1657,6 +1705,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <h1 className="vm-section-title">ADMIN VAULT</h1>
           </div>
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+            {onSwitchAdminUi && (
+              <button
+                type="button"
+                className="vm-btn-pill-light vm-btn-pill-outline-light"
+                onClick={() => onSwitchAdminUi('v2')}
+              >
+                OPEN V2 ADMIN UI
+              </button>
+            )}
             <button
               type="button"
               className="vm-btn-pill-light vm-btn-pill-outline-light"
@@ -1950,6 +2007,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       ? `SAVED: ${resumeSnapshots[0].version_label}`
                       : 'READY TO GENERATE'}
                   </span>
+                  <ArrowRight size={16} />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="vm-hub-card"
+                onClick={() => onNavigate('/admin/version')}
+              >
+                <div>
+                  <span className="vm-section-kicker">08 // PUBLIC DESIGN</span>
+                  <h2 className="vm-hub-card-title">VERSION</h2>
+                  <p style={{ margin: '10px 0 0 0', fontSize: '13px', opacity: 0.85 }}>
+                    Switch your live main site between V1 (Classic Velvet) and
+                    V2 (Studio Vault), preview both, or switch Admin UI.
+                  </p>
+                </div>
+                <div className="vm-hub-card-foot">
+                  <span>LIVE: {liveVersion.toUpperCase()}</span>
                   <ArrowRight size={16} />
                 </div>
               </button>
@@ -3720,6 +3796,149 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   </div>
                 );
               })()
+            )}
+          </div>
+        )}
+
+        {/* ==================== PAGE: PORTFOLIO VERSION (/admin/version) ==================== */}
+        {pathname === '/admin/version' && (
+          <div className="vm-admin-box-alabaster">
+            <span className="vm-section-kicker vm-section-kicker-dark">
+              08 // PUBLIC PORTFOLIO VERSION
+            </span>
+            <h2 className="vm-admin-box-title" style={{ marginBottom: '12px' }}>
+              ACTIVE PORTFOLIO DESIGN
+            </h2>
+            <p className="font-mono-meta" style={{ opacity: 0.78, marginBottom: '22px' }}>
+              Both V1 and V2 read from the exact same Neon database (profile, projects,
+              academics, credentials, resume). Switching here changes what visitors see on{' '}
+              <code>/</code>.
+            </p>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                gap: '16px',
+                marginBottom: '24px',
+              }}
+            >
+              <div
+                style={{
+                  border: '2px solid var(--maroon)',
+                  padding: '20px',
+                  background:
+                    liveVersion === 'v1' ? 'var(--maroon)' : 'transparent',
+                  color:
+                    liveVersion === 'v1' ? 'var(--alabaster)' : 'var(--maroon)',
+                }}
+              >
+                <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.8 }}>
+                  CLASSIC DESIGN
+                </div>
+                <h3 style={{ margin: '6px 0 8px', fontSize: '20px' }}>
+                  V1 — VELVET MAROON
+                </h3>
+                <p style={{ margin: '0 0 16px', fontSize: '13px', opacity: 0.88 }}>
+                  Your original editorial Velvet Maroon portfolio with Kartavatar,
+                  marquee bands, and single-page scroll flow.
+                </p>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    disabled={versionSaving || liveVersion === 'v1'}
+                    className={
+                      liveVersion === 'v1' ? 'vm-btn-pill-light' : 'vm-btn-pill-dark'
+                    }
+                    onClick={() => void handleSaveVersion('v1')}
+                  >
+                    {liveVersion === 'v1' ? 'ACTIVE LIVE' : 'ACTIVATE V1'}
+                  </button>
+                  <a
+                    href="/?preview=v1"
+                    target="_blank"
+                    rel="noreferrer"
+                    className={
+                      liveVersion === 'v1'
+                        ? 'vm-btn-pill-light vm-btn-pill-outline-light'
+                        : 'vm-btn-pill-dark'
+                    }
+                  >
+                    PREVIEW V1
+                  </a>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  border: '2px solid var(--maroon)',
+                  padding: '20px',
+                  background:
+                    liveVersion === 'v2' ? 'var(--maroon)' : 'transparent',
+                  color:
+                    liveVersion === 'v2' ? 'var(--alabaster)' : 'var(--maroon)',
+                }}
+              >
+                <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.8 }}>
+                  NEW INTERACTIVE DESIGN
+                </div>
+                <h3 style={{ margin: '6px 0 8px', fontSize: '20px' }}>
+                  V2 — STUDIO VAULT
+                </h3>
+                <p style={{ margin: '0 0 16px', fontSize: '13px', opacity: 0.88 }}>
+                  3D turntable cards, background physics spheres, Oni boss battle,
+                  and dedicated /projects, /academics, /credentials, /skills pages.
+                </p>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    disabled={versionSaving || liveVersion === 'v2'}
+                    className={
+                      liveVersion === 'v2' ? 'vm-btn-pill-light' : 'vm-btn-pill-dark'
+                    }
+                    onClick={() => void handleSaveVersion('v2')}
+                  >
+                    {liveVersion === 'v2' ? 'ACTIVE LIVE' : 'ACTIVATE V2'}
+                  </button>
+                  <a
+                    href="/?preview=v2"
+                    target="_blank"
+                    rel="noreferrer"
+                    className={
+                      liveVersion === 'v2'
+                        ? 'vm-btn-pill-light vm-btn-pill-outline-light'
+                        : 'vm-btn-pill-dark'
+                    }
+                  >
+                    PREVIEW V2
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            {onSwitchAdminUi && (
+              <div
+                style={{
+                  paddingTop: '16px',
+                  borderTop: '1px solid var(--maroon-20)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span className="font-mono-meta" style={{ fontSize: '12px' }}>
+                  Want to customize V2&apos;s turntable, spheres, weather, or theme presets?
+                </span>
+                <button
+                  type="button"
+                  className="vm-btn-pill-dark"
+                  onClick={() => onSwitchAdminUi('v2')}
+                >
+                  SWITCH TO V2 ADMIN UI →
+                </button>
+              </div>
             )}
           </div>
         )}

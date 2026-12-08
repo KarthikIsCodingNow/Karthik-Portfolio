@@ -16,7 +16,11 @@ export function isNeonObjectStorageConfigured(): boolean {
 }
 
 function getBucketName(): string {
-  return process.env.NEON_STORAGE_BUCKET?.trim() || 'uploads';
+  return (
+    process.env.NEON_STORAGE_BUCKET?.trim() ||
+    process.env.AWS_S3_BUCKET?.trim() ||
+    'uploads'
+  );
 }
 
 function getS3Client(): S3Client | null {

@@ -410,7 +410,9 @@ export function buildAuthRouter(db: DbClient, config: AppConfig) {
         [req.user!.id]
       );
 
-      if (!row || !verifyPassword(parsed.data.currentPassword, row.password_hash)) {
+      const currentPassword =
+        parsed.data.currentPassword || parsed.data.password || '';
+      if (!row || !verifyPassword(currentPassword, row.password_hash)) {
         res.status(401).json({ error: 'Current password is incorrect.' });
         return;
       }

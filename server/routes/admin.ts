@@ -25,14 +25,24 @@ import {
   projectUpdateSchema,
   reorderIdsSchema,
   siteAssetKindSchema,
+  siteVersionSchema,
 } from '../utils/validation.js';
 import {
   DEFAULT_CUSTOMIZATION,
+  getActivePortfolioVersion,
   getSiteCustomization,
   saveSiteCustomization,
+  setActivePortfolioVersion,
   SiteCustomization,
   siteCustomizationSchema,
 } from '../utils/customization.js';
+import {
+  customizationV2Schema,
+  DEFAULT_SITE_CUSTOMIZATION_V2,
+  getSiteCustomizationV2,
+  saveSiteCustomizationV2,
+  SiteCustomizationConfigV2,
+} from '../utils/customizationV2.js';
 import {
   buildResumeLatex,
   ResumeCertificateRow,
@@ -108,21 +118,54 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       [ownerId]
     );
 
+    const activeVersion = await getActivePortfolioVersion(db);
     const customization = await getSiteCustomization(db, ownerId);
+    const customizationV2 = await getSiteCustomizationV2(db, ownerId);
     const auditChainStatus = await verifyAuditChain(db);
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({
+      activeVersion,
       profile,
       cgpaHistory,
       certificates,
       projects,
       auditLogs,
       customization,
+      customizationV2,
       auditChainStatus,
       mfaEnabled: userSecurity?.totp_enabled === 1,
     });
   });
+
+  router.get('/version', async (_req, res) => {
+    const activeVersion = await getActivePortfolioVersion(db);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ activeVersion });
+  });
+
+  router.patch(
+    '/version',
+    requirePermission('customization:write'),
+    async (req, res) => {
+      const parsed = siteVersionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'activeVersion must be "v1" or "v2".' });
+        return;
+      }
+      const beforeVersion = await getActivePortfolioVersion(db);
+      await setActivePortfolioVersion(db, parsed.data.activeVersion);
+      await recordAuditEvent(db, {
+        userId: req.user!.id,
+        action: 'portfolio_version_changed',
+        resourceType: 'site_settings',
+        resourceId: '1',
+        before: { activeVersion: beforeVersion },
+        after: { activeVersion: parsed.data.activeVersion },
+      });
+      res.json({ activeVersion: parsed.data.activeVersion });
+    }
+  );
 
   router.get(
     '/audit-logs/export',
@@ -146,7 +189,10 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         exportedAt: new Date().toISOString(),
         chainValid: chain.valid,
         checkedEntries: chain.checkedEntries,
+        integrity: chain,
+        count: entries.length,
         entries,
+        logs: entries,
       });
     }
   );
@@ -155,7 +201,31 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     '/profile',
     requirePermission('profile:write'),
     async (req, res) => {
-      const parsed = profileUpdateSchema.safeParse(req.body);
+      const rawBody = (req.body || {}) as Record<string, unknown>;
+      const normalizedBody: Record<string, unknown> = {
+        fullName: rawBody.fullName ?? rawBody.full_name,
+        email: rawBody.email,
+        phone: rawBody.phone,
+        location: rawBody.location,
+        degree: rawBody.degree,
+        institution: rawBody.institution,
+        graduationYear: rawBody.graduationYear ?? rawBody.graduation_year,
+        currentCgpa: rawBody.currentCgpa !== undefined ? rawBody.currentCgpa : rawBody.current_cgpa,
+        cgpaScale: rawBody.cgpaScale ?? rawBody.cgpa_scale,
+        currentSemester: rawBody.currentSemester ?? rawBody.current_semester,
+        availabilityStatus: rawBody.availabilityStatus ?? rawBody.availability_status,
+        objective: rawBody.objective,
+        interInstitution: rawBody.interInstitution ?? rawBody.inter_institution,
+        interBoard: rawBody.interBoard ?? rawBody.inter_board,
+        interStream: rawBody.interStream ?? rawBody.inter_stream,
+        interScore: rawBody.interScore ?? rawBody.inter_score,
+        interYear: rawBody.interYear ?? rawBody.inter_year,
+        schoolInstitution: rawBody.schoolInstitution ?? rawBody.school_institution,
+        schoolBoard: rawBody.schoolBoard ?? rawBody.school_board,
+        schoolScore: rawBody.schoolScore ?? rawBody.school_score,
+        schoolYear: rawBody.schoolYear ?? rawBody.school_year,
+      };
+      const parsed = profileUpdateSchema.safeParse(normalizedBody);
       if (!parsed.success) {
         res.status(400).json({
           error: parsed.error.issues[0]?.message || 'Invalid profile fields.',
@@ -165,6 +235,13 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
 
       const ownerId = req.user!.id;
       const before = await db.queryOne<{
+        full_name: string;
+        email: string;
+        phone: string;
+        location: string;
+        degree: string;
+        institution: string;
+        graduation_year: string;
         current_cgpa: number | null;
         cgpa_scale: number;
         current_semester: string;
@@ -180,7 +257,8 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         school_score: string;
         school_year: string;
       }>(
-        `SELECT current_cgpa, cgpa_scale, current_semester, availability_status, objective,
+        `SELECT full_name, email, phone, location, degree, institution, graduation_year,
+                current_cgpa, cgpa_scale, current_semester, availability_status, objective,
                 inter_institution, inter_board, inter_stream, inter_score, inter_year,
                 school_institution, school_board, school_score, school_year
          FROM portfolio_profile WHERE owner_id = ? LIMIT 1`,
@@ -199,18 +277,26 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
 
       const result = await db.execute(
         `UPDATE portfolio_profile
-         SET current_cgpa = ?, cgpa_scale = ?, current_semester = ?,
+         SET full_name = ?, email = ?, phone = ?, location = ?, degree = ?, institution = ?, graduation_year = ?,
+             current_cgpa = ?, cgpa_scale = ?, current_semester = ?,
              availability_status = ?, objective = ?,
              inter_institution = ?, inter_board = ?, inter_stream = ?, inter_score = ?, inter_year = ?,
              school_institution = ?, school_board = ?, school_score = ?, school_year = ?,
              updated_at = ?
          WHERE owner_id = ?`,
         [
+          parsed.data.fullName ?? before.full_name,
+          parsed.data.email ?? before.email,
+          parsed.data.phone ?? before.phone,
+          parsed.data.location ?? before.location,
+          parsed.data.degree ?? before.degree,
+          parsed.data.institution ?? before.institution,
+          parsed.data.graduationYear ?? before.graduation_year,
           nextCgpa,
-          parsed.data.cgpaScale,
-          parsed.data.currentSemester,
-          parsed.data.availabilityStatus,
-          parsed.data.objective,
+          parsed.data.cgpaScale ?? before.cgpa_scale,
+          parsed.data.currentSemester ?? before.current_semester,
+          parsed.data.availabilityStatus ?? before.availability_status,
+          parsed.data.objective ?? before.objective,
           parsed.data.interInstitution ?? before.inter_institution,
           parsed.data.interBoard ?? before.inter_board,
           parsed.data.interStream ?? before.inter_stream,
@@ -244,7 +330,15 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
   );
 
   router.post('/cgpa', requirePermission('cgpa:write'), async (req, res) => {
-    const parsed = cgpaEntrySchema.safeParse(req.body);
+    const rawBody = (req.body || {}) as Record<string, unknown>;
+    const parsed = cgpaEntrySchema.safeParse({
+      semesterLabel: rawBody.semesterLabel ?? rawBody.semester_label,
+      sgpa: rawBody.sgpa,
+      cgpa: rawBody.cgpa,
+      credits: rawBody.credits,
+      recordedDate: rawBody.recordedDate ?? rawBody.recorded_date ?? '',
+      notes: rawBody.notes ?? '',
+    });
     if (!parsed.success) {
       res.status(400).json({
         error: parsed.error.issues[0]?.message || 'Invalid CGPA entry.',
@@ -485,7 +579,13 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       { name: 'logo', maxCount: 1 },
     ]),
     async (req, res) => {
-      const parsed = certificateCreateSchema.safeParse(req.body);
+      const rawCertBody = (req.body || {}) as Record<string, unknown>;
+      const parsed = certificateCreateSchema.safeParse({
+        ...rawCertBody,
+        issuedDate: rawCertBody.issuedDate ?? rawCertBody.issued_date,
+        credentialId: rawCertBody.credentialId ?? rawCertBody.credential_id ?? '',
+        credentialUrl: rawCertBody.credentialUrl ?? rawCertBody.credential_url ?? '',
+      });
       if (!parsed.success) {
         res.status(400).json({
           error:
@@ -601,7 +701,13 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         return;
       }
 
-      const parsed = certificateUpdateSchema.safeParse(req.body);
+      const rawCertBody = (req.body || {}) as Record<string, unknown>;
+      const parsed = certificateUpdateSchema.safeParse({
+        ...rawCertBody,
+        issuedDate: rawCertBody.issuedDate ?? rawCertBody.issued_date,
+        credentialId: rawCertBody.credentialId ?? rawCertBody.credential_id ?? '',
+        credentialUrl: rawCertBody.credentialUrl ?? rawCertBody.credential_url ?? '',
+      });
       if (!parsed.success) {
         res.status(400).json({
           error:
@@ -825,7 +931,11 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     requirePermission('projects:write'),
     upload.single('image'),
     async (req, res) => {
-      const parsed = projectCreateSchema.safeParse(req.body);
+      const rawProjBody = (req.body || {}) as Record<string, unknown>;
+      const parsed = projectCreateSchema.safeParse({
+        ...rawProjBody,
+        repoUrl: rawProjBody.repoUrl ?? rawProjBody.repo_url ?? '',
+      });
       if (!parsed.success) {
         res.status(400).json({
           error: parsed.error.issues[0]?.message || 'Invalid project data.',
@@ -917,7 +1027,11 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         return;
       }
 
-      const parsed = projectUpdateSchema.safeParse(req.body);
+      const rawProjBody = (req.body || {}) as Record<string, unknown>;
+      const parsed = projectUpdateSchema.safeParse({
+        ...rawProjBody,
+        repoUrl: rawProjBody.repoUrl ?? rawProjBody.repo_url ?? '',
+      });
       if (!parsed.success) {
         res.status(400).json({
           error: parsed.error.issues[0]?.message || 'Invalid project data.',
@@ -1206,12 +1320,233 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     }
   );
 
+  function collectV2AssetFileNames(configV2: SiteCustomizationConfigV2): string[] {
+    const out: string[] = [];
+    for (const val of Object.values(configV2.assets)) {
+      if (typeof val === 'string') {
+        const fn = extractManagedSiteFileName(val);
+        if (fn) out.push(fn);
+      } else if (Array.isArray(val)) {
+        for (const item of val) {
+          if (typeof item === 'string') {
+            const fn = extractManagedSiteFileName(item);
+            if (fn) out.push(fn);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  async function cleanupReplacedSiteAssetsV2(
+    before: SiteCustomizationConfigV2,
+    after: SiteCustomizationConfigV2
+  ): Promise<void> {
+    const afterSet = new Set(collectV2AssetFileNames(after));
+    for (const prevFile of collectV2AssetFileNames(before)) {
+      if (!afterSet.has(prevFile)) {
+        await removeStoredAsset('site', prevFile);
+      }
+    }
+  }
+
+  router.post(
+    '/v2/site-asset',
+    requirePermission('customization:write'),
+    upload.single('file'),
+    async (req, res) => {
+      const kind = String((req.body as { kind?: unknown })?.kind ?? '').trim();
+      const ownerId = req.user!.id;
+
+      if (kind === 'skillLogo') {
+        if (!req.file) {
+          res.status(400).json({ error: 'File upload is required.' });
+          return;
+        }
+        try {
+          const stored = await storeUploadedAsset(
+            'site',
+            req.file,
+            new Date().toISOString(),
+            IMAGE_FORMATS
+          );
+          const url = `/media/site/${encodeURIComponent(stored.safeFileName)}`;
+          const currentConfig = await getSiteCustomizationV2(db, ownerId);
+          const existingLogos = Array.isArray(currentConfig.assets.skillLogos)
+            ? currentConfig.assets.skillLogos
+            : [];
+          const nextConfig: SiteCustomizationConfigV2 = {
+            ...currentConfig,
+            assets: {
+              ...currentConfig.assets,
+              skillLogos: [...existingLogos, url].slice(0, 24),
+            },
+          };
+          await saveSiteCustomizationV2(db, ownerId, nextConfig);
+          await recordAuditEvent(db, {
+            userId: ownerId,
+            action: 'site_asset_v2_uploaded',
+            resourceType: 'site_customization',
+            resourceId: kind,
+            after: { kind, url },
+          });
+          res.status(201).json({ url, kind, customization: nextConfig });
+        } catch (err) {
+          res.status(400).json({
+            error: err instanceof Error ? err.message : 'Asset validation failed.',
+          });
+        }
+        return;
+      }
+
+      const kindFieldMap: Record<
+        string,
+        {
+          assetKey:
+            | 'portraitUrl'
+            | 'bannerUrl'
+            | 'resumePdfUrl'
+            | 'tubLogoUrl'
+            | 'backgroundWallpaperUrl';
+          allowed: ReadonlyArray<'pdf' | 'png' | 'jpg' | 'webp'>;
+        }
+      > = {
+        portrait: { assetKey: 'portraitUrl', allowed: IMAGE_FORMATS },
+        banner: { assetKey: 'bannerUrl', allowed: IMAGE_FORMATS },
+        tubLogo: { assetKey: 'tubLogoUrl', allowed: IMAGE_FORMATS },
+        backgroundWallpaper: { assetKey: 'backgroundWallpaperUrl', allowed: IMAGE_FORMATS },
+        resumePdf: { assetKey: 'resumePdfUrl', allowed: ['pdf'] },
+      };
+
+      const spec = kindFieldMap[kind];
+      if (!spec) {
+        res.status(400).json({ error: 'Unsupported V2 site asset kind.' });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: 'File upload is required.' });
+        return;
+      }
+
+      try {
+        const stored = await storeUploadedAsset(
+          'site',
+          req.file,
+          new Date().toISOString(),
+          spec.allowed
+        );
+        const url = `/media/site/${encodeURIComponent(stored.safeFileName)}`;
+        const currentConfig = await getSiteCustomizationV2(db, ownerId);
+        const oldUrl = currentConfig.assets[spec.assetKey];
+        const oldFile = oldUrl ? extractManagedSiteFileName(oldUrl) : null;
+        const nextConfig: SiteCustomizationConfigV2 = {
+          ...currentConfig,
+          assets: {
+            ...currentConfig.assets,
+            [spec.assetKey]: url,
+          },
+        };
+        await saveSiteCustomizationV2(db, ownerId, nextConfig);
+        if (oldFile && oldFile !== stored.safeFileName) {
+          await removeStoredAsset('site', oldFile);
+        }
+        await recordAuditEvent(db, {
+          userId: ownerId,
+          action: 'site_asset_v2_uploaded',
+          resourceType: 'site_customization',
+          resourceId: kind,
+          after: { kind, url },
+        });
+        res.status(201).json({ url, kind, customization: nextConfig });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Asset validation failed.',
+        });
+      }
+    }
+  );
+
+  router.put(
+    '/v2/customization',
+    requirePermission('customization:write'),
+    async (req, res) => {
+      const parsed = customizationV2Schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error:
+            parsed.error.issues[0]?.message ||
+            'Invalid V2 customization payload.',
+        });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const before = await getSiteCustomizationV2(db, ownerId);
+      await saveSiteCustomizationV2(db, ownerId, parsed.data);
+      await cleanupReplacedSiteAssetsV2(before, parsed.data);
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'customization_v2_updated',
+        resourceType: 'site_customization',
+        resourceId: String(ownerId),
+        before: { themePreset: before.themePreset },
+        after: { themePreset: parsed.data.themePreset },
+      });
+      res.json({ updated: true, customization: parsed.data });
+    }
+  );
+
+  router.post(
+    '/v2/customization/reset',
+    requirePermission('customization:write'),
+    async (req, res) => {
+      const ownerId = req.user!.id;
+      const before = await getSiteCustomizationV2(db, ownerId);
+      await saveSiteCustomizationV2(db, ownerId, DEFAULT_SITE_CUSTOMIZATION_V2);
+      await cleanupReplacedSiteAssetsV2(before, DEFAULT_SITE_CUSTOMIZATION_V2);
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'customization_v2_reset',
+        resourceType: 'site_customization',
+        resourceId: String(ownerId),
+        before: { themePreset: before.themePreset },
+        after: { themePreset: DEFAULT_SITE_CUSTOMIZATION_V2.themePreset },
+      });
+      res.json({ reset: true, customization: DEFAULT_SITE_CUSTOMIZATION_V2 });
+    }
+  );
+
+  function formatResumeSnapshots<T extends { summary_json: string; is_public: number | boolean }>(
+    rows: T[]
+  ) {
+    return rows.map((row) => {
+      let summary: unknown = null;
+      try {
+        summary = JSON.parse(row.summary_json);
+      } catch {
+        summary = null;
+      }
+      return {
+        ...row,
+        is_public: Number(row.is_public) === 1 ? 1 : 0,
+        summary,
+      };
+    });
+  }
+
   router.get(
     '/resume-snapshots',
     requirePermission('profile:write'),
     async (req, res) => {
       const ownerId = req.user!.id;
-      const snapshots = await db.queryAll(
+      const rawSnapshots = await db.queryAll<{
+        id: number;
+        version_label: string;
+        created_date_label: string;
+        latex_source: string;
+        summary_json: string;
+        is_public: number;
+        created_at: string;
+      }>(
         `SELECT id, version_label, created_date_label, latex_source, summary_json, is_public, created_at
          FROM resume_snapshots
          WHERE owner_id = ?
@@ -1220,7 +1555,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         [ownerId]
       );
       res.setHeader('Cache-Control', 'no-store');
-      res.json({ snapshots });
+      res.json({ snapshots: formatResumeSnapshots(rawSnapshots) });
     }
   );
 
@@ -1306,7 +1641,15 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         },
       });
 
-      const snapshots = await db.queryAll(
+      const rawSnapshots = await db.queryAll<{
+        id: number;
+        version_label: string;
+        created_date_label: string;
+        latex_source: string;
+        summary_json: string;
+        is_public: number;
+        created_at: string;
+      }>(
         `SELECT id, version_label, created_date_label, latex_source, summary_json, is_public, created_at
          FROM resume_snapshots
          WHERE owner_id = ?
@@ -1314,6 +1657,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
          LIMIT 2`,
         [ownerId]
       );
+      const snapshots = formatResumeSnapshots(rawSnapshots);
 
       res.status(201).json({
         generated: snapshots[0] || null,
@@ -1363,7 +1707,15 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         after: { isPublic: makePublic },
       });
 
-      const snapshots = await db.queryAll(
+      const rawSnapshots = await db.queryAll<{
+        id: number;
+        version_label: string;
+        created_date_label: string;
+        latex_source: string;
+        summary_json: string;
+        is_public: number;
+        created_at: string;
+      }>(
         `SELECT id, version_label, created_date_label, latex_source, summary_json, is_public, created_at
          FROM resume_snapshots
          WHERE owner_id = ?
@@ -1371,7 +1723,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
          LIMIT 2`,
         [ownerId]
       );
-      res.json({ snapshots });
+      res.json({ snapshots: formatResumeSnapshots(rawSnapshots) });
     }
   );
 
