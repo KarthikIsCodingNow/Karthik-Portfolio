@@ -10,6 +10,7 @@ interface WeatherEffectsOverlayProps {
   glowIntensity?: number;
   ambientGlow?: boolean;
   slideIndexMotion?: MotionValue<number>;
+  viewportSize?: { width: number; height: number };
 }
 
 interface WeatherParticle {
@@ -47,6 +48,7 @@ export function WeatherEffectsOverlay({
   glowIntensity = 1.2,
   ambientGlow = true,
   slideIndexMotion,
+  viewportSize,
 }: WeatherEffectsOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const slideMotionRef = useRef(slideIndexMotion);
@@ -60,13 +62,15 @@ export function WeatherEffectsOverlay({
     if (!ctx) return;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    let width = viewportSize?.width ?? window.innerWidth;
+    let height = viewportSize?.height ?? window.innerHeight;
+    const isCoarseMobile =
+      width <= 768 || window.matchMedia('(pointer: coarse)').matches;
+    const dpr = isCoarseMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.75);
 
     const resize = () => {
-      width = Math.max(320, window.innerWidth);
-      height = Math.max(320, window.innerHeight);
+      width = Math.max(320, viewportSize?.width ?? window.innerWidth);
+      height = Math.max(320, viewportSize?.height ?? window.innerHeight);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -80,10 +84,10 @@ export function WeatherEffectsOverlay({
       mode === 'rain'
         ? Math.round(110 * mult)
         : mode === 'snow'
-        ? Math.round(86 * mult)
+        ? Math.round((isCoarseMobile ? 42 : 86) * mult)
         : mode === 'fireflies'
-        ? Math.round(40 * mult)
-        : Math.round(48 * mult);
+        ? Math.round((isCoarseMobile ? 20 : 40) * mult)
+        : Math.round((isCoarseMobile ? 22 : 48) * mult);
 
     const spawnParticle = (randomY: boolean): WeatherParticle => {
       const randX = Math.max(12, Math.min(width - 12, Math.random() * width));
@@ -417,8 +421,10 @@ export function WeatherEffectsOverlay({
           ctx.scale(1, 0.42 + 0.58 * Math.abs(Math.cos(p.flutterPhase)));
           ctx.globalAlpha = p.alpha;
           ctx.fillStyle = p.color;
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
-          ctx.shadowBlur = 4;
+          if (!isCoarseMobile) {
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+            ctx.shadowBlur = 4;
+          }
           ctx.beginPath();
           ctx.moveTo(0, -p.size);
           ctx.quadraticCurveTo(p.size * 0.88, -p.size * 0.12, 0, p.size);
@@ -432,8 +438,10 @@ export function WeatherEffectsOverlay({
           ctx.rotate(p.rot);
           ctx.globalAlpha = p.alpha;
           // Crisp dark fringe + luminous ice core guarantees visibility on light AND dark canvases
-          ctx.shadowColor = 'rgba(14, 116, 144, 0.45)';
-          ctx.shadowBlur = 6 * glowMult;
+          if (!isCoarseMobile) {
+            ctx.shadowColor = 'rgba(14, 116, 144, 0.45)';
+            ctx.shadowBlur = 6 * glowMult;
+          }
           if (p.size >= 5.5) {
             ctx.strokeStyle = p.color;
             ctx.lineWidth = 1.6;
@@ -508,7 +516,7 @@ export function WeatherEffectsOverlay({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerleave', onPointerLeave);
     };
-  }, [enabled, mode, intensity, glowIntensity, ambientGlow]);
+  }, [enabled, mode, intensity, glowIntensity, ambientGlow, viewportSize?.width, viewportSize?.height]);
 
   if (!enabled) return null;
 

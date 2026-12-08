@@ -48,6 +48,7 @@ interface Tub3DIntroCanvasProps {
   launching: boolean;
   roomLit?: boolean;
   onTriggerLaunch: () => void;
+  viewportSize?: { width: number; height: number };
 }
 
 function mulberry32(seed: number): () => number {
@@ -153,6 +154,7 @@ export function Tub3DIntroCanvas({
   launching,
   roomLit = false,
   onTriggerLaunch,
+  viewportSize,
 }: Tub3DIntroCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const launchingRef = useRef(launching);
@@ -288,9 +290,12 @@ export function Tub3DIntroCanvas({
     };
 
     const resize = () => {
-      width = Math.max(320, window.innerWidth);
-      height = Math.max(320, window.innerHeight);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = Math.max(320, viewportSize?.width ?? window.innerWidth);
+      height = Math.max(320, viewportSize?.height ?? window.innerHeight);
+      const isCompact = width <= 768 || window.matchMedia('(pointer: coarse)').matches;
+      dpr = isCompact
+        ? Math.min(window.devicePixelRatio || 1, 1.15)
+        : Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -865,7 +870,7 @@ export function Tub3DIntroCanvas({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerleave', onPointerLeave);
     };
-  }, [sides, ballCount, seed]);
+  }, [sides, ballCount, seed, viewportSize?.width, viewportSize?.height]);
 
   return (
     <canvas

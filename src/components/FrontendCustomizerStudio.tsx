@@ -1,13 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import { RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
-import { SiteCustomization } from '../types/portfolio';
+import { PublicPortfolioData, SiteCustomization } from '../types/portfolio';
 import { ColorWheelPicker } from './ColorWheelPicker';
 import { ClipboardFileZone } from './ClipboardFileZone';
+import { AdminFloatingSaveBar } from './AdminFloatingSaveBar';
+import {
+  AdminLivePreviewFrame,
+  PreviewViewportMode,
+} from './AdminLivePreviewFrame';
+import { NavBar } from './NavBar';
+import { PortfolioSections } from './PortfolioSections';
 import {
   CUSTOMIZER_CATEGORIES,
   CustomizerCategory,
   DEFAULT_CUSTOMIZATION,
   getHexContrastRatio,
+  getV1CustomizationCssVars,
   PALETTE_PRESETS,
   resolveV1ContrastPalette,
   searchCustomizableFields,
@@ -15,6 +23,8 @@ import {
 
 interface FrontendCustomizerStudioProps {
   draft: SiteCustomization;
+  savedCustomization?: SiteCustomization;
+  previewPortfolioData?: PublicPortfolioData;
   onChangeDraft: (next: SiteCustomization) => void;
   onSave: () => Promise<void>;
   onResetAll: () => Promise<void>;
@@ -65,6 +75,8 @@ export const FrontendCustomizerStudio: React.FC<
   FrontendCustomizerStudioProps
 > = ({
   draft,
+  savedCustomization,
+  previewPortfolioData,
   onChangeDraft,
   onSave,
   onResetAll,
@@ -77,6 +89,18 @@ export const FrontendCustomizerStudio: React.FC<
     useState<CustomizerCategory>('all');
   const [uploadingAssetKind, setUploadingAssetKind] = useState<string | null>(
     null
+  );
+  const [previewOpen, setPreviewOpen] = useState(true);
+  const [previewViewport, setPreviewViewport] =
+    useState<PreviewViewportMode>('desktop');
+  const [previewExpanded, setPreviewExpanded] = useState(false);
+
+  const isDirty = useMemo(
+    () =>
+      savedCustomization
+        ? JSON.stringify(draft) !== JSON.stringify(savedCustomization)
+        : false,
+    [draft, savedCustomization]
   );
   type ColorSlotKey =
     | 'primaryBg'
@@ -606,17 +630,23 @@ export const FrontendCustomizerStudio: React.FC<
       )}
 
       <div
-        className="font-mono-meta"
-        style={{ fontSize: '11px', marginBottom: '14px', opacity: 0.8 }}
+        className={`vm-customizer-split ${
+          previewPortfolioData && previewOpen ? '' : 'is-preview-hidden'
+        }`}
       >
-        SHOWING {rankedFields.length} ELEMENT
-        {rankedFields.length === 1 ? '' : 'S'}
-        {searchQuery.trim()
-          ? ` RANKED BY RELEVANCY FOR "${searchQuery.trim().toUpperCase()}"`
-          : ''}
-      </div>
+        <div>
+          <div
+            className="font-mono-meta"
+            style={{ fontSize: '11px', marginBottom: '14px', opacity: 0.8 }}
+          >
+            SHOWING {rankedFields.length} ELEMENT
+            {rankedFields.length === 1 ? '' : 'S'}
+            {searchQuery.trim()
+              ? ` RANKED BY RELEVANCY FOR "${searchQuery.trim().toUpperCase()}"`
+              : ''}
+          </div>
 
-      {rankedFields.length === 0 ? (
+          {rankedFields.length === 0 ? (
         <div
           style={{
             border: '2px solid var(--maroon)',
@@ -1017,6 +1047,58 @@ export const FrontendCustomizerStudio: React.FC<
           })}
         </div>
       )}
+        </div>
+
+        {previewPortfolioData && previewOpen && (
+          <div className="vm-customizer-preview-sticky">
+            <AdminLivePreviewFrame
+              title="V1 // 1:1 LIVE SITE PREVIEW"
+              viewport={previewViewport}
+              onViewportChange={setPreviewViewport}
+              expanded={previewExpanded}
+              onToggleExpand={() => setPreviewExpanded((prev) => !prev)}
+              scrollable
+              cssVars={getV1CustomizationCssVars(
+                draft,
+                previewViewport === 'mobile' ? 390 : 1440
+              )}
+            >
+              {(virtualSize) => (
+                <div
+                  data-preview-viewport={previewViewport}
+                  style={{
+                    minHeight: `${virtualSize.height}px`,
+                    position: 'relative',
+                  }}
+                >
+                  <NavBar
+                    currentPath="/"
+                    onNavigate={() => {}}
+                    customization={draft}
+                  />
+                  <PortfolioSections
+                    data={{ ...previewPortfolioData, customization: draft }}
+                    onNavigate={() => {}}
+                    disableScrollGenie
+                  />
+                </div>
+              )}
+            </AdminLivePreviewFrame>
+          </div>
+        )}
+      </div>
+
+      <AdminFloatingSaveBar
+        saving={saving}
+        dirty={isDirty}
+        previewOpen={previewPortfolioData ? previewOpen : undefined}
+        onTogglePreview={
+          previewPortfolioData ? () => setPreviewOpen((prev) => !prev) : undefined
+        }
+        onSave={onSave}
+        onReset={onResetAll}
+        saveLabel="Save Changes"
+      />
     </section>
   );
 };

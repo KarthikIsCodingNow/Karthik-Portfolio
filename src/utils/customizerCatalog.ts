@@ -1248,8 +1248,10 @@ export function resolveV1ContrastPalette(config: SiteCustomization) {
   };
 }
 
-export function applyCustomizationToRoot(config: SiteCustomization): void {
-  const root = document.documentElement;
+export function getV1CustomizationCssVars(
+  config: SiteCustomization,
+  previewViewportWidthPx?: number
+): Record<string, string> {
   const primaryRgb = hexToRgbTriplet(config.primaryBg);
   const secondaryRgb = hexToRgbTriplet(config.secondaryBg);
   const accentHex = config.accentColor || '#D96B43';
@@ -1266,48 +1268,8 @@ export function applyCustomizationToRoot(config: SiteCustomization): void {
     Math.min(2, Number(config.heroHaloIntensity ?? 1))
   );
 
-  root.style.setProperty('--maroon', config.primaryBg);
-  root.style.setProperty('--alabaster', config.secondaryBg);
-  root.style.setProperty('--accent', accentHex);
-  root.style.setProperty('--accent-2', accent2Hex);
-  root.style.setProperty('--accent-20', `rgba(${accentRgb}, 0.2)`);
-  root.style.setProperty('--accent-45', `rgba(${accentRgb}, 0.45)`);
-  root.style.setProperty('--accent-2-20', `rgba(${accent2Rgb}, 0.2)`);
-  root.style.setProperty('--hero-halo-color', haloHex);
-  root.style.setProperty(
-    '--hero-halo-soft',
-    `rgba(${haloRgb}, ${Math.min(0.95, 0.26 * haloIntensity).toFixed(3)})`
-  );
-  root.style.setProperty(
-    '--hero-halo-mid',
-    `rgba(${haloRgb}, ${Math.min(0.98, 0.56 * haloIntensity).toFixed(3)})`
-  );
-  root.style.setProperty(
-    '--hero-halo-strong',
-    `rgba(${haloRgb}, ${Math.min(1, 0.9 * haloIntensity).toFixed(3)})`
-  );
-  root.style.setProperty('--maroon-70', `rgba(${primaryRgb}, 0.7)`);
-  root.style.setProperty('--maroon-85', `rgba(${primaryRgb}, 0.84)`);
-  root.style.setProperty('--maroon-20', `rgba(${primaryRgb}, 0.2)`);
-  root.style.setProperty('--maroon-05', `rgba(${primaryRgb}, 0.05)`);
-  root.style.setProperty('--alabaster-70', `rgba(${secondaryRgb}, 0.7)`);
-  root.style.setProperty('--alabaster-85', `rgba(${secondaryRgb}, 0.86)`);
-  root.style.setProperty('--alabaster-20', `rgba(${secondaryRgb}, 0.2)`);
-  root.style.setProperty('--alabaster-05', `rgba(${secondaryRgb}, 0.05)`);
-
   const resolvedContrast = resolveV1ContrastPalette(config);
   const navBgRgb = hexToRgbTriplet(resolvedContrast.navPillBg);
-  root.style.setProperty('--nav-pill-bg', resolvedContrast.navPillBg);
-  root.style.setProperty('--nav-pill-bg-90', `rgba(${navBgRgb}, 0.92)`);
-  root.style.setProperty('--nav-pill-text', resolvedContrast.navPillText);
-  root.style.setProperty('--nav-pill-active-bg', resolvedContrast.navActiveBg);
-  root.style.setProperty('--nav-pill-active-text', resolvedContrast.navActiveText);
-  root.style.setProperty('--cta-btn-bg', resolvedContrast.ctaBtnBg);
-  root.style.setProperty('--cta-btn-text', resolvedContrast.ctaBtnText);
-  root.style.setProperty(
-    '--cta-outline-text',
-    pickReadableContrastColor(config.primaryBg, config.secondaryBg)
-  );
 
   const fontStack = (name: string) =>
     name === 'Archivo Black'
@@ -1316,25 +1278,67 @@ export function applyCustomizationToRoot(config: SiteCustomization): void {
         ? `'Space Mono', ui-monospace, SFMono-Regular, monospace`
         : `'Inter', system-ui, -apple-system, sans-serif`;
 
-  root.style.setProperty('--font-display', fontStack(config.displayFont));
-  root.style.setProperty('--font-mono', fontStack(config.monoFont));
-  root.style.setProperty('--font-body', fontStack(config.bodyFont));
+  const vwUnit = (vwVal: number) =>
+    previewViewportWidthPx && previewViewportWidthPx > 0
+      ? `${((previewViewportWidthPx * vwVal) / 100).toFixed(2)}px`
+      : `${vwVal}vw`;
 
-  root.style.setProperty('--hero-size-vw', `${config.heroSizeVw}vw`);
-  root.style.setProperty('--marquee-size-vw', `${config.marqueeSizeVw}vw`);
-  root.style.setProperty('--cta-size-vw', `${config.ctaSizeVw}vw`);
-  root.style.setProperty('--marquee-skew', `${config.marqueeSkewDeg}deg`);
-  root.style.setProperty('--scroll-spin-dur', `${config.scrollSpinSeconds}s`);
-  root.style.setProperty('--marquee-dur', `${config.marqueeSpeedSeconds}s`);
-  root.style.setProperty('--marquee-rev-dur', `${Math.round(config.marqueeSpeedSeconds * 1.2)}s`);
-  root.style.setProperty('--border-w', `${config.borderWidthPx}px`);
   const bottomBarHex =
     config.bottomBarColor && /^#[0-9A-Fa-f]{6}$/.test(config.bottomBarColor)
       ? config.bottomBarColor
       : accentHex;
   const bottomBarRgb = hexToRgbTriplet(bottomBarHex);
   const barHeight = Math.max(4, Math.min(24, Number(config.bottomBarHeightPx ?? 10)));
-  root.style.setProperty('--bottom-bar-color', bottomBarHex);
-  root.style.setProperty('--bottom-bar-glow', `rgba(${bottomBarRgb}, 0.55)`);
-  root.style.setProperty('--bottom-bar-height', `${barHeight}px`);
+
+  return {
+    '--maroon': config.primaryBg,
+    '--alabaster': config.secondaryBg,
+    '--accent': accentHex,
+    '--accent-2': accent2Hex,
+    '--accent-20': `rgba(${accentRgb}, 0.2)`,
+    '--accent-45': `rgba(${accentRgb}, 0.45)`,
+    '--accent-2-20': `rgba(${accent2Rgb}, 0.2)`,
+    '--hero-halo-color': haloHex,
+    '--hero-halo-soft': `rgba(${haloRgb}, ${Math.min(0.95, 0.26 * haloIntensity).toFixed(3)})`,
+    '--hero-halo-mid': `rgba(${haloRgb}, ${Math.min(0.98, 0.56 * haloIntensity).toFixed(3)})`,
+    '--hero-halo-strong': `rgba(${haloRgb}, ${Math.min(1, 0.9 * haloIntensity).toFixed(3)})`,
+    '--maroon-70': `rgba(${primaryRgb}, 0.7)`,
+    '--maroon-85': `rgba(${primaryRgb}, 0.84)`,
+    '--maroon-20': `rgba(${primaryRgb}, 0.2)`,
+    '--maroon-05': `rgba(${primaryRgb}, 0.05)`,
+    '--alabaster-70': `rgba(${secondaryRgb}, 0.7)`,
+    '--alabaster-85': `rgba(${secondaryRgb}, 0.86)`,
+    '--alabaster-20': `rgba(${secondaryRgb}, 0.2)`,
+    '--alabaster-05': `rgba(${secondaryRgb}, 0.05)`,
+    '--nav-pill-bg': resolvedContrast.navPillBg,
+    '--nav-pill-bg-90': `rgba(${navBgRgb}, 0.92)`,
+    '--nav-pill-text': resolvedContrast.navPillText,
+    '--nav-pill-active-bg': resolvedContrast.navActiveBg,
+    '--nav-pill-active-text': resolvedContrast.navActiveText,
+    '--cta-btn-bg': resolvedContrast.ctaBtnBg,
+    '--cta-btn-text': resolvedContrast.ctaBtnText,
+    '--cta-outline-text': pickReadableContrastColor(config.primaryBg, config.secondaryBg),
+    '--font-display': fontStack(config.displayFont),
+    '--font-mono': fontStack(config.monoFont),
+    '--font-body': fontStack(config.bodyFont),
+    '--hero-size-vw': vwUnit(config.heroSizeVw),
+    '--marquee-size-vw': vwUnit(config.marqueeSizeVw),
+    '--cta-size-vw': vwUnit(config.ctaSizeVw),
+    '--marquee-skew': `${config.marqueeSkewDeg}deg`,
+    '--scroll-spin-dur': `${config.scrollSpinSeconds}s`,
+    '--marquee-dur': `${config.marqueeSpeedSeconds}s`,
+    '--marquee-rev-dur': `${Math.round(config.marqueeSpeedSeconds * 1.2)}s`,
+    '--border-w': `${config.borderWidthPx}px`,
+    '--bottom-bar-color': bottomBarHex,
+    '--bottom-bar-glow': `rgba(${bottomBarRgb}, 0.55)`,
+    '--bottom-bar-height': `${barHeight}px`,
+  };
+}
+
+export function applyCustomizationToRoot(config: SiteCustomization): void {
+  const root = document.documentElement;
+  const vars = getV1CustomizationCssVars(config);
+  for (const [prop, val] of Object.entries(vars)) {
+    root.style.setProperty(prop, val);
+  }
 }

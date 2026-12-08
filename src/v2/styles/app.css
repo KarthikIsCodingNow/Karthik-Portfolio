@@ -1832,6 +1832,104 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
     border-right: none;
     border-bottom: 1px solid var(--color-border);
   }
+  .folio-minimap-wrap {
+    top: 14px;
+  }
+  .folio-main-sheet {
+    padding: 26px 22px;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .folio-bio-lines {
+    max-width: 100%;
+  }
+  .folio-clip-reveal {
+    font-size: clamp(1.55rem, 6.4vw, 2.3rem);
+    line-height: 1.14;
+  }
+  .folio-clip-reveal[data-variant='offset'] {
+    margin-left: 20px;
+  }
+  .folio-bio-circle {
+    right: 20px;
+    bottom: 20px;
+    height: 36%;
+  }
+  .folio-dolly-title {
+    font-size: clamp(2.6rem, 11vw, 4.2rem) !important;
+  }
+  .folio-orange-circle {
+    height: 120px !important;
+    width: 120px;
+    margin-left: 0;
+  }
+  .folio-contact-sheet {
+    padding: 22px;
+  }
+  .folio-corner-link {
+    font-size: 26px;
+    padding: 4px 10px;
+  }
+  .folio-corner-link[data-position='top-left'] {
+    top: 18px;
+    left: 16px;
+  }
+  .folio-corner-link[data-position='top-right'] {
+    top: 18px;
+    right: 16px;
+  }
+  .folio-corner-link[data-position='bottom-left'] {
+    bottom: 18px;
+    left: 16px;
+  }
+  .folio-corner-link[data-position='bottom-right'] {
+    bottom: 18px;
+    right: 16px;
+  }
+  .folio-email-stack {
+    height: 60px;
+  }
+  .folio-email-stack > * {
+    font-size: 38px;
+    line-height: 56px;
+  }
+  .folio-manifesto-sheet {
+    padding: 26px 22px;
+  }
+  .folio-manifesto-copy {
+    font-size: 24px;
+    max-width: 100%;
+    line-height: 1.14;
+  }
+  .finale-floating-grid {
+    gap: 10px;
+    margin: 12px 0;
+  }
+  .finale-float-pill {
+    min-width: 96px;
+    height: 44px;
+    padding: 0 12px;
+    font-size: 0.85rem;
+    animation: none;
+  }
+  .rotary-modal-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(10, 10, 14, 0.78);
+    padding: 10px;
+  }
+  .rotary-modal-shell {
+    padding: 14px 14px 16px;
+  }
+  .rotary-stage {
+    height: min(440px, 60vh);
+  }
+  .folio-route-bar {
+    bottom: 10px;
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+    padding: 6px 10px;
+  }
 }
 
 /* ============================================
@@ -1840,6 +1938,103 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
 html.has-viscous-cursor,
 html.has-viscous-cursor * {
   cursor: none !important;
+}
+
+/* Scoped 1:1 Admin Live Preview Overrides (contains fixed layers within scaled stage & mirrors mobile rules) */
+.admin-preview-canvas-scope .folio-bg-spheres,
+.admin-preview-canvas-scope .folio-wallpaper-layer,
+.admin-preview-canvas-scope .folio-center,
+.admin-preview-canvas-scope .darkroom-overlay,
+.admin-preview-canvas-scope .awakening-dark-veil {
+  width: 100%;
+  height: 100%;
+}
+
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-minimap-wrap {
+  top: 14px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-main-sheet {
+  padding: 26px 22px;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-bio-lines {
+  max-width: 100%;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-clip-reveal {
+  font-size: clamp(1.55rem, 6.4vw, 2.3rem);
+  line-height: 1.14;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-clip-reveal[data-variant='offset'] {
+  margin-left: 20px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-bio-circle {
+  right: 20px;
+  bottom: 20px;
+  height: 36%;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-dolly-title {
+  font-size: clamp(2.6rem, 11vw, 4.2rem) !important;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-orange-circle {
+  height: 120px !important;
+  width: 120px;
+  margin-left: 0;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-contact-sheet {
+  padding: 22px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-corner-link {
+  font-size: 26px;
+  padding: 4px 10px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-corner-link[data-position='top-left'] {
+  top: 18px;
+  left: 16px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-corner-link[data-position='top-right'] {
+  top: 18px;
+  right: 16px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-corner-link[data-position='bottom-left'] {
+  bottom: 18px;
+  left: 16px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-corner-link[data-position='bottom-right'] {
+  bottom: 18px;
+  right: 16px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-email-stack {
+  height: 60px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-email-stack > * {
+  font-size: 38px;
+  line-height: 56px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-manifesto-sheet {
+  padding: 26px 22px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-manifesto-copy {
+  font-size: 24px;
+  max-width: 100%;
+  line-height: 1.14;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .finale-floating-grid {
+  gap: 10px;
+  margin: 12px 0;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .finale-float-pill {
+  min-width: 96px;
+  height: 44px;
+  padding: 0 12px;
+  font-size: 0.85rem;
+  animation: none;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-route-bar {
+  bottom: 10px;
+  max-width: calc(100% - 16px);
+  overflow-x: auto;
+  padding: 6px 10px;
 }
 
 .viscous-cursor-layer {
@@ -2044,10 +2239,31 @@ html.has-viscous-cursor * {
   top: 20px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(460px, calc(100vw - 40px));
+  width: min(520px, calc(100vw - 32px));
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
   z-index: 9510;
+}
+
+.bossfight-exit-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 2px solid rgba(244, 244, 245, 0.45);
+  background: rgba(12, 12, 16, 0.85);
+  color: #f4f4f5;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.bossfight-exit-btn:hover {
+  border-color: #ffffff;
+  background: #d92638;
 }
 
 .bossfight-hp-wrap {

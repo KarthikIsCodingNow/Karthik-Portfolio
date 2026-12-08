@@ -805,7 +805,7 @@ html.portfolio-v1 body {
   inset: 0;
   width: 100vw;
   height: 100vh;
-  z-index: 75;
+  z-index: 62;
   pointer-events: none;
 }
 
@@ -2962,4 +2962,78 @@ html.portfolio-v1 body {
     padding: 0 !important;
     max-width: 100% !important;
   }
+}
+
+/* Scoped 1:1 Admin Live Preview Support for V1 Customizer */
+.vm-customizer-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(380px, 0.92fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.vm-customizer-split.is-preview-hidden {
+  grid-template-columns: 1fr;
+}
+
+.vm-customizer-preview-sticky {
+  position: sticky;
+  top: 72px;
+}
+
+@media (max-width: 1120px) {
+  .vm-customizer-split {
+    grid-template-columns: 1fr;
+  }
+  .vm-customizer-preview-sticky {
+    position: static;
+  }
+}
+
+.admin-preview-canvas-scope .vm-public-main {
+  min-height: 100%;
+  background: var(--maroon);
+  color: var(--alabaster);
+}
+
+.admin-preview-canvas-scope .vm-genie-canvas,
+.admin-preview-canvas-scope .vm-hero-portrait-clip {
+  width: 100%;
+}
+
+.admin-preview-canvas-scope .vm-nav-wrap {
+  width: 100%;
+}
+
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-hero {
+  padding-bottom: 102px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-hero-stage {
+  min-height: 290px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-hero-portrait-img {
+  max-height: 240px;
+  max-width: 280px;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-nav-wrap {
+  display: flex;
+  justify-content: center;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-nav-logo,
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-nav-socials {
+  display: none;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-floating-right-cluster {
+  top: auto;
+  bottom: 14px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  flex-direction: row;
+}
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-cards-grid,
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-bento-grid,
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-hero-meta-row,
+.admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-cta-box {
+  grid-template-columns: 1fr;
 }

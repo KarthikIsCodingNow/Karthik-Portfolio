@@ -79,6 +79,57 @@ export function stripOuterWhiteMatte(img: HTMLImageElement, whiteThreshold = 242
 const spriteCache = new Map<string, Promise<ProcessedSprite>>();
 const outlinedUrlCache = new Map<string, string>();
 
+export function buildProceduralFallbackSprite(url: string): ProcessedSprite {
+  const c = document.createElement('canvas');
+  c.width = 48;
+  c.height = 48;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    if (url.includes('orb_deflected')) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(24, 24, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(19, 19, 7, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (url.includes('orb')) {
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(24, 24, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(24, 24, 9, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (url.includes('heart_full')) {
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(10, 12, 12, 12);
+      ctx.fillRect(26, 12, 12, 12);
+      ctx.fillRect(10, 20, 28, 12);
+      ctx.fillRect(16, 32, 16, 8);
+    } else if (url.includes('heart_empty')) {
+      ctx.strokeStyle = '#71717a';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(10, 12, 28, 22);
+    } else {
+      // 16-bit Oni silhouette fallback
+      ctx.fillStyle = url.includes('death') ? '#52525b' : '#b91c1c';
+      ctx.fillRect(10, 12, 28, 28);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(12, 4, 6, 10);
+      ctx.fillRect(30, 4, 6, 10);
+      ctx.fillStyle = url.includes('damaged') ? '#ffffff' : '#fef08a';
+      ctx.fillRect(15, 20, 6, 5);
+      ctx.fillRect(27, 20, 6, 5);
+      ctx.fillStyle = '#f4f4f5';
+      ctx.fillRect(16, 31, 16, 4);
+    }
+  }
+  return { canvas: c, dataUrl: c.toDataURL('image/png'), width: 48, height: 48 };
+}
+
 export function loadProcessedBossSprite(url: string): Promise<ProcessedSprite> {
   const existing = spriteCache.get(url);
   if (existing) return existing;
@@ -86,13 +137,16 @@ export function loadProcessedBossSprite(url: string): Promise<ProcessedSprite> {
   const promise = new Promise<ProcessedSprite>((resolve) => {
     const img = new Image();
     img.onload = () => {
+      if (img.naturalWidth <= 2 || img.naturalHeight <= 2) {
+        spriteCache.delete(url);
+        resolve(buildProceduralFallbackSprite(url));
+        return;
+      }
       resolve(stripOuterWhiteMatte(img));
     };
     img.onerror = () => {
-      const fallback = document.createElement('canvas');
-      fallback.width = 1;
-      fallback.height = 1;
-      resolve({ canvas: fallback, dataUrl: url, width: 1, height: 1 });
+      spriteCache.delete(url);
+      resolve(buildProceduralFallbackSprite(url));
     };
     img.src = url;
   });

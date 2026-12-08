@@ -376,6 +376,7 @@ export function AdminPage({
             element={
               <CustomizerView
                 customization={overview.customization}
+                overviewData={overview}
                 onRefresh={loadOverview}
                 onFeedback={showFeedback}
               />

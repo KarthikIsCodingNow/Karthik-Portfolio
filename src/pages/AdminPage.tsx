@@ -3505,6 +3505,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         {pathname === '/admin/customizer' && (
           <FrontendCustomizerStudio
             draft={customDraft}
+            savedCustomization={savedCustomization}
+            previewPortfolioData={
+              overview
+                ? {
+                    profile: overview.profile,
+                    cgpaHistory: overview.cgpaHistory,
+                    certificates: overview.certificates,
+                    projects: overview.projects,
+                    customization: customDraft,
+                    publicResume: null,
+                  }
+                : undefined
+            }
             onChangeDraft={handleDraftCustomizationChange}
             onSave={handleSaveCustomization}
             onResetAll={handleResetCustomization}

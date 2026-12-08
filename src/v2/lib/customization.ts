@@ -7,20 +7,8 @@ import {
 
 export { CUSTOMIZER_CATALOG, DEFAULT_SITE_CUSTOMIZATION, THEME_PRESETS };
 
-export function applyCustomizationTokens(config: SiteCustomizationConfig): void {
-  const root = document.documentElement;
+export function getV2CustomizationCssVars(config: SiteCustomizationConfig): Record<string, string> {
   const { colors, typography } = config;
-
-  root.style.setProperty('--color-bg', colors.bgColor);
-  root.style.setProperty('--color-surface', colors.surfaceColor);
-  root.style.setProperty('--color-ink', colors.inkColor);
-  root.style.setProperty('--color-ink-muted', colors.mutedInkColor);
-  root.style.setProperty('--color-border', colors.borderColor);
-  root.style.setProperty('--color-accent', colors.accentColor);
-  root.style.setProperty('--color-orange', colors.ballPrimaryColor);
-  root.style.setProperty('--color-blue', colors.ballSecondaryColor);
-  root.style.setProperty('--color-red', colors.ballAccentColor);
-
   const displayMap: Record<string, string> = {
     'plus-jakarta': "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
     'instrument-serif': "'Instrument Serif', Georgia, serif",
@@ -41,15 +29,31 @@ export function applyCustomizationTokens(config: SiteCustomizationConfig): void 
     'space-mono': "'Space Mono', ui-monospace, monospace",
   };
 
-  root.style.setProperty('--font-display', displayFont);
-  root.style.setProperty('--font-body', displayFont);
-  root.style.setProperty('--font-mono', monoFont);
-  root.style.setProperty('--font-boss', bossMap[typography.bossFont ?? 'site-display'] ?? displayFont);
-  root.style.setProperty('--bio-font-size', `${typography.heroScaleRem}rem`);
-  root.style.setProperty('--subpage-gutter', `${typography.gridGutterPx}px`);
-  root.style.setProperty(
-    '--site-wallpaper-opacity',
-    String(config.layout.wallpaperOpacity ?? 0.48)
-  );
+  return {
+    '--color-bg': colors.bgColor,
+    '--color-surface': colors.surfaceColor,
+    '--color-ink': colors.inkColor,
+    '--color-ink-muted': colors.mutedInkColor,
+    '--color-border': colors.borderColor,
+    '--color-accent': colors.accentColor,
+    '--color-orange': colors.ballPrimaryColor,
+    '--color-blue': colors.ballSecondaryColor,
+    '--color-red': colors.ballAccentColor,
+    '--font-display': displayFont,
+    '--font-body': displayFont,
+    '--font-mono': monoFont,
+    '--font-boss': bossMap[typography.bossFont ?? 'site-display'] ?? displayFont,
+    '--bio-font-size': `${typography.heroScaleRem}rem`,
+    '--subpage-gutter': `${typography.gridGutterPx}px`,
+    '--site-wallpaper-opacity': String(config.layout.wallpaperOpacity ?? 0.48),
+  };
+}
+
+export function applyCustomizationTokens(config: SiteCustomizationConfig): void {
+  const root = document.documentElement;
+  const vars = getV2CustomizationCssVars(config);
+  for (const [prop, val] of Object.entries(vars)) {
+    root.style.setProperty(prop, val);
+  }
   window.dispatchEvent(new CustomEvent('portfolio:customization-updated', { detail: config }));
 }

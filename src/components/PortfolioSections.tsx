@@ -25,6 +25,7 @@ import {
 interface PortfolioSectionsProps {
   data: PublicPortfolioData;
   onNavigate: (path: string) => void;
+  disableScrollGenie?: boolean;
 }
 
 type SectionKey = 'projects' | 'certifications' | 'skills' | 'contact';
@@ -237,6 +238,7 @@ function useDockMagnification(
 export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
   data,
   onNavigate,
+  disableScrollGenie = false,
 }) => {
   const [expandedProjectImage, setExpandedProjectImage] = useState<{
     src: string;
@@ -626,6 +628,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               titleRef={heroTitleRef}
               phase={geniePhase}
               onPhaseChange={setGeniePhase}
+              disableScrollGenie={disableScrollGenie}
             />
           </div>
 

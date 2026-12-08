@@ -13,7 +13,10 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  BUILTIN_SLIDE_BITMAP_ICONS,
   DEFAULT_SLIDE_ORDER,
+  resolveBuiltinSlideDefaults,
+  type BuiltinSlideId,
   type CustomSlideItem,
   type SlideId,
   type SlideMetaConfig,
@@ -153,9 +156,10 @@ function TurntableSlot({
     return 1 + t * 0.85 * slideMultiplier;
   });
 
+  const compactRatio = clamp(cardWidth / 1200, [0.42, 1]);
   const dollyX = useTransform(activeIndex, (curr) => {
     const delta = slotIndex - curr;
-    return delta * 150 * slideMultiplier;
+    return delta * 150 * slideMultiplier * compactRatio;
   });
 
   const handleClick = () => {
@@ -167,8 +171,9 @@ function TurntableSlot({
     onActivate?.();
   };
 
-  const displayLabel = slideMeta?.label?.trim() || label;
-  const resolvedSurfaceColor = slideMeta?.bgColor?.trim() || color;
+  const metaRecord = slideMeta;
+  const displayLabel = metaRecord?.label?.trim() || label;
+  const resolvedSurfaceColor = metaRecord?.bgColor?.trim() || color;
   const finaleLabelOpacity = useTransform(activeIndex, (curr) => {
     if (!isFinale && !fullscreenAll) return 1;
     const dist = Math.abs(curr - slotIndex);
@@ -193,15 +198,15 @@ function TurntableSlot({
         onMouseDown={(e) => e.preventDefault()}
       >
         <SlidePresetDecoration
-          element={slideMeta?.element}
-          accentColor={slideMeta?.accentColor || 'var(--color-accent)'}
+          element={metaRecord?.element}
+          accentColor={metaRecord?.accentColor || 'var(--color-accent)'}
         />
-        {slideMeta?.icon && slideMeta.icon !== 'none' && (
+        {metaRecord?.icon && metaRecord.icon !== 'none' && (
           <div style={{ position: 'absolute', top: 32, left: 38, zIndex: 4, pointerEvents: 'none' }}>
             <SlideIconGlyph
-              icon={slideMeta.icon}
+              icon={metaRecord.icon}
               size={34}
-              color={slideMeta.accentColor || 'var(--color-ink)'}
+              color={metaRecord.accentColor || 'var(--color-ink)'}
             />
           </div>
         )}
@@ -390,9 +395,17 @@ function FinaleFloatItem({
   );
 }
 
-export function HomePage() {
-  const [data, setData] = useState<PortfolioDataResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+export interface V2HomePreviewProps {
+  data: PortfolioDataResponse;
+  slideIndex?: number;
+  showIntro?: boolean;
+  viewportSize?: { width: number; height: number };
+}
+
+export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps } = {}) {
+  const isPreview = Boolean(previewProps);
+  const [data, setData] = useState<PortfolioDataResponse | null>(() => previewProps?.data ?? null);
+  const [loading, setLoading] = useState(!previewProps);
   const [cancelAnimation, setCancelAnimation] = useState(false);
   const [maxScroll, setMaxScroll] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -406,7 +419,9 @@ export function HomePage() {
   } | null>(null);
 
   // 3D Darkroom Tub + Pull String Intro state
-  const [introActive, setIntroActive] = useState(true);
+  const [introActive, setIntroActive] = useState(() =>
+    previewProps ? Boolean(previewProps.showIntro) : true
+  );
   const [introLaunching, setIntroLaunching] = useState(false);
   const [roomLit, setRoomLit] = useState(false);
   const [burstNonce, setBurstNonce] = useState(0);
@@ -424,11 +439,16 @@ export function HomePage() {
   const [roamerVisible, setRoamerVisible] = useState(false);
   const [roamerHammerUrl, setRoamerHammerUrl] = useState('/bossfight/hammer_normal.png');
   const [activeSlideId, setActiveSlideId] = useState<string>('bio');
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    previewProps?.viewportSize?.width ??
+    (typeof window !== 'undefined' ? window.innerWidth : 1280)
+  );
 
   const rootRef = useRef<HTMLElement | null>(null);
   const centerRattleRef = useRef<HTMLDivElement | null>(null);
   const darkVeilRef = useRef<HTMLDivElement | null>(null);
   const introTimerRef = useRef<number | undefined>(undefined);
+  const bossBlackoutTimerRef = useRef<number | undefined>(undefined);
   const introCooldownUntilRef = useRef<number>(0);
   const wheelActiveRef = useRef(false);
   const snapAnimRef = useRef<{ stop: () => void } | null>(null);
@@ -474,8 +494,11 @@ export function HomePage() {
   const turntableStiffness = customization.layout.turntableStiffness || 260;
   const turnZoomRatio = customization.layout.turnZoomRatio || 0.78;
   const magneticSnap = customization.layout.magneticSnap ?? true;
-  const cardWidth = customization.layout.cardWidth || 1200;
-  const cardHeight = customization.layout.cardHeight || 720;
+  const rawCardWidth = customization.layout.cardWidth || 1200;
+  const rawCardHeight = customization.layout.cardHeight || 720;
+  const isCompactMobile = viewportWidth <= 768;
+  const cardWidth = isCompactMobile ? Math.min(rawCardWidth, 460) : rawCardWidth;
+  const cardHeight = isCompactMobile ? Math.min(Math.max(rawCardHeight, 560), 640) : rawCardHeight;
   const enableLandingIntro = customization.layout.enableLandingIntro ?? true;
   const fullscreenSlides = customization.layout.fullscreenSlides ?? false;
   const slideFocusZoomPct = clamp(
@@ -502,6 +525,12 @@ export function HomePage() {
   const { scrollY } = useScroll();
 
   useEffect(() => {
+    if (previewProps) {
+      setData(previewProps.data);
+      setLoading(false);
+      setIntroActive(Boolean(previewProps.showIntro));
+      return;
+    }
     let active = true;
     fetch('/data/portfolio.json')
       .then(async (res) => {
@@ -530,12 +559,12 @@ export function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [previewProps]);
 
   const triggerIntroExit = () => {
     if (!introActive || introLaunching) return;
     setIntroLaunching(true);
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (!isPreview) window.scrollTo({ top: 0, behavior: 'auto' });
     rawIndex.jump(0);
     activeIndex.jump(0);
     scrollProgress.jump(0);
@@ -544,7 +573,7 @@ export function HomePage() {
 
     window.clearTimeout(introTimerRef.current);
     introTimerRef.current = window.setTimeout(() => {
-      window.scrollTo({ top: 0, behavior: 'auto' });
+      if (!isPreview) window.scrollTo({ top: 0, behavior: 'auto' });
       rawIndex.jump(0);
       activeIndex.jump(0);
       scrollProgress.jump(0);
@@ -552,10 +581,9 @@ export function HomePage() {
       setIntroActive(false);
       setIntroLaunching(false);
       setBurstNonce((n) => n + 1);
-      const fullScreenScale = Math.max(
-        window.innerWidth / cardWidth,
-        window.innerHeight / cardHeight
-      );
+      const vw = previewProps?.viewportSize?.width ?? window.innerWidth;
+      const vh = previewProps?.viewportSize?.height ?? window.innerHeight;
+      const fullScreenScale = Math.max(vw / cardWidth, vh / cardHeight);
       stageScale.set(getSettledScale(baseScaleRef.current, fullScreenScale));
     }, 360);
   };
@@ -563,8 +591,22 @@ export function HomePage() {
   const tickCount = customization.layout.physicsBallCount || 18;
   const maxTrackPx = Math.max(20, (tickCount - 1) * 10 - 12);
 
+  const previewSlideIdx = previewProps?.slideIndex;
+  useEffect(() => {
+    if (!isPreview) return;
+    const clampedIdx = Math.max(0, Math.min(totalFrames - 1, previewSlideIdx ?? 0));
+    const ratio = totalFrames > 1 ? clampedIdx / (totalFrames - 1) : 0;
+    rawIndex.set(clampedIdx);
+    activeIndex.jump(clampedIdx);
+    scrollProgress.set(ratio);
+    trackerX.set(ratio * maxTrackPx);
+    const sid = slideOrder[clampedIdx];
+    if (sid) setActiveSlideId(sid);
+  }, [isPreview, previewSlideIdx, totalFrames, maxTrackPx, slideOrder]);
+
   // Sideways & vertical wheel support + boundary rubber-banding + pointer stage drag
   useEffect(() => {
+    if (isPreview) return;
     let wheelIdleTimer: number | undefined;
 
     const springBackOverscroll = (boundaryIdx: number, releaseVelPxPerSec = 0) => {
@@ -797,6 +839,7 @@ export function HomePage() {
   }, [activeSlideId]);
 
   useEffect(() => {
+    if (isPreview) return;
     const onPopState = () => {
       setBossFightOpen(false);
       setBossBlackout(false);
@@ -811,8 +854,15 @@ export function HomePage() {
   useEffect(() => {
     return () => {
       window.clearTimeout(introTimerRef.current);
+      window.clearTimeout(bossBlackoutTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!bossFightOpen && !bossBlackout && darkVeilRef.current && resetShardsNonce > 0) {
+      darkVeilRef.current.style.opacity = '0';
+    }
+  }, [bossFightOpen, bossBlackout, resetShardsNonce]);
 
   useMotionValueEvent(activeIndex, 'change', (curr) => {
     const nearest = Math.round(clamp(curr, [0, totalFrames - 1]));
@@ -840,7 +890,7 @@ export function HomePage() {
   });
 
   useMotionValueEvent(scrollY, 'change', (pos) => {
-    if (rotaryTarget || bossFightOpen) return;
+    if (isPreview || rotaryTarget || bossFightOpen) return;
     if (introActive || introLaunching || performance.now() < introCooldownUntilRef.current) {
       if (pos > 0) window.scrollTo({ top: 0, behavior: 'auto' });
       if (introActive && pos > 6) triggerIntroExit();
@@ -900,15 +950,15 @@ export function HomePage() {
 
   useEffect(() => {
     const handleResize = () => {
-      const base = clamp(
-        Math.min(window.innerWidth / (cardWidth + 300), window.innerHeight / (cardHeight + 360)),
-        [0.24, 0.72]
-      );
+      const vw = previewProps?.viewportSize?.width ?? window.innerWidth;
+      const vh = previewProps?.viewportSize?.height ?? window.innerHeight;
+      setViewportWidth(vw);
+      const compact = vw <= 768;
+      const base = compact
+        ? clamp(Math.min((vw - 26) / cardWidth, (vh - 150) / cardHeight), [0.5, 0.98])
+        : clamp(Math.min(vw / (cardWidth + 300), vh / (cardHeight + 360)), [0.24, 0.72]);
       baseScaleRef.current = base;
-      const fullScreenScale = Math.max(
-        window.innerWidth / cardWidth,
-        window.innerHeight / cardHeight
-      );
+      const fullScreenScale = Math.max(vw / cardWidth, vh / cardHeight);
       stageScale.jump(
         enableLandingIntro && introActive
           ? 0.22
@@ -917,19 +967,43 @@ export function HomePage() {
       setMaxScroll(Math.max(1, totalFrames - 1) * SCROLL_PER_STEP);
     };
 
-    if ('scrollRestoration' in window.history) {
+    if (!isPreview && 'scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
     }
-    document.documentElement.scrollTo(0, 0);
+    if (!isPreview) {
+      document.documentElement.scrollTo(0, 0);
+    }
     handleResize();
     window.addEventListener('resize', handleResize);
     return () => {
       window.removeEventListener('resize', handleResize);
       window.clearTimeout(snapTimerRef.current);
     };
-  }, [loading, cardWidth, cardHeight, totalFrames, slideFocusZoomPct, customization.layout.enablePhysicsBalls]);
+  }, [
+    loading,
+    isPreview,
+    introActive,
+    enableLandingIntro,
+    cardWidth,
+    cardHeight,
+    totalFrames,
+    slideFocusZoomPct,
+    customization.layout.enablePhysicsBalls,
+    previewProps?.viewportSize?.width,
+    previewProps?.viewportSize?.height,
+  ]);
 
   const handleFocusFrame = (slotIndex: number) => {
+    if (isPreview) {
+      const clampedIdx = Math.max(0, Math.min(totalFrames - 1, slotIndex));
+      const ratio = totalFrames > 1 ? clampedIdx / (totalFrames - 1) : 0;
+      animate(rawIndex, clampedIdx, { stiffness: 320, damping: 32 });
+      scrollProgress.set(ratio);
+      trackerX.set(ratio * maxTrackPx);
+      const sid = slideOrder[clampedIdx];
+      if (sid) setActiveSlideId(sid);
+      return;
+    }
     isProgrammaticSnapRef.current = true;
     snapAnimRef.current?.stop();
     snapAnimRef.current = animate(scrollY, SCROLL_PER_STEP * slotIndex, {
@@ -1166,7 +1240,29 @@ export function HomePage() {
   }
 
   const renderSlideById = (slideId: SlideId, slotIndex: number) => {
-    const meta = customization.layout.slideMeta?.[slideId];
+    const rawMeta = customization.layout.slideMeta?.[slideId];
+    const builtinDefaults = resolveBuiltinSlideDefaults(customization, profile?.institution);
+    const builtinDef = builtinDefaults[slideId as BuiltinSlideId];
+    const meta: SlideMetaConfig | undefined = builtinDef
+      ? {
+          label: rawMeta?.label || builtinDef.label,
+          title: rawMeta?.title || builtinDef.title,
+          description: rawMeta?.description ?? builtinDef.description,
+          // Keep built-in artwork uncluttered unless the user explicitly chooses an overlay icon/element
+          icon:
+            rawMeta?.icon && rawMeta.icon !== builtinDef.icon && rawMeta.icon !== 'none'
+              ? rawMeta.icon
+              : 'none',
+          bgColor: rawMeta?.bgColor || builtinDef.bgColor,
+          accentColor: rawMeta?.accentColor || builtinDef.accentColor,
+          element:
+            slideId === 'experience'
+              ? rawMeta?.element && rawMeta.element !== 'circle'
+                ? rawMeta.element
+                : 'none'
+              : rawMeta?.element || 'none',
+        }
+      : rawMeta;
     const isFinaleSlide = slotIndex === totalFrames - 1;
 
     if (slideId.startsWith('custom-')) {
@@ -1331,12 +1427,12 @@ export function HomePage() {
       }
 
       case 'experience': {
-        const expCircleBg = meta?.accentColor || customization.colors.ballPrimaryColor;
-        const expIconColor = ensureIconContrast(
-          customization.colors.inkColor,
-          expCircleBg,
-          customization.colors
-        );
+        const showExpCircle = !rawMeta?.element || rawMeta.element === 'circle';
+        const expAccent = meta?.accentColor || customization.colors.ballPrimaryColor;
+        const expSurface = meta?.bgColor || customization.colors.surfaceColor;
+        const expIconColor = showExpCircle
+          ? ensureIconContrast(customization.colors.inkColor, expAccent, customization.colors)
+          : ensureIconContrast(expAccent, expSurface, customization.colors);
         return (
           <TurntableSlot
             key="experience"
@@ -1364,23 +1460,31 @@ export function HomePage() {
               >
                 {meta?.title || 'Lab'}
               </h3>
-              <div
-                className="folio-orange-circle"
-                style={{
-                  height: 310,
-                  marginLeft: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  ...(meta?.accentColor ? { background: meta.accentColor } : {}),
-                }}
-              >
+              {showExpCircle ? (
+                <div
+                  className="folio-orange-circle"
+                  style={{
+                    height: 310,
+                    marginLeft: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: expAccent,
+                  }}
+                >
+                  <PixelBitmapIcon
+                    src={BUILTIN_SLIDE_BITMAP_ICONS.experience || '/slide-icons/icon_experience_clock.png'}
+                    size={172}
+                    color={expIconColor}
+                  />
+                </div>
+              ) : (
                 <PixelBitmapIcon
-                  src="/slide-icons/icon_experience_clock.png"
+                  src={BUILTIN_SLIDE_BITMAP_ICONS.experience || '/slide-icons/icon_experience_clock.png'}
                   size={172}
                   color={expIconColor}
                 />
-              </div>
+              )}
             </div>
             {meta?.description && (
               <p style={{ position: 'absolute', bottom: 42, fontSize: '1.25rem', color: 'var(--color-ink-muted)', margin: 0 }}>
@@ -1613,9 +1717,10 @@ export function HomePage() {
                 icon={<PixelBitmapIcon src="/slide-icons/icon_contact_kaggle.png" size={48} color={contactIconColor} />}
                 position="top-right"
                 href={
-                  customization.links.websiteUrl?.includes('kaggle')
+                  customization.links.kaggleUrl?.trim() ||
+                  (customization.links.websiteUrl?.includes('kaggle')
                     ? customization.links.websiteUrl
-                    : 'https://www.kaggle.com'
+                    : 'https://www.kaggle.com')
                 }
               />
               <ContactCorner
@@ -1723,9 +1828,10 @@ export function HomePage() {
                   icon={<PixelBitmapIcon src="/slide-icons/icon_contact_kaggle.png" size={26} color="currentColor" />}
                   delaySec={2.1}
                   href={
-                    customization.links.websiteUrl?.includes('kaggle')
+                    customization.links.kaggleUrl?.trim() ||
+                    (customization.links.websiteUrl?.includes('kaggle')
                       ? customization.links.websiteUrl
-                      : 'https://www.kaggle.com'
+                      : 'https://www.kaggle.com')
                   }
                 />
                 <FinaleFloatItem
@@ -1892,6 +1998,7 @@ export function HomePage() {
         glowIntensity={customization.layout.weatherGlowIntensity ?? 1.2}
         ambientGlow={customization.layout.weatherAmbientGlow ?? true}
         slideIndexMotion={activeIndex}
+        viewportSize={previewProps?.viewportSize}
       />
 
       {/* Roaming Easter Egg Hammer creeping out periodically from viewport borders (disappears once grabbed or retired) */}
@@ -1939,6 +2046,7 @@ export function HomePage() {
         introLocked={enableLandingIntro && introActive}
         burstNonce={burstNonce}
         resetShardsNonce={resetShardsNonce}
+        viewportSize={previewProps?.viewportSize}
         onSphereBreak={(prog) => {
           if (darkVeilRef.current) {
             darkVeilRef.current.style.opacity =
@@ -1959,8 +2067,11 @@ export function HomePage() {
           }
         }}
         onTriggerBossFight={() => {
+          if (bossFightOpen || bossBlackout) return;
+          window.clearTimeout(bossBlackoutTimerRef.current);
+          setHammerRetired(false);
           setBossBlackout(true);
-          window.setTimeout(() => {
+          bossBlackoutTimerRef.current = window.setTimeout(() => {
             setHammerActive(true);
             setBossFightOpen(true);
             setBossBlackout(false);
@@ -2035,6 +2146,7 @@ export function HomePage() {
               launching={introLaunching}
               roomLit={roomLit}
               onTriggerLaunch={triggerIntroExit}
+              viewportSize={previewProps?.viewportSize}
               palette={[
                 customization.colors.ballPrimaryColor,
                 customization.colors.ballSecondaryColor,

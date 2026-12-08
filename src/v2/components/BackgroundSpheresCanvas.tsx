@@ -73,6 +73,7 @@ interface BackgroundSpheresCanvasProps {
   resetShardsNonce?: number;
   onSphereBreak?: (fractureProgress: number) => void;
   onTriggerBossFight?: () => void;
+  viewportSize?: { width: number; height: number };
 }
 
 function mulberry32(seed: number): () => number {
@@ -138,6 +139,7 @@ export function BackgroundSpheresCanvas({
   resetShardsNonce = 0,
   onSphereBreak,
   onTriggerBossFight,
+  viewportSize,
 }: BackgroundSpheresCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const paletteRef = useRef(palette);
@@ -300,9 +302,12 @@ export function BackgroundSpheresCanvas({
     };
 
     const resize = () => {
-      width = Math.max(320, window.innerWidth);
-      height = Math.max(320, window.innerHeight);
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      width = Math.max(320, viewportSize?.width ?? window.innerWidth);
+      height = Math.max(320, viewportSize?.height ?? window.innerHeight);
+      const isCompact = width <= 768 || window.matchMedia('(pointer: coarse)').matches;
+      const dpr = isCompact
+        ? Math.min(window.devicePixelRatio || 1, 1.1)
+        : Math.min(window.devicePixelRatio || 1, 1.75);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -470,11 +475,13 @@ export function BackgroundSpheresCanvas({
       // Continuous slide-by-slide fill (or 0 target when evaporating at finale!)
       const fillRatio = (1 + rawProg * (slides - 1)) / slides;
       const fullPool = computePoolSize(width, height);
-      const targetCount = isEvaporating
+      const isCompactNow = width <= 768 || window.matchMedia('(pointer: coarse)').matches;
+      const rawTargetCount = isEvaporating
         ? 0
         : useSandClock
         ? Math.max(6, Math.round(fillRatio * fullPool))
         : Math.max(8, Math.min(64, count * 2));
+      const targetCount = isCompactNow ? Math.min(rawTargetCount, 10) : rawTargetCount;
 
       // Step & cull shatter shards and impact shockwaves
       const rings = ringsRef.current;
@@ -800,7 +807,7 @@ export function BackgroundSpheresCanvas({
       window.removeEventListener('pointerleave', onPointerLeave);
       window.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [enabled, count, seed]);
+  }, [enabled, count, seed, viewportSize?.width, viewportSize?.height]);
 
   if (!enabled) return null;
 

@@ -14,6 +14,8 @@ export interface TitleSpriteOptions {
   textColor: string;
   haloColor?: string;
   haloIntensity?: number;
+  viewportWidthPx?: number;
+  containerWidthPx?: number;
 }
 
 export function computeHeroTitleSpriteHash(options: TitleSpriteOptions): string {
@@ -65,7 +67,9 @@ function measureWrappedHeroLines(
   line1: string,
   line2: string,
   fontCssFamily: string,
-  heroSizeVw: number
+  heroSizeVw: number,
+  viewportWidthPx = 1440,
+  containerWidthPx = 1200
 ): string[] {
   const explicitLines = [line1.trim().toUpperCase(), line2.trim().toUpperCase()].filter(
     Boolean
@@ -73,10 +77,9 @@ function measureWrappedHeroLines(
   if (explicitLines.length === 0) return ['PORTFOLIO'];
   if (typeof document === 'undefined' || !document.body) return explicitLines;
 
-  // Canonical desktop reference width (~1280px inside 1440px viewport with 86px..120px rail padding)
-  const refViewportW = 1440;
-  const refInnerW = 1200;
-  const refFontPx = Math.max(40, (refViewportW * Math.max(6, heroSizeVw)) / 100);
+  const refViewportW = Math.max(280, viewportWidthPx);
+  const refInnerW = Math.max(220, containerWidthPx);
+  const refFontPx = Math.max(20, (refViewportW * Math.max(6, heroSizeVw)) / 100);
 
   const probe = document.createElement('h1');
   probe.style.position = 'fixed';
@@ -152,7 +155,9 @@ export async function renderHeroTitleSpriteCanvas(
     options.line1,
     options.line2 || '',
     fontCssFamily,
-    Number(options.heroSizeVw ?? 16)
+    Number(options.heroSizeVw ?? 16),
+    options.viewportWidthPx,
+    options.containerWidthPx
   );
 
   const fontPx = 104;

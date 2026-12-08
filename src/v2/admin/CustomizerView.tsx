@@ -11,7 +11,10 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  BUILTIN_SLIDE_BITMAP_ICONS,
   DEFAULT_SLIDE_ORDER,
+  resolveBuiltinSlideDefaults,
+  type BuiltinSlideId,
   type CustomSlideItem,
   type SiteCustomizationConfig,
   type SlideIconId,
@@ -20,22 +23,32 @@ import {
   type SlideVisualElement,
   type ThemePresetId,
 } from '../shared/customization';
+import { PixelBitmapIcon } from '../components/PixelBitmapIcon';
 import { SlideIconGlyph, SlidePresetDecoration } from '../components/SlideVisualDecoration';
 import { apiRequest } from '../lib/api';
 import {
   applyCustomizationTokens,
   CUSTOMIZER_CATALOG,
+  getV2CustomizationCssVars,
   THEME_PRESETS,
 } from '../lib/customization';
+import type { AdminOverviewResponse } from '../lib/types';
 import { renderStickerWithContrastOutline } from '../lib/stickerHalo';
 import { bakeSkillLogoSpriteSheet } from '../lib/sphereLogoBake';
 import { clampWithRubberBand } from '../lib/physicalResistance';
 import { extractWallpaperPalette } from '../lib/wallpaperPalette';
 import { CustomizerPreview } from './CustomizerPreview';
+import { HomePage as V2LiveHomePage } from '../pages/HomePage';
+import { AdminFloatingSaveBar } from '../../components/AdminFloatingSaveBar';
+import {
+  AdminLivePreviewFrame,
+  PreviewViewportMode,
+} from '../../components/AdminLivePreviewFrame';
 import { ClipboardFileZone } from '../../components/ClipboardFileZone';
 
 interface CustomizerViewProps {
   customization: SiteCustomizationConfig;
+  overviewData?: AdminOverviewResponse | null;
   onRefresh: () => Promise<void>;
   onFeedback: (msg: string, isError?: boolean) => void;
 }
@@ -109,7 +122,12 @@ function setAtPath(obj: SiteCustomizationConfig, path: string, value: unknown): 
   return clone as unknown as SiteCustomizationConfig;
 }
 
-export function CustomizerView({ customization, onRefresh, onFeedback }: CustomizerViewProps) {
+export function CustomizerView({
+  customization,
+  overviewData,
+  onRefresh,
+  onFeedback,
+}: CustomizerViewProps) {
   const [searchParams] = useSearchParams();
   const [draft, setDraft] = useState<SiteCustomizationConfig>(customization);
   const [activeCategory, setActiveCategory] = useState<string>(
@@ -119,6 +137,22 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
   const [dragSlideIdx, setDragSlideIdx] = useState<number | null>(null);
   const [editingSlideId, setEditingSlideId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(true);
+  const [previewViewport, setPreviewViewport] =
+    useState<PreviewViewportMode>('desktop');
+  const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
+  const [previewIntro, setPreviewIntro] = useState(false);
+
+  const isDirty = useMemo(
+    () => JSON.stringify(draft) !== JSON.stringify(customization),
+    [draft, customization]
+  );
+
+  const previewSlides = useMemo(
+    () => (draft.layout.slideOrder?.length >= 2 ? draft.layout.slideOrder : DEFAULT_SLIDE_ORDER),
+    [draft.layout.slideOrder]
+  );
   const portraitDragRef = useRef<{
     active: boolean;
     startX: number;
@@ -249,6 +283,11 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
     });
   };
 
+  const builtinDefaults = useMemo(
+    () => resolveBuiltinSlideDefaults(draft),
+    [draft]
+  );
+
   const getSlideMeta = (sid: string): SlideMetaConfig => {
     const customMatch = (draft.layout.customSlides ?? []).find((c) => c.id === sid);
     const metaMatch = (draft.layout.slideMeta ?? {})[sid] ?? {};
@@ -261,6 +300,18 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
         bgColor: metaMatch.bgColor ?? customMatch.bgColor ?? '',
         accentColor: metaMatch.accentColor ?? customMatch.accentColor,
         element: metaMatch.element ?? customMatch.element ?? 'none',
+      };
+    }
+    const def = builtinDefaults[sid as BuiltinSlideId];
+    if (def) {
+      return {
+        label: metaMatch.label ?? def.label,
+        title: metaMatch.title ?? def.title,
+        description: metaMatch.description ?? def.description,
+        icon: metaMatch.icon ?? def.icon,
+        bgColor: metaMatch.bgColor ?? def.bgColor,
+        accentColor: metaMatch.accentColor ?? def.accentColor,
+        element: metaMatch.element ?? def.element,
       };
     }
     return metaMatch;
@@ -553,7 +604,95 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
         </div>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      {previewOpen && (
+        <div style={{ marginBottom: '18px' }}>
+          <AdminLivePreviewFrame
+            title="V2 // 1:1 LIVE TURNTABLE PREVIEW"
+            viewport={previewViewport}
+            onViewportChange={setPreviewViewport}
+            expanded={previewExpanded}
+            onToggleExpand={() => setPreviewExpanded((prev) => !prev)}
+            cssVars={getV2CustomizationCssVars(draft)}
+            toolbarExtra={
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => setPreviewIntro((prev) => !prev)}
+                  style={{
+                    padding: '4px 9px',
+                    borderRadius: '9999px',
+                    border: '1px solid rgba(255,255,255,0.25)',
+                    background: previewIntro ? '#f59e0b' : 'transparent',
+                    color: previewIntro ? '#09090b' : '#f8fafc',
+                    cursor: 'pointer',
+                    font: 'inherit',
+                    fontWeight: 700,
+                  }}
+                >
+                  {previewIntro ? 'Hide Intro Tub' : 'Darkroom Intro'}
+                </button>
+                {previewSlides.map((sid, idx) => (
+                  <button
+                    key={sid}
+                    type="button"
+                    onClick={() => {
+                      setPreviewIntro(false);
+                      setPreviewSlideIdx(idx);
+                    }}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '9999px',
+                      border: '1px solid rgba(255,255,255,0.2)',
+                      background:
+                        !previewIntro && previewSlideIdx === idx
+                          ? '#ffffff'
+                          : 'rgba(255,255,255,0.06)',
+                      color:
+                        !previewIntro && previewSlideIdx === idx ? '#09090b' : '#e2e8f0',
+                      cursor: 'pointer',
+                      font: 'inherit',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    {idx + 1}. {sid.replace(/^custom-.*/, 'Custom')}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            {(virtualSize) => (
+              <div
+                data-preview-viewport={previewViewport}
+                style={{
+                  width: `${virtualSize.width}px`,
+                  height: `${virtualSize.height}px`,
+                  position: 'relative',
+                }}
+              >
+                <V2LiveHomePage
+                  previewProps={{
+                    data: {
+                      activeVersion: 'v2',
+                      profile: overviewData?.profile ?? null,
+                      cgpaHistory: overviewData?.cgpaHistory ?? [],
+                      certificates: overviewData?.certificates ?? [],
+                      projects: overviewData?.projects ?? [],
+                      customization: draft,
+                      customizationV2: draft,
+                      publicResume: null,
+                    },
+                    slideIndex: previewSlideIdx,
+                    showIntro: previewIntro,
+                    viewportSize: virtualSize,
+                  }}
+                />
+              </div>
+            )}
+          </AdminLivePreviewFrame>
+        </div>
+      )}
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '76px' }}>
         {filteredCatalog.map((entry) => {
           const val = getAtPath(draft, entry.path);
           return (
@@ -876,7 +1015,15 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
                             >
                               <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem' }}>
                                 <GripVertical size={14} />
-                                <SlideIconGlyph icon={meta.icon} size={14} color={meta.accentColor || undefined} />
+                                {BUILTIN_SLIDE_BITMAP_ICONS[sid as BuiltinSlideId] ? (
+                                  <PixelBitmapIcon
+                                    src={BUILTIN_SLIDE_BITMAP_ICONS[sid as BuiltinSlideId]!}
+                                    size={16}
+                                    color={meta.accentColor || draft.colors.inkColor}
+                                  />
+                                ) : (
+                                  <SlideIconGlyph icon={meta.icon} size={14} color={meta.accentColor || undefined} />
+                                )}
                                 <span className="mono">{titleText}</span>
                               </span>
                               <span style={{ display: 'flex', gap: '4px' }}>
@@ -935,11 +1082,11 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
                                   gap: '12px',
                                 }}
                               >
-                                {/* Live Slide Card Preview */}
+                                {/* Live 1:1 Slide Card Mini-Replica matching HomePage */}
                                 <div
                                   style={{
                                     position: 'relative',
-                                    height: 108,
+                                    height: 112,
                                     borderRadius: 6,
                                     border: '1px solid var(--gray5)',
                                     background: meta.bgColor || draft.colors.surfaceColor,
@@ -951,35 +1098,98 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
                                     justifyContent: 'space-between',
                                   }}
                                 >
-                                  <SlidePresetDecoration
-                                    element={meta.element}
-                                    accentColor={meta.accentColor || draft.colors.accentColor}
-                                    compact
-                                  />
-                                  <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', gap: 5 }}>
-                                    <SlideIconGlyph
-                                      icon={meta.icon}
-                                      size={14}
-                                      color={meta.accentColor || draft.colors.inkColor}
+                                  {/* Only render SlidePresetDecoration if non-builtin or non-default element */}
+                                  {!(sid === 'experience' && meta.element === 'circle') && (
+                                    <SlidePresetDecoration
+                                      element={meta.element}
+                                      accentColor={meta.accentColor || draft.colors.accentColor}
+                                      compact
                                     />
-                                    <span className="mono" style={{ fontSize: '0.62rem', opacity: 0.72 }}>
+                                  )}
+                                  {sid === 'experience' && meta.element === 'circle' && (
+                                    <div
+                                      aria-hidden="true"
+                                      style={{
+                                        position: 'absolute',
+                                        right: 12,
+                                        top: '50%',
+                                        transform: 'translateY(-50%)',
+                                        width: 48,
+                                        height: 48,
+                                        borderRadius: 9999,
+                                        background: meta.accentColor || draft.colors.ballPrimaryColor,
+                                        display: 'grid',
+                                        placeItems: 'center',
+                                        pointerEvents: 'none',
+                                      }}
+                                    >
+                                      <PixelBitmapIcon
+                                        src={BUILTIN_SLIDE_BITMAP_ICONS.experience!}
+                                        size={24}
+                                        color={draft.colors.inkColor}
+                                      />
+                                    </div>
+                                  )}
+                                  {sid === 'bio' && draft.layout.showPortrait && (
+                                    <div
+                                      aria-hidden="true"
+                                      style={{
+                                        position: 'absolute',
+                                        right: 10,
+                                        bottom: 8,
+                                        width: 44,
+                                        height: 44,
+                                        borderRadius: 9999,
+                                        background: meta.accentColor || draft.colors.accentColor,
+                                        overflow: 'hidden',
+                                        display: 'flex',
+                                        alignItems: 'flex-end',
+                                        justifyContent: 'center',
+                                      }}
+                                    >
+                                      {draft.assets.portraitUrl && (
+                                        <img
+                                          src={draft.assets.portraitUrl}
+                                          alt=""
+                                          style={{ width: '90%', height: '90%', objectFit: 'contain' }}
+                                        />
+                                      )}
+                                    </div>
+                                  )}
+                                  <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    {BUILTIN_SLIDE_BITMAP_ICONS[sid as BuiltinSlideId] ? (
+                                      sid !== 'experience' || meta.element !== 'circle' ? (
+                                        <PixelBitmapIcon
+                                          src={BUILTIN_SLIDE_BITMAP_ICONS[sid as BuiltinSlideId]!}
+                                          size={sid === 'academics' ? 28 : 20}
+                                          color={meta.accentColor || draft.colors.inkColor}
+                                        />
+                                      ) : null
+                                    ) : (
+                                      <SlideIconGlyph
+                                        icon={meta.icon}
+                                        size={14}
+                                        color={meta.accentColor || draft.colors.inkColor}
+                                      />
+                                    )}
+                                    <span className="mono" style={{ fontSize: '0.58rem', opacity: 0.72, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                       {meta.label || sid.toUpperCase()}
                                     </span>
                                   </div>
-                                  <div style={{ position: 'relative', zIndex: 2 }}>
+                                  <div style={{ position: 'relative', zIndex: 2, maxWidth: sid === 'experience' || sid === 'bio' ? '64%' : '100%' }}>
                                     <div
                                       style={{
                                         fontWeight: 600,
                                         fontSize: '0.92rem',
                                         color: meta.accentColor || draft.colors.inkColor,
-                                        lineHeight: 1.15,
+                                        lineHeight: 1.12,
                                       }}
                                     >
                                       {meta.title || sid}
                                     </div>
                                     {meta.description && (
-                                      <div style={{ fontSize: '0.65rem', opacity: 0.75, marginTop: 2, lineHeight: 1.2 }}>
-                                        {meta.description.slice(0, 56)}
+                                      <div style={{ fontSize: '0.62rem', opacity: 0.78, marginTop: 2, lineHeight: 1.2 }}>
+                                        {meta.description.slice(0, 52)}
                                       </div>
                                     )}
                                   </div>
@@ -1450,6 +1660,16 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
           );
         })}
       </div>
+
+      <AdminFloatingSaveBar
+        saving={saving}
+        dirty={isDirty}
+        previewOpen={previewOpen}
+        onTogglePreview={() => setPreviewOpen((prev) => !prev)}
+        onSave={handleSave}
+        onReset={handleReset}
+        saveLabel="Save Changes"
+      />
     </div>
   );
 }

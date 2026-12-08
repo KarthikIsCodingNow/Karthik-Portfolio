@@ -160,7 +160,15 @@ export function HammerCursorOverlay({
       s.cursorY = e.clientY;
     };
 
-    const onDown = () => {
+    const onDown = (e: PointerEvent) => {
+      if (!s.seenMove) {
+        s.seenMove = true;
+        setVisible(true);
+      }
+      s.cursorX = e.clientX;
+      s.cursorY = e.clientY;
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
       if (s.throwPhase !== 'attached') return;
       s.smashTimer = 18;
       s.omega += 0.16;

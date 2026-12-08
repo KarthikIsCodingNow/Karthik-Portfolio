@@ -123,6 +123,7 @@ export interface SiteCustomizationConfigV2 {
     xUrl: string;
     websiteUrl: string;
     leetcodeUrl: string;
+    kaggleUrl: string;
     codeforcesUrl: string;
   };
   skills: {
@@ -243,6 +244,7 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     xUrl: '',
     websiteUrl: '',
     leetcodeUrl: '',
+    kaggleUrl: '',
     codeforcesUrl: '',
   },
   skills: {
@@ -438,6 +440,7 @@ export const customizationV2Schema = z.object({
     xUrl: safeExternalUrlSchema,
     websiteUrl: safeExternalUrlSchema,
     leetcodeUrl: safeExternalUrlSchema,
+    kaggleUrl: safeExternalUrlSchema.default(''),
     codeforcesUrl: safeExternalUrlSchema,
   }),
   skills: z.object({

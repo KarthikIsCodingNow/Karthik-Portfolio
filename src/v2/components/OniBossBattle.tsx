@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { hammerRuntime } from '../lib/ballCursorBridge';
-import { loadProcessedBossSprite, type ProcessedSprite } from '../lib/bossSprites';
+import { buildProceduralFallbackSprite, loadProcessedBossSprite, type ProcessedSprite } from '../lib/bossSprites';
 
 interface OniBossBattleProps {
   onExit: () => void;
@@ -139,8 +139,30 @@ export function OniBossBattle({
   });
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onExitRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
     let alive = true;
-    void Promise.all([
+    if (!spritesRef.current) {
+      spritesRef.current = {
+        default: buildProceduralFallbackSprite(SPRITE_URLS.default),
+        shooting: buildProceduralFallbackSprite(SPRITE_URLS.shooting),
+        damaged: buildProceduralFallbackSprite(SPRITE_URLS.damaged),
+        death: buildProceduralFallbackSprite(SPRITE_URLS.death),
+        orb: buildProceduralFallbackSprite(SPRITE_URLS.orb),
+        orbDeflected: buildProceduralFallbackSprite(SPRITE_URLS.orbDeflected),
+        heartFull: buildProceduralFallbackSprite(SPRITE_URLS.heartFull),
+        heartEmpty: buildProceduralFallbackSprite(SPRITE_URLS.heartEmpty),
+      };
+    }
+    Promise.all([
       loadProcessedBossSprite(SPRITE_URLS.default),
       loadProcessedBossSprite(SPRITE_URLS.shooting),
       loadProcessedBossSprite(SPRITE_URLS.damaged),
@@ -149,23 +171,27 @@ export function OniBossBattle({
       loadProcessedBossSprite(SPRITE_URLS.orbDeflected),
       loadProcessedBossSprite(SPRITE_URLS.heartFull),
       loadProcessedBossSprite(SPRITE_URLS.heartEmpty),
-    ]).then(([def, shoot, dmg, death, orb, orbDefl, hFull, hEmpty]) => {
-      if (!alive) return;
-      spritesRef.current = {
-        default: def,
-        shooting: shoot,
-        damaged: dmg,
-        death,
-        orb,
-        orbDeflected: orbDefl,
-        heartFull: hFull,
-        heartEmpty: hEmpty,
-      };
-      setHeartUrls({
-        full: hFull.dataUrl,
-        empty: hEmpty.dataUrl,
+    ])
+      .then(([def, shoot, dmg, death, orb, orbDefl, hFull, hEmpty]) => {
+        if (!alive) return;
+        spritesRef.current = {
+          default: def,
+          shooting: shoot,
+          damaged: dmg,
+          death,
+          orb,
+          orbDeflected: orbDefl,
+          heartFull: hFull,
+          heartEmpty: hEmpty,
+        };
+        setHeartUrls({
+          full: hFull.dataUrl,
+          empty: hEmpty.dataUrl,
+        });
+      })
+      .catch(() => {
+        // Fallback sprites are synthesized individually inside loadProcessedBossSprite
       });
-    });
 
     return () => {
       alive = false;
@@ -719,18 +745,28 @@ export function OniBossBattle({
         }}
       />
 
-      {/* Minimal 16-bit Boss HP HUD */}
-      {(phase === 'anger' || phase === 'battle') && (
+      {/* Minimal 16-bit Boss HP HUD + Exit Fail-Safe */}
+      {phase !== 'celebration' && (
         <div className="bossfight-top-hud">
-          <div className="bossfight-hp-wrap">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="bossfight-hud-label">ONI</span>
-              <span className="bossfight-hud-label">{bossHp}</span>
+          {(phase === 'anger' || phase === 'battle') && (
+            <div className="bossfight-hp-wrap">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="bossfight-hud-label">ONI</span>
+                <span className="bossfight-hud-label">{bossHp}</span>
+              </div>
+              <div className="bossfight-pixel-hp-frame">
+                <div className="bossfight-pixel-hp-fill" style={{ width: `${bossHp}%` }} />
+              </div>
             </div>
-            <div className="bossfight-pixel-hp-frame">
-              <div className="bossfight-pixel-hp-fill" style={{ width: `${bossHp}%` }} />
-            </div>
-          </div>
+          )}
+          <button
+            type="button"
+            className="bossfight-exit-btn"
+            onClick={() => onExitRef.current()}
+            aria-label="Exit boss battle"
+          >
+            EXIT · ESC
+          </button>
         </div>
       )}
 

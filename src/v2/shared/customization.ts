@@ -81,6 +81,99 @@ export const DEFAULT_SLIDE_ORDER: SlideId[] = [
   'manifesto',
 ];
 
+export const BUILTIN_SLIDE_BITMAP_ICONS: Partial<Record<BuiltinSlideId, string>> = {
+  experience: '/slide-icons/icon_experience_clock.png',
+  projects: '/slide-icons/icon_projects_tools.png',
+  academics: '/slide-icons/icon_academics_book.png',
+  credentials: '/slide-icons/icon_credentials_lock_key.png',
+  resume: '/slide-icons/icon_resume_paper.png',
+  contact: '/slide-icons/icon_contact_mail.png',
+};
+
+export function resolveBuiltinSlideDefaults(
+  config: SiteCustomizationConfig,
+  institution?: string
+): Record<BuiltinSlideId, Required<SlideMetaConfig>> {
+  const fullName = [config.copy.heroTitlePrimary, config.copy.heroTitleItalic]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  return {
+    bio: {
+      label: config.copy.heroEyebrow || 'Bio',
+      title: fullName || 'Bio',
+      description: config.copy.heroBioLines || config.copy.heroSubtitle || '',
+      icon: 'sparkles',
+      bgColor: config.colors.surfaceColor,
+      accentColor: config.colors.accentColor,
+      element: 'none',
+    },
+    experience: {
+      label: `${config.copy.practiceEyebrow} — ${config.copy.practiceOrg}`,
+      title: 'Lab',
+      description: '',
+      icon: 'briefcase',
+      bgColor: config.colors.surfaceColor,
+      accentColor: config.colors.ballPrimaryColor,
+      element: 'circle',
+    },
+    projects: {
+      label: config.copy.projectsEyebrow || 'Projects',
+      title: 'Projects',
+      description: '',
+      icon: 'code',
+      bgColor: config.colors.surfaceColor,
+      accentColor: config.colors.inkColor,
+      element: 'none',
+    },
+    academics: {
+      label: `${config.copy.academicsEyebrow} — ${institution || 'SRM University AP'}`,
+      title: 'Academics',
+      description: '',
+      icon: 'layers',
+      bgColor: config.colors.surfaceColor,
+      accentColor: config.colors.ballSecondaryColor,
+      element: 'none',
+    },
+    credentials: {
+      label: config.copy.credentialsEyebrow || 'Credentials',
+      title: 'Credentials',
+      description: '',
+      icon: 'award',
+      bgColor: config.colors.surfaceColor,
+      accentColor: config.colors.inkColor,
+      element: 'none',
+    },
+    resume: {
+      label: 'Resume',
+      title: 'Resume',
+      description: '',
+      icon: 'file',
+      bgColor: config.colors.surfaceColor,
+      accentColor: config.colors.ballAccentColor,
+      element: 'none',
+    },
+    contact: {
+      label: 'Contact',
+      title: 'Email',
+      description: '',
+      icon: 'mail',
+      bgColor: config.colors.surfaceColor,
+      accentColor: config.colors.inkColor,
+      element: 'none',
+    },
+    manifesto: {
+      label: 'Manifesto',
+      title: 'Manifesto',
+      description: config.copy.footerHeadline,
+      icon: 'terminal',
+      bgColor: config.colors.accentColor,
+      accentColor: '#000000',
+      element: 'none',
+    },
+  };
+}
+
 export interface SiteCustomizationConfig {
   themePreset: ThemePresetId;
   colors: {
@@ -134,6 +227,7 @@ export interface SiteCustomizationConfig {
     xUrl: string;
     websiteUrl: string;
     leetcodeUrl: string;
+    kaggleUrl: string;
     codeforcesUrl: string;
   };
   skills: {
@@ -457,6 +551,7 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     xUrl: '',
     websiteUrl: '',
     leetcodeUrl: '',
+    kaggleUrl: '',
     codeforcesUrl: '',
   },
   skills: {
@@ -1300,6 +1395,16 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     control: 'text',
     previewKind: 'text',
     keywords: ['leetcode', 'cp', 'competitive programming', 'dsa', 'contact link'],
+  },
+  {
+    id: 'kaggleUrl',
+    category: 'links',
+    label: 'Kaggle Profile URL',
+    description: 'Contact sheet & finale Kaggle link (https://www.kaggle.com/...).',
+    path: 'links.kaggleUrl',
+    control: 'text',
+    previewKind: 'text',
+    keywords: ['kaggle', 'ml', 'data science', 'competitions', 'contact link'],
   },
   {
     id: 'portraitLinkUrl',

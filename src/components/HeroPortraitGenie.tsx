@@ -50,23 +50,25 @@ function drawGenieSprite(
   progress01: number,
   dock: Pt,
   srcFrame: RectFrame,
-  fadeAlpha: number
+  fadeAlpha: number,
+  rowStride = 1
 ): void {
   const srcH = offscreen.height;
   const srcW = offscreen.width;
-  if (srcH <= 0 || srcW <= 0 || srcFrame.w <= 1 || srcFrame.h <= 1) return;
+  if (srcH <= 0 || srcW <= 0 || srcFrame.w <= 1 || srcFrame.h <= 1 || fadeAlpha <= 0.01) return;
 
   const t = clamp(progress01, 0, 1);
   const srcCenterY = srcFrame.y + srcFrame.h * 0.5;
   const dockBelow = dock.y > srcCenterY;
-  const rowStepH = Math.max(1.2, srcFrame.h / srcH + 0.65);
+  const stride = Math.max(1, rowStride);
+  const rowStepH = Math.max(1.2, (srcFrame.h / srcH) * stride + 0.85);
 
   ctx.save();
   if (fadeAlpha < 1) {
     ctx.globalAlpha = clamp(fadeAlpha, 0, 1);
   }
 
-  for (let y = 0; y < srcH; y++) {
+  for (let y = 0; y < srcH; y += stride) {
     const r = y / srcH;
     // If dock is below (mobile bottom bar), bottom scanlines lead; if above (desktop top-right), top leads.
     const rDock = dockBelow ? 1 - r : r;
@@ -85,7 +87,8 @@ function drawGenieSprite(
     const rowW = right - left;
     if (rowW < 0.8) continue;
 
-    ctx.drawImage(offscreen, 0, y, srcW, 1, left, destY, rowW, rowStepH);
+    const sliceH = Math.min(stride, srcH - y);
+    ctx.drawImage(offscreen, 0, y, srcW, sliceH, left, destY, rowW, rowStepH);
   }
   ctx.restore();
 }
@@ -440,6 +443,7 @@ interface HeroPortraitControllerProps {
   titleRef: React.RefObject<HTMLHeadingElement | null>;
   phase: GeniePhase;
   onPhaseChange: (next: GeniePhase) => void;
+  disableScrollGenie?: boolean;
 }
 
 export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
@@ -449,10 +453,16 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
   titleRef,
   phase,
   onPhaseChange,
+  disableScrollGenie = false,
 }) => {
   const [emerged, setEmerged] = useState(false);
   const [hasEnteredGenie, setHasEnteredGenie] = useState(false);
   const [bottomShiftPct, setBottomShiftPct] = useState(0);
+  const [viewportBucket, setViewportBucket] = useState<number>(() =>
+    typeof window !== 'undefined' && window.innerWidth <= 960
+      ? Math.round(window.innerWidth / 32)
+      : 0
+  );
   const portraitWrapRef = useRef<HTMLDivElement | null>(null);
   const portraitImgRef = useRef<HTMLImageElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -510,13 +520,26 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     2.2
   );
 
-  // Pre-load the Admin-baked hero title sprite PNG (or defer fallback bake so initial paint stays instant)
+  // Re-evaluate title sprite wrapping cleanly across desktop vs mobile breakpoints
+  useEffect(() => {
+    const onResize = () => {
+      const nextBucket =
+        window.innerWidth <= 960 ? Math.round(window.innerWidth / 32) : 0;
+      setViewportBucket((prev) => (prev === nextBucket ? prev : nextBucket));
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Pre-load the Admin-baked hero title sprite PNG (or bake responsive mobile sprite so line wraps match 1:1)
   useEffect(() => {
     titleOffscreenRef.current = null;
     let cancelled = false;
     let idleTimer = 0;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    const isNarrowViewport = vw <= 960;
 
-    if (titleSpriteUrl) {
+    if (titleSpriteUrl && !isNarrowViewport) {
       const spriteImg = new Image();
       spriteImg.crossOrigin = 'anonymous';
       spriteImg.onload = () => {
@@ -535,6 +558,9 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       spriteImg.src = titleSpriteUrl;
     } else {
       idleTimer = window.setTimeout(() => {
+        const containerW =
+          titleRef.current?.clientWidth ||
+          (isNarrowViewport ? Math.max(260, vw - 36) : 1200);
         renderHeroTitleSpriteCanvas({
           line1: customization.heroTitleLine1,
           line2: customization.heroTitleLine2,
@@ -543,6 +569,8 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
           textColor: customization.secondaryBg,
           haloColor: resolvedHaloColor,
           haloIntensity: resolvedHaloIntensity,
+          viewportWidthPx: isNarrowViewport ? vw : 1440,
+          containerWidthPx: containerW,
         })
           .then((baked) => {
             if (cancelled) return;
@@ -550,13 +578,13 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
               baked,
               baked.width,
               baked.height,
-              96
+              isNarrowViewport ? 80 : 96
             );
           })
           .catch(() => {
             if (!cancelled) titleOffscreenRef.current = null;
           });
-      }, 650);
+      }, isNarrowViewport ? 120 : 650);
     }
 
     return () => {
@@ -565,6 +593,8 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     };
   }, [
     titleSpriteUrl,
+    viewportBucket,
+    titleRef,
     customization.heroTitleLine1,
     customization.heroTitleLine2,
     customization.displayFont,
@@ -575,7 +605,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     customization.heroHaloIntensity,
   ]);
 
-  // Pre-rasterize uploaded PNG into compact 160px offscreen canvas + compute exact bottom alignment
+  // Pre-rasterize uploaded PNG into compact offscreen canvas + compute exact bottom alignment
   useEffect(() => {
     offscreenRef.current = null;
     setEmerged(false);
@@ -583,11 +613,12 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     if (!portraitUrl) return;
 
     let cancelled = false;
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       if (cancelled) return;
-      const targetH = 108;
+      const targetH = isNarrow ? 84 : 108;
       const aspect =
         img.naturalWidth > 0 && img.naturalHeight > 0
           ? img.naturalWidth / img.naturalHeight
@@ -704,7 +735,11 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       cancelAnimationFrame(clearRafRef.current);
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const isCompact = viewW <= 768 || window.matchMedia('(pointer: coarse)').matches;
+      const dpr = isCompact
+        ? Math.min(window.devicePixelRatio || 1, 1.35)
+        : Math.min(window.devicePixelRatio || 1, 2);
+      const rowStride = isCompact ? 2 : 1;
       const backingW = Math.max(1, Math.round(viewW * dpr));
       const backingH = Math.max(1, Math.round(viewH * dpr));
       if (cvs.width !== backingW || cvs.height !== backingH) {
@@ -737,21 +772,26 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         pFrame: RectFrame
       ) => {
         const horizonY = getHorizonY();
-        const clipBottom = Math.max(dockPt.y + dockPt.r + 12, horizonY);
+        const dockBelow = dockPt.y > pFrame.y + pFrame.h * 0.5;
+        const clipBottom = dockBelow
+          ? lerp(horizonY, dockPt.y + dockPt.r + 8, clamp(p * 2.4, 0, 1))
+          : Math.max(dockPt.y + dockPt.r + 12, horizonY);
 
         ctx.clearRect(0, 0, viewW, viewH);
         ctx.save();
-        // Horizon threshold: localize Genie visibility strictly above the dividing line
+        // Horizon threshold: keep portrait bottom crisp on hero horizon at rest, opening smoothly toward mobile bottom dock
         ctx.beginPath();
-        ctx.rect(0, 0, viewW, clipBottom);
+        ctx.rect(0, 0, viewW, Math.max(0, clipBottom));
         ctx.clip();
 
         if (titleOff) {
           const titleFade = Math.pow(clamp(1 - p * 1.15, 0, 1), 1.35);
-          drawGenieSprite(ctx, titleOff, p, dockPt, tFrame, titleFade);
+          if (titleFade > 0.02) {
+            drawGenieSprite(ctx, titleOff, p, dockPt, tFrame, titleFade, rowStride);
+          }
         }
         if (portraitOff) {
-          drawGenieSprite(ctx, portraitOff, p, dockPt, pFrame, 1);
+          drawGenieSprite(ctx, portraitOff, p, dockPt, pFrame, 1, rowStride);
         }
         ctx.restore();
       };
@@ -773,11 +813,15 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
         prevTs = ts;
 
         const dir = targetRef.current > progressRef.current ? 1 : -1;
-        // Fast-scroll protection: accelerate cleanly and snap docked once hero horizon clears the dock
+        // Fast-scroll protection: desktop skips once hero horizon clears top dock; mobile skips only if scrolled well past stage
         const speedBoost =
           dir === 1 ? clamp(1 + window.scrollY / 280, 1, 2.15) : 1;
         const horizonNow = getHorizonY();
-        if (dir === 1 && horizonNow <= dockPt.y + 36) {
+        const dockBelowNow = dockPt.y > portraitFrame.y + portraitFrame.h * 0.5;
+        const fastClear = dockBelowNow
+          ? horizonNow <= 24
+          : horizonNow <= dockPt.y + 36;
+        if (dir === 1 && fastClear) {
           progressRef.current = 1;
           setHasEnteredGenie(true);
           onPhaseChange('docked');
@@ -833,6 +877,12 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
   );
 
   useEffect(() => {
+    if (disableScrollGenie) {
+      progressRef.current = 0;
+      targetRef.current = 0;
+      onPhaseChange('hero');
+      return;
+    }
     const syncToScroll = () => {
       const y = window.scrollY;
       if (y > SCROLL_TRIGGER_DOWN_PX && targetRef.current !== 1) {
@@ -860,7 +910,7 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
       cancelAnimationFrame(rafRef.current);
       cancelAnimationFrame(clearRafRef.current);
     };
-  }, [portraitUrl, animateTowards, onPhaseChange]);
+  }, [portraitUrl, animateTowards, onPhaseChange, disableScrollGenie]);
 
   const isPortraitVisibleInHero = phase === 'hero';
 
