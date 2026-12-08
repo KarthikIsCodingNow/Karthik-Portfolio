@@ -181,6 +181,7 @@ export interface SiteCustomizationConfigV2 {
     resumePdfUrl: string;
     tubLogoUrl: string;
     skillLogos: string[];
+    bakedSkillLogos?: Record<string, string>;
   };
 }
 
@@ -303,6 +304,7 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     resumePdfUrl: '',
     tubLogoUrl: '',
     skillLogos: [],
+    bakedSkillLogos: {},
   },
 };
 
@@ -515,6 +517,7 @@ export const customizationV2Schema = z.object({
     resumePdfUrl: safeAssetUrlSchema,
     tubLogoUrl: safeAssetUrlSchema.default(''),
     skillLogos: z.array(safeAssetUrlSchema).max(24).default([]),
+    bakedSkillLogos: z.record(z.string().trim().max(500), safeAssetUrlSchema).default({}),
   }),
 });
 

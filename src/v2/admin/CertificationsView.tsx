@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { apiRequest } from '../lib/api';
 import type { CertificateItem } from '../lib/types';
 import { ReorderModal } from './ReorderModal';
+import { ClipboardFileZone } from '../../components/ClipboardFileZone';
 
 interface CertificationsViewProps {
   certificates: CertificateItem[];
@@ -159,11 +160,27 @@ export function CertificationsView({ certificates, onRefresh, onFeedback }: Cert
           </div>
           <div className="admin-field">
             <label>Primary Attachment (PDF / PNG / JPG / WebP, max 4MB)</label>
-            <input
-              type="file"
+            <ClipboardFileZone
               accept=".pdf,image/png,image/jpeg,image/webp"
-              onChange={(e) => setFileUpload(e.target.files?.[0] ?? null)}
-            />
+              onFiles={(files) => {
+                if (files[0]) {
+                  setFileUpload(files[0]);
+                  setRemoveFile(false);
+                }
+              }}
+              onError={(msg) => onFeedback(msg, true)}
+            >
+              <input
+                type="file"
+                accept=".pdf,image/png,image/jpeg,image/webp"
+                onChange={(e) => setFileUpload(e.target.files?.[0] ?? null)}
+              />
+              {fileUpload && (
+                <span className="mono" style={{ fontSize: '0.72rem' }}>
+                  Selected: {fileUpload.name}
+                </span>
+              )}
+            </ClipboardFileZone>
             {editingItem?.file_name && (
               <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
                 <input type="checkbox" checked={removeFile} onChange={(e) => setRemoveFile(e.target.checked)} />
@@ -173,11 +190,27 @@ export function CertificationsView({ certificates, onRefresh, onFeedback }: Cert
           </div>
           <div className="admin-field">
             <label>Issuer Logo (PNG / JPG / WebP, max 4MB)</label>
-            <input
-              type="file"
+            <ClipboardFileZone
               accept="image/png,image/jpeg,image/webp"
-              onChange={(e) => setLogoUpload(e.target.files?.[0] ?? null)}
-            />
+              onFiles={(files) => {
+                if (files[0]) {
+                  setLogoUpload(files[0]);
+                  setRemoveLogo(false);
+                }
+              }}
+              onError={(msg) => onFeedback(msg, true)}
+            >
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => setLogoUpload(e.target.files?.[0] ?? null)}
+              />
+              {logoUpload && (
+                <span className="mono" style={{ fontSize: '0.72rem' }}>
+                  Selected: {logoUpload.name}
+                </span>
+              )}
+            </ClipboardFileZone>
             {editingItem?.logo_name && (
               <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
                 <input type="checkbox" checked={removeLogo} onChange={(e) => setRemoveLogo(e.target.checked)} />

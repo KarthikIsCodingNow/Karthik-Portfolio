@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { apiRequest } from '../lib/api';
 import type { ProjectItem } from '../lib/types';
 import { ReorderModal } from './ReorderModal';
+import { ClipboardFileZone } from '../../components/ClipboardFileZone';
 
 interface ProjectsViewProps {
   projects: ProjectItem[];
@@ -134,11 +135,27 @@ export function ProjectsView({ projects, onRefresh, onFeedback }: ProjectsViewPr
           </div>
           <div className="admin-field full">
             <label>Cover Media (PNG / JPG / WebP, max 4MB)</label>
-            <input
-              type="file"
+            <ClipboardFileZone
               accept="image/png,image/jpeg,image/webp"
-              onChange={(e) => setImageUpload(e.target.files?.[0] ?? null)}
-            />
+              onFiles={(files) => {
+                if (files[0]) {
+                  setImageUpload(files[0]);
+                  setRemoveImage(false);
+                }
+              }}
+              onError={(msg) => onFeedback(msg, true)}
+            >
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => setImageUpload(e.target.files?.[0] ?? null)}
+              />
+              {imageUpload && (
+                <span className="mono" style={{ fontSize: '0.72rem' }}>
+                  Selected: {imageUpload.name}
+                </span>
+              )}
+            </ClipboardFileZone>
             {editingItem?.image_name && (
               <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
                 <input type="checkbox" checked={removeImage} onChange={(e) => setRemoveImage(e.target.checked)} />

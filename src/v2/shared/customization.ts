@@ -192,6 +192,7 @@ export interface SiteCustomizationConfig {
     resumePdfUrl: string;
     tubLogoUrl: string;
     skillLogos: string[];
+    bakedSkillLogos?: Record<string, string>;
   };
 }
 
@@ -517,6 +518,7 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     resumePdfUrl: '',
     tubLogoUrl: '',
     skillLogos: [],
+    bakedSkillLogos: {},
   },
 };
 

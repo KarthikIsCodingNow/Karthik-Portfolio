@@ -5,6 +5,7 @@ import {
   updateScreenBallsSnapshot,
   type ScreenBallSample,
 } from '../lib/ballCursorBridge';
+import { drawLogoOnSphere, type LoadedSphereLogo } from '../lib/sphereLogoBake';
 
 interface TubBall3D {
   x: number;
@@ -42,6 +43,7 @@ interface Tub3DIntroCanvasProps {
   renderStyle: SpheresRenderStyle;
   enableBallLogos?: boolean;
   skillLogos?: string[];
+  bakedSkillLogos?: Record<string, string>;
   palette: string[];
   launching: boolean;
   roomLit?: boolean;
@@ -146,6 +148,7 @@ export function Tub3DIntroCanvas({
   renderStyle,
   enableBallLogos = false,
   skillLogos = [],
+  bakedSkillLogos = {},
   palette,
   launching,
   roomLit = false,
@@ -160,7 +163,7 @@ export function Tub3DIntroCanvas({
   const enableLogosRef = useRef(enableBallLogos);
   const tubLogoTextRef = useRef(tubLogoText);
   const tubLogoFontRef = useRef(tubLogoFont);
-  const loadedLogosRef = useRef<HTMLImageElement[]>([]);
+  const loadedLogosRef = useRef<LoadedSphereLogo[]>([]);
   const loadedTubLogoRef = useRef<HTMLImageElement | null>(null);
   const launchImpulseAppliedRef = useRef(false);
   const ballsRef = useRef<TubBall3D[]>([]);
@@ -193,21 +196,25 @@ export function Tub3DIntroCanvas({
 
   useEffect(() => {
     let active = true;
-    const list: HTMLImageElement[] = [];
+    const list: LoadedSphereLogo[] = [];
     for (const url of skillLogos) {
       if (!url) continue;
+      const bakedUrl = bakedSkillLogos?.[url];
       const img = new Image();
       img.onload = () => {
-        if (active && !list.includes(img)) list.push(img);
+        if (!active) return;
+        if (!list.some((item) => item.img === img)) {
+          list.push({ img, isBakedSheet: Boolean(bakedUrl) });
+        }
       };
-      img.src = url;
+      img.src = bakedUrl || url;
     }
     loadedLogosRef.current = list;
     return () => {
       active = false;
       loadedLogosRef.current = [];
     };
-  }, [skillLogos]);
+  }, [skillLogos, bakedSkillLogos]);
 
   useEffect(() => {
     if (launching && !launchImpulseAppliedRef.current) {
@@ -358,17 +365,11 @@ export function Tub3DIntroCanvas({
 
       const imgs = loadedLogosRef.current;
       if (enableLogosRef.current && imgs.length > 0 && sr >= 9) {
-        const img = imgs[logoIndex % imgs.length];
-        if (img && img.complete && img.naturalWidth > 0) {
-          const iconSize = sr * 1.15;
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(sx, sy, sr * 0.84, 0, Math.PI * 2);
-          ctx.clip();
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-          ctx.fill();
-          ctx.drawImage(img, sx - iconSize / 2, sy - iconSize / 2, iconSize, iconSize);
-          ctx.restore();
+        const entry = imgs[logoIndex % imgs.length];
+        if (entry) {
+          const spin = animTime * (logoIndex % 2 === 0 ? 0.9 : -0.9) + logoIndex;
+          const yaw = Math.sin(animTime * 0.75 + logoIndex * 1.3) * 0.95;
+          drawLogoOnSphere(ctx, entry, sx, sy, sr, is3D, yaw, spin);
         }
       }
     };
@@ -607,12 +608,12 @@ export function Tub3DIntroCanvas({
       );
       ctx.fill();
 
-      // Grounded directional shadow cast by the overhead spotlight onto the XY floor
+      // Grounded directional shadow cast directly under the overhead spotlight onto the XY floor
       const shadowScale = 1.24 + wiggleLift * 0.012;
       const spotShadowVerts = botVerts.map((v) =>
         project({
-          x: v.x * shadowScale + 12,
-          y: v.y * shadowScale + 18,
+          x: v.x * shadowScale,
+          y: v.y * shadowScale + 4,
           z: 0,
         })
       );

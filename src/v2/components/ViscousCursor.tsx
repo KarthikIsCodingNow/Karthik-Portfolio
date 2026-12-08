@@ -25,18 +25,19 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
   const rawX = useMotionValue(-100);
   const rawY = useMotionValue(-100);
 
-  // Viscous inertial core
-  const coreX = useSpring(rawX, { stiffness: 360, damping: 28, mass: 0.45 });
-  const coreY = useSpring(rawY, { stiffness: 360, damping: 28, mass: 0.45 });
+  // Crisp inertial core locked closely inside the orbit ring
+  const coreX = useSpring(rawX, { stiffness: 820, damping: 38, mass: 0.18 });
+  const coreY = useSpring(rawY, { stiffness: 820, damping: 38, mass: 0.18 });
 
-  // Slower trailing orbit ring
-  const ringX = useSpring(rawX, { stiffness: 170, damping: 22, mass: 0.75 });
-  const ringY = useSpring(rawY, { stiffness: 170, damping: 22, mass: 0.75 });
+  // Smooth trailing orbit ring (tight enough so the core never leaves the ring)
+  const ringX = useSpring(rawX, { stiffness: 430, damping: 30, mass: 0.32 });
+  const ringY = useSpring(rawY, { stiffness: 430, damping: 30, mass: 0.32 });
 
-  const stretchX = useSpring(1, { stiffness: 320, damping: 24 });
-  const stretchY = useSpring(1, { stiffness: 320, damping: 24 });
+  const stretchX = useSpring(1, { stiffness: 360, damping: 26 });
+  const stretchY = useSpring(1, { stiffness: 360, damping: 26 });
   const stretchAngle = useMotionValue(0);
 
+  const visibleRef = useRef(false);
   const prevRef = useRef({ x: -100, y: -100 });
   const velMagRef = useRef(0);
   const magnetTargetRef = useRef<{ center: Point; radius: number } | null>(null);
@@ -97,7 +98,17 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
     rafId = requestAnimationFrame(pollFrame);
 
     const onMove = (e: PointerEvent) => {
-      setVisible(true);
+      if (!visibleRef.current) {
+        visibleRef.current = true;
+        setVisible(true);
+        prevRef.current = { x: e.clientX, y: e.clientY };
+        rawX.jump(e.clientX);
+        rawY.jump(e.clientY);
+        coreX.jump(e.clientX);
+        coreY.jump(e.clientY);
+        ringX.jump(e.clientX);
+        ringY.jump(e.clientY);
+      }
       const dx = e.clientX - prevRef.current.x;
       const dy = e.clientY - prevRef.current.y;
       prevRef.current = { x: e.clientX, y: e.clientY };
@@ -140,9 +151,9 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
         rawY.set(snapped.y);
       }
 
-      const clampStretchSpd = Math.min(48, speed);
-      if (clampStretchSpd > 2) {
-        const stretch = 1 + clampStretchSpd * 0.015;
+      const clampStretchSpd = Math.min(36, speed);
+      if (clampStretchSpd > 3) {
+        const stretch = 1 + clampStretchSpd * 0.006;
         const squash = 1 / Math.sqrt(stretch);
         stretchX.set(stretch);
         stretchY.set(squash);
@@ -173,7 +184,10 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
       }
     };
 
-    const onLeave = () => setVisible(false);
+    const onLeave = () => {
+      visibleRef.current = false;
+      setVisible(false);
+    };
 
     const onScrollOrWheel = () => {
       setIsScrolling(true);
@@ -235,6 +249,8 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
         style={{
           x: ringX,
           y: ringY,
+          translateX: '-50%',
+          translateY: '-50%',
           borderColor: orbitColor,
         }}
         animate={{
@@ -250,6 +266,8 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
         style={{
           x: coreX,
           y: coreY,
+          translateX: '-50%',
+          translateY: '-50%',
           scaleX: stretchX,
           scaleY: stretchY,
           rotate: stretchAngle,

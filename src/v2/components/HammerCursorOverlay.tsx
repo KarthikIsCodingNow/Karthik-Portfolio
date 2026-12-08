@@ -8,6 +8,8 @@ interface HammerCursorOverlayProps {
   outlineOuterColor?: string;
   outlineInnerColor?: string;
   initialPoint?: { x: number; y: number } | null;
+  dismissOnThrow?: boolean;
+  onThrownAway?: () => void;
   onUnequip?: () => void;
 }
 
@@ -17,8 +19,14 @@ export function HammerCursorOverlay({
   outlineOuterColor = '#171717',
   outlineInnerColor = '#ffff02',
   initialPoint = null,
+  dismissOnThrow = false,
+  onThrownAway,
   onUnequip,
 }: HammerCursorOverlayProps) {
+  const dismissOnThrowRef = useRef(dismissOnThrow);
+  const onThrownAwayRef = useRef(onThrownAway);
+  dismissOnThrowRef.current = dismissOnThrow;
+  onThrownAwayRef.current = onThrownAway;
   const [visible, setVisible] = useState(false);
   const [spriteUrls, setSpriteUrls] = useState<{ normal: string; bit16: string }>({
     normal: '/bossfight/hammer_normal.png',
@@ -192,25 +200,32 @@ export function HammerCursorOverlay({
         const ay = cur.vy - cur.prevVy;
         const speed = Math.hypot(cur.vx, cur.vy);
 
-        // Excess rapid thrashing check
+        // Excess rapid thrashing / post-boss spinning check
         const dot = cur.vx * cur.prevVx + cur.vy * cur.prevVy;
         const reversingFast =
           speed > 11 && Math.hypot(cur.prevVx, cur.prevVy) > 8 && dot < -34;
-        if (reversingFast || speed > 60) {
-          cur.wiggleEnergy += (reversingFast ? 2.1 : 0) + Math.max(0, (speed - 46) * 0.085);
+        const highSpin = dismissOnThrowRef.current && Math.abs(cur.omega) > 0.34;
+        if (reversingFast || speed > 60 || highSpin) {
+          cur.wiggleEnergy +=
+            (reversingFast ? 2.1 : 0) +
+            Math.max(0, (speed - 46) * 0.085) +
+            (highSpin ? 1.85 : 0);
         } else {
           cur.wiggleEnergy *= 0.89;
         }
 
-        if (cur.wiggleEnergy > 17.5) {
+        const throwThreshold = dismissOnThrowRef.current ? 11.5 : 17.5;
+        if (cur.wiggleEnergy > throwThreshold) {
           const len = Math.max(1, speed);
-          const launchSpd = Math.max(18, Math.min(30, len * 1.15));
-          cur.throwVx = (cur.vx / len) * launchSpd;
-          cur.throwVy = (cur.vy / len) * launchSpd - 5.5;
+          const launchSpd = Math.max(20, Math.min(34, len * 1.2));
+          const dirX = speed > 2 ? cur.vx / len : Math.cos(cur.theta - Math.PI / 2);
+          const dirY = speed > 2 ? cur.vy / len : Math.sin(cur.theta - Math.PI / 2);
+          cur.throwVx = dirX * launchSpd;
+          cur.throwVy = dirY * launchSpd - 6.5;
           cur.throwX = cur.cursorX;
           cur.throwY = cur.cursorY;
           cur.spinAngleRad = cur.theta;
-          cur.spinVel = (cur.omega >= 0 ? 1 : -1) * Math.max(0.24, Math.min(0.46, Math.abs(cur.omega) * 1.4 + 0.24));
+          cur.spinVel = (cur.omega >= 0 ? 1 : -1) * Math.max(0.28, Math.min(0.52, Math.abs(cur.omega) * 1.4 + 0.28));
           cur.throwPhase = 'flying-out';
           hammerRuntime.active = false;
           hammerRuntime.smashing = false;
@@ -280,11 +295,19 @@ export function HammerCursorOverlay({
         applyVisualTransform(cur.throwX, cur.throwY, cur.spinAngleRad, 1.48, true);
 
         if (
-          cur.throwX < -64 ||
-          cur.throwX > w + 64 ||
-          cur.throwY < -64 ||
-          cur.throwY > h + 64
+          cur.throwX < -84 ||
+          cur.throwX > w + 84 ||
+          cur.throwY < -84 ||
+          cur.throwY > h + 84
         ) {
+          if (dismissOnThrowRef.current) {
+            cur.throwPhase = 'offscreen-wait';
+            setVisible(false);
+            hammerRuntime.active = false;
+            hammerRuntime.thrownOut = true;
+            onThrownAwayRef.current?.();
+            return;
+          }
           cur.exitEdgeX = Math.max(-54, Math.min(w + 54, cur.throwX));
           cur.exitEdgeY = Math.max(-54, Math.min(h + 54, cur.throwY));
           cur.throwPhase = 'offscreen-wait';

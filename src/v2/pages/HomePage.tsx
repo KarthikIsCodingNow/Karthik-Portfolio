@@ -412,6 +412,7 @@ export function HomePage() {
   const [burstNonce, setBurstNonce] = useState(0);
   const [resetShardsNonce, setResetShardsNonce] = useState(0);
   const [hammerActive, setHammerActive] = useState(false);
+  const [hammerRetired, setHammerRetired] = useState(false);
   const [hammerStartPos, setHammerStartPos] = useState<{ x: number; y: number } | null>(null);
   const [foundHammer, setFoundHammer] = useState(false);
   const [defeatedOni, setDefeatedOni] = useState(false);
@@ -1852,11 +1853,16 @@ export function HomePage() {
       }}
     >
       <HammerCursorOverlay
-        active={hammerActive && !bossBlackout}
+        active={hammerActive && !hammerRetired && !bossBlackout}
         variant={bossFightOpen ? '16bit' : 'normal'}
         outlineOuterColor={customization.colors.inkColor}
         outlineInnerColor={customization.colors.accentColor}
         initialPoint={hammerStartPos}
+        dismissOnThrow={defeatedOni && !bossFightOpen}
+        onThrownAway={() => {
+          setHammerActive(false);
+          setHammerRetired(true);
+        }}
         onUnequip={() => {
           if (!bossFightOpen && !bossBlackout) setHammerActive(false);
         }}
@@ -1888,9 +1894,10 @@ export function HomePage() {
         slideIndexMotion={activeIndex}
       />
 
-      {/* Roaming Easter Egg Hammer creeping out periodically from viewport borders (disappears once grabbed) */}
+      {/* Roaming Easter Egg Hammer creeping out periodically from viewport borders (disappears once grabbed or retired) */}
       {(!enableLandingIntro || !introActive) &&
         !hammerActive &&
+        !hammerRetired &&
         !bossFightOpen &&
         !bossBlackout && (
           <button
@@ -1925,6 +1932,7 @@ export function HomePage() {
         enableSandClockProgress={customization.layout.enableSandClockProgress ?? true}
         enableBallLogos={customization.layout.enableBallLogos ?? true}
         skillLogos={customization.assets.skillLogos ?? []}
+        bakedSkillLogos={customization.assets.bakedSkillLogos ?? {}}
         totalSlides={totalFrames}
         scrollProgress={scrollProgress}
         evaporate={activeSlideId === slideOrder[slideOrder.length - 1]}
@@ -2001,6 +2009,7 @@ export function HomePage() {
             />
             <motion.div
               className="darkroom-spotlight-cone"
+              style={{ x: '-50%' }}
               animate={{
                 opacity: introLaunching ? 1 : roomLit ? 0.38 : 0.75,
                 scale: introLaunching ? 1.85 : 1,
@@ -2022,6 +2031,7 @@ export function HomePage() {
               renderStyle={customization.layout.spheresRenderStyle ?? '3d'}
               enableBallLogos={customization.layout.enableBallLogos ?? true}
               skillLogos={customization.assets.skillLogos ?? []}
+              bakedSkillLogos={customization.assets.bakedSkillLogos ?? {}}
               launching={introLaunching}
               roomLit={roomLit}
               onTriggerLaunch={triggerIntroExit}
@@ -2102,7 +2112,8 @@ export function HomePage() {
             onExit={() => {
               setBossFightOpen(false);
               setBossBlackout(false);
-              setHammerActive(false);
+              // Keep hammer active if defeatedOni so user can spin & fling it away for the session
+              setHammerActive(true);
               if (darkVeilRef.current) darkVeilRef.current.style.opacity = '0';
               setResetShardsNonce((n) => n + 1);
               setBurstNonce((n) => n + 1);

@@ -2,6 +2,10 @@ import { DbClient } from '../db/client.js';
 import { z } from 'zod';
 
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+const optionalHexColor = z
+  .string()
+  .trim()
+  .refine((v) => v === '' || HEX_COLOR_RE.test(v), 'Must be empty (auto) or a 6-digit hex color.');
 const PHONE_RE = /^[+0-9()\s-]{6,24}$/;
 
 export const siteCustomizationSchema = z.object({
@@ -10,6 +14,12 @@ export const siteCustomizationSchema = z.object({
   secondaryBg: z.string().regex(HEX_COLOR_RE, 'Secondary color must be a 6-digit hex color (e.g. #F5EFEA).'),
   accentColor: z.string().regex(HEX_COLOR_RE, 'Primary accent must be a 6-digit hex color.').default('#D96B43'),
   accentSecondary: z.string().regex(HEX_COLOR_RE, 'Secondary accent must be a 6-digit hex color.').default('#8E3B46'),
+  navPillBgColor: optionalHexColor.default(''),
+  navPillTextColor: optionalHexColor.default(''),
+  navPillActiveBgColor: optionalHexColor.default(''),
+  navPillActiveTextColor: optionalHexColor.default(''),
+  ctaButtonBgColor: optionalHexColor.default(''),
+  ctaButtonTextColor: optionalHexColor.default(''),
 
   // Typography & Sizing
   displayFont: z.enum(['Archivo Black', 'Space Mono', 'Inter']),
@@ -114,6 +124,12 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   secondaryBg: '#F5EFEA',
   accentColor: '#D96B43',
   accentSecondary: '#8E3B46',
+  navPillBgColor: '',
+  navPillTextColor: '',
+  navPillActiveBgColor: '',
+  navPillActiveTextColor: '',
+  ctaButtonBgColor: '',
+  ctaButtonTextColor: '',
 
   displayFont: 'Archivo Black',
   monoFont: 'Space Mono',

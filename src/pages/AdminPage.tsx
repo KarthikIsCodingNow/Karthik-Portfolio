@@ -21,6 +21,7 @@ import {
 } from '../utils/titleSpritePrepare';
 import { ReorderModal, ReorderableItem } from '../components/ReorderModal';
 import { ResumeSheetPreview } from '../components/ResumeSheetPreview';
+import { ClipboardFileZone } from '../components/ClipboardFileZone';
 
 interface AdminPageProps {
   currentRoute: string;
@@ -2605,27 +2606,51 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 <label htmlFor="cert-file" className="vm-field-label">
                   UPLOAD CERTIFICATE PDF OR IMAGE (PNG/JPG/WEBP, MAX 4 MB)
                 </label>
-                <input
-                  ref={certFileInputRef}
-                  id="cert-file"
-                  type="file"
+                <ClipboardFileZone
                   accept=".pdf,.png,.jpg,.jpeg,.webp"
-                  className="vm-input-light"
-                  onChange={(e) => setCertFile(e.target.files?.[0] || null)}
-                />
+                  buttonClassName="vm-btn-pill-dark"
+                  onFiles={(files) => setCertFile(files[0] || null)}
+                  onError={(msg) => setErrorMsg(msg)}
+                >
+                  <input
+                    ref={certFileInputRef}
+                    id="cert-file"
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp"
+                    className="vm-input-light"
+                    onChange={(e) => setCertFile(e.target.files?.[0] || null)}
+                  />
+                  {certFile && (
+                    <span className="font-mono-meta" style={{ fontSize: '11px' }}>
+                      SELECTED: {certFile.name}
+                    </span>
+                  )}
+                </ClipboardFileZone>
               </div>
               <div className="vm-field-group">
                 <label htmlFor="cert-logo" className="vm-field-label">
                   SMALL ISSUER / COURSE LOGO IMAGE (PNG/JPG/WEBP, OPTIONAL, MAX 4 MB)
                 </label>
-                <input
-                  ref={certLogoInputRef}
-                  id="cert-logo"
-                  type="file"
+                <ClipboardFileZone
                   accept=".png,.jpg,.jpeg,.webp"
-                  className="vm-input-light"
-                  onChange={(e) => setCertLogo(e.target.files?.[0] || null)}
-                />
+                  buttonClassName="vm-btn-pill-dark"
+                  onFiles={(files) => setCertLogo(files[0] || null)}
+                  onError={(msg) => setErrorMsg(msg)}
+                >
+                  <input
+                    ref={certLogoInputRef}
+                    id="cert-logo"
+                    type="file"
+                    accept=".png,.jpg,.jpeg,.webp"
+                    className="vm-input-light"
+                    onChange={(e) => setCertLogo(e.target.files?.[0] || null)}
+                  />
+                  {certLogo && (
+                    <span className="font-mono-meta" style={{ fontSize: '11px' }}>
+                      SELECTED: {certLogo.name}
+                    </span>
+                  )}
+                </ClipboardFileZone>
               </div>
               <button
                 type="submit"
@@ -2835,20 +2860,36 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                               'CURRENT FILE: NONE UPLOADED YET'
                             )}
                           </div>
-                          <input
-                            ref={editCertFileInputRef}
-                            id={`edit-cert-file-${cert.id}`}
-                            type="file"
+                          <ClipboardFileZone
                             accept=".pdf,.png,.jpg,.jpeg,.webp"
-                            className="vm-input-dark"
-                            onChange={(e) => {
-                              const picked = e.target.files?.[0] || null;
+                            buttonClassName="vm-btn-pill-light"
+                            onFiles={(files) => {
+                              const picked = files[0] || null;
                               setEditCertFile(picked);
-                              if (picked) {
-                                setEditCertRemoveFile(false);
-                              }
+                              if (picked) setEditCertRemoveFile(false);
                             }}
-                          />
+                            onError={(msg) => setErrorMsg(msg)}
+                          >
+                            <input
+                              ref={editCertFileInputRef}
+                              id={`edit-cert-file-${cert.id}`}
+                              type="file"
+                              accept=".pdf,.png,.jpg,.jpeg,.webp"
+                              className="vm-input-dark"
+                              onChange={(e) => {
+                                const picked = e.target.files?.[0] || null;
+                                setEditCertFile(picked);
+                                if (picked) {
+                                  setEditCertRemoveFile(false);
+                                }
+                              }}
+                            />
+                            {editCertFile && (
+                              <span className="font-mono-meta" style={{ fontSize: '11px' }}>
+                                SELECTED: {editCertFile.name}
+                              </span>
+                            )}
+                          </ClipboardFileZone>
                           {cert.file_name && !editCertFile && (
                             <label className="vm-checkbox-inline">
                               <input
@@ -2893,20 +2934,36 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                               'CURRENT LOGO: NONE UPLOADED YET'
                             )}
                           </div>
-                          <input
-                            ref={editCertLogoInputRef}
-                            id={`edit-cert-logo-${cert.id}`}
-                            type="file"
+                          <ClipboardFileZone
                             accept=".png,.jpg,.jpeg,.webp"
-                            className="vm-input-dark"
-                            onChange={(e) => {
-                              const picked = e.target.files?.[0] || null;
+                            buttonClassName="vm-btn-pill-light"
+                            onFiles={(files) => {
+                              const picked = files[0] || null;
                               setEditCertLogo(picked);
-                              if (picked) {
-                                setEditCertRemoveLogo(false);
-                              }
+                              if (picked) setEditCertRemoveLogo(false);
                             }}
-                          />
+                            onError={(msg) => setErrorMsg(msg)}
+                          >
+                            <input
+                              ref={editCertLogoInputRef}
+                              id={`edit-cert-logo-${cert.id}`}
+                              type="file"
+                              accept=".png,.jpg,.jpeg,.webp"
+                              className="vm-input-dark"
+                              onChange={(e) => {
+                                const picked = e.target.files?.[0] || null;
+                                setEditCertLogo(picked);
+                                if (picked) {
+                                  setEditCertRemoveLogo(false);
+                                }
+                              }}
+                            />
+                            {editCertLogo && (
+                              <span className="font-mono-meta" style={{ fontSize: '11px' }}>
+                                SELECTED: {editCertLogo.name}
+                              </span>
+                            )}
+                          </ClipboardFileZone>
                           {cert.logo_name && !editCertLogo && (
                             <label className="vm-checkbox-inline">
                               <input
@@ -3118,14 +3175,26 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 <label htmlFor="proj-image" className="vm-field-label">
                   PROJECT IMAGE / SCREENSHOT OR LOGO (PNG/JPG/WEBP, MAX 4 MB)
                 </label>
-                <input
-                  ref={projImageInputRef}
-                  id="proj-image"
-                  type="file"
+                <ClipboardFileZone
                   accept=".png,.jpg,.jpeg,.webp"
-                  className="vm-input-light"
-                  onChange={(e) => setProjImage(e.target.files?.[0] || null)}
-                />
+                  buttonClassName="vm-btn-pill-dark"
+                  onFiles={(files) => setProjImage(files[0] || null)}
+                  onError={(msg) => setErrorMsg(msg)}
+                >
+                  <input
+                    ref={projImageInputRef}
+                    id="proj-image"
+                    type="file"
+                    accept=".png,.jpg,.jpeg,.webp"
+                    className="vm-input-light"
+                    onChange={(e) => setProjImage(e.target.files?.[0] || null)}
+                  />
+                  {projImage && (
+                    <span className="font-mono-meta" style={{ fontSize: '11px' }}>
+                      SELECTED: {projImage.name}
+                    </span>
+                  )}
+                </ClipboardFileZone>
               </div>
               <button
                 type="submit"
@@ -3323,18 +3392,34 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                               'CURRENT IMAGE: NONE UPLOADED YET'
                             )}
                           </div>
-                          <input
-                            ref={editProjImageInputRef}
-                            id={`edit-proj-image-${p.id}`}
-                            type="file"
+                          <ClipboardFileZone
                             accept=".png,.jpg,.jpeg,.webp"
-                            className="vm-input-dark"
-                            onChange={(e) => {
-                              const picked = e.target.files?.[0] || null;
+                            buttonClassName="vm-btn-pill-light"
+                            onFiles={(files) => {
+                              const picked = files[0] || null;
                               setEditProjImage(picked);
                               if (picked) setEditProjRemoveImage(false);
                             }}
-                          />
+                            onError={(msg) => setErrorMsg(msg)}
+                          >
+                            <input
+                              ref={editProjImageInputRef}
+                              id={`edit-proj-image-${p.id}`}
+                              type="file"
+                              accept=".png,.jpg,.jpeg,.webp"
+                              className="vm-input-dark"
+                              onChange={(e) => {
+                                const picked = e.target.files?.[0] || null;
+                                setEditProjImage(picked);
+                                if (picked) setEditProjRemoveImage(false);
+                              }}
+                            />
+                            {editProjImage && (
+                              <span className="font-mono-meta" style={{ fontSize: '11px' }}>
+                                SELECTED: {editProjImage.name}
+                              </span>
+                            )}
+                          </ClipboardFileZone>
                           {p.image_name && !editProjImage && (
                             <label className="vm-checkbox-inline">
                               <input

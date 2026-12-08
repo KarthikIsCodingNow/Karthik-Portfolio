@@ -36,6 +36,10 @@ export function clearScreenBallsSnapshot(): void {
   activeScreenBalls.length = 0;
 }
 
+export function getScreenBallsSnapshot(): readonly ScreenBallSample[] {
+  return activeScreenBalls;
+}
+
 function parseHexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '').trim();
   if (clean.length === 3) {

@@ -21,6 +21,14 @@ html.portfolio-v1 {
   --alabaster-85: rgba(245, 239, 234, 0.86);
   --alabaster-20: rgba(245, 239, 234, 0.2);
   --alabaster-05: rgba(245, 239, 234, 0.05);
+  --nav-pill-bg: #F5EFEA;
+  --nav-pill-bg-90: rgba(245, 239, 234, 0.92);
+  --nav-pill-text: #380B12;
+  --nav-pill-active-bg: #D96B43;
+  --nav-pill-active-text: #380B12;
+  --cta-btn-bg: #F5EFEA;
+  --cta-btn-text: #380B12;
+  --cta-outline-text: #F5EFEA;
   --font-display: 'Archivo Black', Impact, sans-serif;
   --font-mono: 'Space Mono', ui-monospace, SFMono-Regular, monospace;
   --font-body: 'Inter', system-ui, -apple-system, sans-serif;
@@ -38,13 +46,13 @@ html.portfolio-v1 {
   --radius-sharp: 0px;
 }
 
-html.portfolio-v1 *,
-html.portfolio-v1 *::before,
-html.portfolio-v1 *::after {
+:where(html.portfolio-v1) *,
+:where(html.portfolio-v1) *::before,
+:where(html.portfolio-v1) *::after {
   box-sizing: border-box;
 }
 
-html.portfolio-v1 ::selection {
+:where(html.portfolio-v1) ::selection {
   background: var(--accent);
   color: var(--alabaster);
 }
@@ -89,15 +97,15 @@ html.portfolio-v1 body {
   overflow-x: clip;
 }
 
-html.portfolio-v1 a {
+:where(html.portfolio-v1) a {
   color: inherit;
   text-decoration: none;
 }
 
-html.portfolio-v1 button,
-html.portfolio-v1 input,
-html.portfolio-v1 select,
-html.portfolio-v1 textarea {
+:where(html.portfolio-v1) button,
+:where(html.portfolio-v1) input,
+:where(html.portfolio-v1) select,
+:where(html.portfolio-v1) textarea {
   font-family: var(--font-mono);
   letter-spacing: -0.02em;
   border-radius: var(--radius-sharp);
@@ -167,7 +175,7 @@ html.portfolio-v1 textarea {
   align-items: center;
   gap: 4px;
   padding: 6px;
-  background-color: var(--alabaster-85);
+  background-color: var(--nav-pill-bg-90, var(--alabaster-85));
   backdrop-filter: blur(8px);
   border: var(--border-w) solid var(--accent);
   border-radius: 9999px;
@@ -201,7 +209,7 @@ html.portfolio-v1 textarea {
   font-weight: 700;
   letter-spacing: -0.02em;
   text-transform: uppercase;
-  color: var(--maroon);
+  color: var(--nav-pill-text, var(--maroon));
   background-color: transparent;
   transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
   white-space: nowrap;
@@ -209,13 +217,13 @@ html.portfolio-v1 textarea {
 
 .vm-nav-pill-link:hover,
 .vm-nav-pill-link:focus-visible {
-  background-color: var(--maroon);
-  color: var(--alabaster);
+  background-color: var(--nav-pill-text, var(--maroon));
+  color: var(--nav-pill-bg, var(--alabaster));
 }
 
 .vm-nav-pill-link[aria-current='page'] {
-  background-color: var(--accent);
-  color: var(--alabaster);
+  background-color: var(--nav-pill-active-bg, var(--accent));
+  color: var(--nav-pill-active-text, var(--alabaster));
 }
 
 /* Full-Viewport Continuous Squircle Perimeter Progress Frame
@@ -1477,9 +1485,9 @@ html.portfolio-v1 textarea {
   gap: 10px;
   padding: 18px 36px;
   border-radius: 9999px;
-  background-color: var(--alabaster);
-  color: var(--maroon);
-  border: 2px solid var(--alabaster);
+  background-color: var(--cta-btn-bg, var(--alabaster));
+  color: var(--cta-btn-text, var(--maroon));
+  border: 2px solid var(--cta-btn-bg, var(--alabaster));
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 700;
@@ -1495,8 +1503,8 @@ html.portfolio-v1 textarea {
 
 .vm-pill-cta-outline {
   background-color: transparent;
-  color: var(--alabaster);
-  border: 2px solid var(--alabaster);
+  color: var(--cta-outline-text, var(--alabaster));
+  border: 2px solid var(--cta-outline-text, var(--alabaster));
 }
 
 .vm-footer {

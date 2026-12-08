@@ -28,9 +28,11 @@ import {
   THEME_PRESETS,
 } from '../lib/customization';
 import { renderStickerWithContrastOutline } from '../lib/stickerHalo';
+import { bakeSkillLogoSpriteSheet } from '../lib/sphereLogoBake';
 import { clampWithRubberBand } from '../lib/physicalResistance';
 import { extractWallpaperPalette } from '../lib/wallpaperPalette';
 import { CustomizerPreview } from './CustomizerPreview';
+import { ClipboardFileZone } from '../../components/ClipboardFileZone';
 
 interface CustomizerViewProps {
   customization: SiteCustomizationConfig;
@@ -316,15 +318,55 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
     });
   }, [activeCategory, filterText]);
 
+  const bakeUnbakedLogosInConfig = async (
+    config: SiteCustomizationConfig
+  ): Promise<SiteCustomizationConfig> => {
+    const logos = config.assets.skillLogos ?? [];
+    const existingBaked = { ...(config.assets.bakedSkillLogos ?? {}) };
+    let changed = false;
+
+    for (const rawUrl of logos) {
+      if (!rawUrl || existingBaked[rawUrl]) continue;
+      try {
+        const bakedFile = await bakeSkillLogoSpriteSheet(rawUrl, 'skill-logo');
+        const fd = new FormData();
+        fd.set('kind', 'bakedSkillLogo');
+        fd.set('sourceUrl', rawUrl);
+        fd.set('file', bakedFile);
+        const resp = await apiRequest<{ url: string; customization: SiteCustomizationConfig }>(
+          '/api/admin/v2/site-asset',
+          { method: 'POST', body: fd }
+        );
+        existingBaked[rawUrl] = resp.url;
+        changed = true;
+      } catch {
+        // Ignore individual logo bake failure so save still proceeds
+      }
+    }
+
+    if (!changed) return config;
+    return {
+      ...config,
+      assets: {
+        ...config.assets,
+        bakedSkillLogos: existingBaked,
+      },
+    };
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
+      const preparedDraft = await bakeUnbakedLogosInConfig(draft);
+      if (preparedDraft !== draft) {
+        updateDraft(preparedDraft);
+      }
       await apiRequest('/api/admin/v2/customization', {
         method: 'PUT',
-        body: JSON.stringify(draft),
+        body: JSON.stringify(preparedDraft),
       });
       await onRefresh();
-      onFeedback('Site customization saved and published live.');
+      onFeedback('Site customization (and pre-baked spherical logos) saved and published live.');
     } catch (err) {
       onFeedback(err instanceof Error ? err.message : 'Save failed', true);
     } finally {
@@ -412,7 +454,7 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
     }
   };
 
-  const handleSkillLogosUpload = async (files: FileList) => {
+  const handleSkillLogosUpload = async (files: FileList | File[]) => {
     try {
       let latestConfig = draft;
       for (const file of Array.from(files)) {
@@ -424,12 +466,45 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
           { method: 'POST', body: fd }
         );
         latestConfig = resp.customization;
+
+        // Pre-render 3D spherical sprite sheet right here in Admin and store alongside raw logo
+        try {
+          const bakedFile = await bakeSkillLogoSpriteSheet(file, file.name);
+          const bakeFd = new FormData();
+          bakeFd.set('kind', 'bakedSkillLogo');
+          bakeFd.set('sourceUrl', resp.url);
+          bakeFd.set('file', bakedFile);
+          const bakedResp = await apiRequest<{ url: string; customization: SiteCustomizationConfig }>(
+            '/api/admin/v2/site-asset',
+            { method: 'POST', body: bakeFd }
+          );
+          latestConfig = bakedResp.customization;
+        } catch {
+          // Keep raw logo even if baking fails
+        }
       }
       updateDraft(latestConfig);
       await onRefresh();
-      onFeedback(`Uploaded ${files.length} skill logo(s) for spheres.`);
+      onFeedback(`Uploaded & pre-baked ${files.length} skill logo(s) for 2D/3D spheres.`);
     } catch (err) {
       onFeedback(err instanceof Error ? err.message : 'Skill logo upload failed', true);
+    }
+  };
+
+  const handleBakeExistingLogos = async () => {
+    setSaving(true);
+    try {
+      const next = await bakeUnbakedLogosInConfig({
+        ...draft,
+        assets: { ...draft.assets, bakedSkillLogos: {} },
+      });
+      updateDraft(next);
+      await onRefresh();
+      onFeedback('Pre-baked 3D spherical logo textures for all uploaded skill logos.');
+    } catch (err) {
+      onFeedback(err instanceof Error ? err.message : 'Logo baking failed', true);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -645,17 +720,24 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
                           <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray11)' }}>
                             UPLOAD SKILL LOGOS (C, C++, JAVA, PYTHON, ETC.)
                           </div>
-                          <input
-                            type="file"
-                            multiple
+                          <ClipboardFileZone
                             accept="image/png,image/webp,image/jpeg"
-                            onChange={(e) => {
-                              if (e.target.files && e.target.files.length > 0) {
-                                void handleSkillLogosUpload(e.target.files);
-                                e.target.value = '';
-                              }
-                            }}
-                          />
+                            multiple
+                            onFiles={(files) => void handleSkillLogosUpload(files)}
+                            onError={(msg) => onFeedback(msg, true)}
+                          >
+                            <input
+                              type="file"
+                              multiple
+                              accept="image/png,image/webp,image/jpeg"
+                              onChange={(e) => {
+                                if (e.target.files && e.target.files.length > 0) {
+                                  void handleSkillLogosUpload(e.target.files);
+                                  e.target.value = '';
+                                }
+                              }}
+                            />
+                          </ClipboardFileZone>
                           {(draft.assets.skillLogos ?? []).length > 0 && (
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                               {(draft.assets.skillLogos ?? []).map((logoUrl, idx) => (
@@ -683,9 +765,15 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
                                     aria-label="Remove skill logo"
                                     onClick={() => {
                                       const next = (draft.assets.skillLogos ?? []).filter((_, i) => i !== idx);
+                                      const nextBaked = { ...(draft.assets.bakedSkillLogos ?? {}) };
+                                      delete nextBaked[logoUrl];
                                       updateDraft({
                                         ...draft,
-                                        assets: { ...draft.assets, skillLogos: next },
+                                        assets: {
+                                          ...draft.assets,
+                                          skillLogos: next,
+                                          bakedSkillLogos: nextBaked,
+                                        },
                                       });
                                     }}
                                     style={{
@@ -707,6 +795,22 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
                                   </button>
                                 </div>
                               ))}
+                            </div>
+                          )}
+                          {(draft.assets.skillLogos ?? []).length > 0 && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="mono-pill-btn"
+                                disabled={saving}
+                                onClick={() => void handleBakeExistingLogos()}
+                              >
+                                Re-Bake Spherical Textures
+                              </button>
+                              <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray11)' }}>
+                                {Object.keys(draft.assets.bakedSkillLogos ?? {}).length}/
+                                {(draft.assets.skillLogos ?? []).length} pre-rendered
+                              </span>
                             </div>
                           )}
                         </div>
@@ -1055,16 +1159,26 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
 
                   {entry.control === 'asset' && entry.assetKind && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      <input
-                        type="file"
+                      <ClipboardFileZone
                         accept={entry.accept}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file && entry.assetKind) {
-                            void handleAssetUpload(entry.assetKind, file);
+                        onFiles={(files) => {
+                          if (files[0] && entry.assetKind) {
+                            void handleAssetUpload(entry.assetKind, files[0]);
                           }
                         }}
-                      />
+                        onError={(msg) => onFeedback(msg, true)}
+                      >
+                        <input
+                          type="file"
+                          accept={entry.accept}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file && entry.assetKind) {
+                              void handleAssetUpload(entry.assetKind, file);
+                            }
+                          }}
+                        />
+                      </ClipboardFileZone>
 
                       {entry.assetKind === 'portrait' && Boolean(val) && (
                         <div
@@ -1254,17 +1368,24 @@ export function CustomizerView({ customization, onRefresh, onFeedback }: Customi
 
                   {entry.control === 'skillLogos' && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      <input
-                        type="file"
-                        multiple
+                      <ClipboardFileZone
                         accept={entry.accept}
-                        onChange={(e) => {
-                          if (e.target.files && e.target.files.length > 0) {
-                            void handleSkillLogosUpload(e.target.files);
-                            e.target.value = '';
-                          }
-                        }}
-                      />
+                        multiple
+                        onFiles={(files) => void handleSkillLogosUpload(files)}
+                        onError={(msg) => onFeedback(msg, true)}
+                      >
+                        <input
+                          type="file"
+                          multiple
+                          accept={entry.accept}
+                          onChange={(e) => {
+                            if (e.target.files && e.target.files.length > 0) {
+                              void handleSkillLogosUpload(e.target.files);
+                              e.target.value = '';
+                            }
+                          }}
+                        />
+                      </ClipboardFileZone>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                         {(draft.assets.skillLogos ?? []).map((logoUrl, idx) => (
                           <div

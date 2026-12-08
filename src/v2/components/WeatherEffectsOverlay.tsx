@@ -1,5 +1,6 @@
 import { type MotionValue } from 'framer-motion';
 import { useEffect, useRef } from 'react';
+import { getScreenBallsSnapshot } from '../lib/ballCursorBridge';
 import type { WeatherModeId } from '../shared/customization';
 
 interface WeatherEffectsOverlayProps {
@@ -23,6 +24,10 @@ interface WeatherParticle {
   flutterSpeed: number;
   color: string;
   alpha: number;
+  settled: boolean;
+  settledAge: number;
+  maxSettledAge: number;
+  restOffsetY: number;
 }
 
 interface RainSplash {
@@ -81,14 +86,21 @@ export function WeatherEffectsOverlay({
         : Math.round(48 * mult);
 
     const spawnParticle = (randomY: boolean): WeatherParticle => {
-      const randX = Math.random() * (width + 160) - 80;
-      const randY = randomY ? Math.random() * height : -28 - Math.random() * 90;
+      const randX = Math.max(12, Math.min(width - 12, Math.random() * width));
+      const randY = randomY ? Math.random() * (height - 16) : 4 + Math.random() * 18;
+      const baseProps = {
+        settled: false,
+        settledAge: 0,
+        maxSettledAge: 11 + Math.random() * 8,
+        restOffsetY: Math.random() * 10,
+      };
 
       if (mode === 'fall') {
         return {
+          ...baseProps,
           x: randX,
           y: randY,
-          vx: 0.45 + Math.random() * 1.2,
+          vx: (Math.random() - 0.35) * 1.3,
           vy: 1.25 + Math.random() * 1.55,
           size: 10 + Math.random() * 9,
           rot: Math.random() * Math.PI * 2,
@@ -101,9 +113,10 @@ export function WeatherEffectsOverlay({
       }
       if (mode === 'cherry-blossom') {
         return {
+          ...baseProps,
           x: randX,
           y: randY,
-          vx: 0.75 + Math.random() * 1.35,
+          vx: (Math.random() - 0.3) * 1.35,
           vy: 1.05 + Math.random() * 1.25,
           size: 7 + Math.random() * 6,
           rot: Math.random() * Math.PI * 2,
@@ -116,6 +129,7 @@ export function WeatherEffectsOverlay({
       }
       if (mode === 'snow') {
         return {
+          ...baseProps,
           x: randX,
           y: randY,
           vx: (Math.random() - 0.5) * 0.55,
@@ -131,6 +145,7 @@ export function WeatherEffectsOverlay({
       }
       if (mode === 'rain') {
         return {
+          ...baseProps,
           x: randX,
           y: randY,
           vx: -2.1 - Math.random() * 1.0,
@@ -145,6 +160,7 @@ export function WeatherEffectsOverlay({
         };
       }
       return {
+        ...baseProps,
         x: Math.random() * width,
         y: Math.random() * height,
         vx: (Math.random() - 0.5) * 0.6,
@@ -163,6 +179,20 @@ export function WeatherEffectsOverlay({
       spawnParticle(true)
     );
     const splashes: RainSplash[] = [];
+
+    const pointer = { x: -9999, y: -9999, vx: 0, vy: 0, active: false };
+    const onPointerMove = (e: PointerEvent) => {
+      pointer.vx = pointer.active ? e.clientX - pointer.x : 0;
+      pointer.vy = pointer.active ? e.clientY - pointer.y : 0;
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.active = true;
+    };
+    const onPointerLeave = () => {
+      pointer.active = false;
+    };
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerleave', onPointerLeave);
 
     let time = 0;
     let rafId = 0;
@@ -230,35 +260,152 @@ export function WeatherEffectsOverlay({
           : 0;
 
       const totalWindX = ambientBreeze + slideWindX;
+      const screenBalls = getScreenBallsSnapshot();
+      const pointerSpeed = Math.hypot(pointer.vx, pointer.vy);
+      let settledCount = 0;
+      for (let i = 0; i < particles.length; i++) {
+        if (particles[i].settled) settledCount++;
+      }
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
-        p.flutterPhase += p.flutterSpeed + Math.abs(slideWindX) * 0.008;
+        if (!p.settled) {
+          p.flutterPhase += p.flutterSpeed + Math.abs(slideWindX) * 0.008;
+        }
 
         if (!reducedMotion) {
           if (mode === 'fireflies') {
             p.vx += (Math.random() - 0.5) * 0.04 + slideWindX * 0.015;
             p.vy += (Math.random() - 0.5) * 0.04;
+            if (pointer.active) {
+              const dx = p.x - pointer.x;
+              const dy = p.y - pointer.y;
+              const dist = Math.hypot(dx, dy) || 1;
+              if (dist < 110) {
+                const push = ((110 - dist) / 110) * 0.45;
+                p.vx += (dx / dist) * push;
+                p.vy += (dy / dist) * push;
+              }
+            }
             p.vx = Math.max(-3.5, Math.min(3.5, p.vx * 0.985));
             p.vy = Math.max(-1.6, Math.min(1.6, p.vy));
-            p.x = (p.x + p.vx + width) % width;
-            p.y = (p.y + p.vy + height) % height;
-          } else {
-            const gustResponse = mode === 'rain' ? 0.35 : 1;
-            p.x += p.vx + totalWindX * gustResponse + Math.sin(p.flutterPhase) * (mode === 'rain' ? 0 : 0.85);
-            p.y += p.vy * (0.78 + mult * 0.22) - slideLiftY * 0.16 * (0.5 + (i % 5) * 0.15);
-            p.rot += p.rotSpeed + slideWindX * 0.012;
-
-            // Wrap seamlessly when blown off left/right by rapid slide winds
-            if (p.x > width + 90) p.x = -70;
-            else if (p.x < -90) p.x = width + 70;
-
-            if (p.y > height + 36 || p.y < -120) {
-              if (mode === 'rain' && p.y > height) {
-                splashes.push({ x: p.x, y: height - 4, r: 2, alpha: 0.55 });
-              }
+            p.x = Math.max(8, Math.min(width - 8, p.x + p.vx));
+            p.y = Math.max(8, Math.min(height - 8, p.y + p.vy));
+          } else if (mode === 'rain') {
+            p.x += p.vx + totalWindX * 0.35;
+            p.y += p.vy * (0.78 + mult * 0.22);
+            if (p.x > width - 4) p.x = 6;
+            else if (p.x < 4) p.x = width - 6;
+            if (p.y >= height - 4) {
+              splashes.push({ x: p.x, y: height - 4, r: 2, alpha: 0.55 });
               particles[i] = spawnParticle(false);
               continue;
+            }
+          } else {
+            const floorY = height - 4 - p.size * 0.42 - p.restOffsetY;
+            const settleSupported = mode === 'fall' || mode === 'cherry-blossom' || mode === 'snow';
+
+            // Pointer wake & gust interaction (affects both falling and settled particles)
+            if (pointer.active) {
+              const dx = p.x - pointer.x;
+              const dy = p.y - pointer.y;
+              const dist = Math.hypot(dx, dy) || 1;
+              const reach = p.settled ? 88 : 74;
+              if (dist < reach) {
+                const falloff = (reach - dist) / reach;
+                const kick = falloff * (1.8 + Math.min(8, pointerSpeed * 0.25));
+                p.vx += (dx / dist) * kick * 0.7 + pointer.vx * 0.14 * falloff;
+                p.vy -= kick * (p.settled ? 1.05 : 0.45) - pointer.vy * 0.08 * falloff;
+                p.rotSpeed += (Math.random() - 0.5) * 0.08 * falloff;
+                if (p.settled) {
+                  p.settled = false;
+                  p.settledAge = 0;
+                }
+              }
+            }
+
+            // Sphere collision / aerodynamic wake interaction
+            for (let bIdx = 0; bIdx < screenBalls.length; bIdx++) {
+              const ball = screenBalls[bIdx];
+              const dx = p.x - ball.x;
+              const dy = p.y - ball.y;
+              const reach = ball.r + p.size * 0.75 + 6;
+              if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
+              const dist = Math.hypot(dx, dy) || 1;
+              if (dist < reach) {
+                const overlap = reach - dist;
+                const nx = dx / dist;
+                const ny = dy / dist;
+                p.x += nx * Math.min(6, overlap * 0.55);
+                p.y += ny * Math.min(6, overlap * 0.55);
+                p.vx += nx * 1.15;
+                p.vy -= Math.max(0.9, Math.abs(ny) * 1.8);
+                p.rotSpeed += nx * 0.04;
+                if (p.settled) {
+                  p.settled = false;
+                  p.settledAge = 0;
+                }
+              }
+            }
+
+            // Slide gusts can also lift settled particles gently off the bottom
+            if (p.settled && (Math.abs(slideWindX) > 2.2 || slideLiftY > 1.5)) {
+              p.settled = false;
+              p.settledAge = 0;
+              p.vx += slideWindX * 0.22;
+              p.vy -= 1.6 + Math.random() * 2.2;
+            }
+
+            if (p.settled) {
+              p.settledAge += 0.016;
+              // Gently recycle oldest settled particles if pile gets dense or after resting
+              const excessPile = settledCount > Math.round(particles.length * 0.58);
+              if (p.settledAge > p.maxSettledAge || (excessPile && p.settledAge > 4.5)) {
+                p.alpha -= 0.025;
+                if (p.alpha <= 0.04) {
+                  particles[i] = spawnParticle(false);
+                  settledCount = Math.max(0, settledCount - 1);
+                  continue;
+                }
+              }
+            } else {
+              const terminalVy =
+                mode === 'fall'
+                  ? (1.2 + (i % 5) * 0.22) * (0.8 + mult * 0.2)
+                  : mode === 'cherry-blossom'
+                  ? (1.0 + (i % 5) * 0.18) * (0.8 + mult * 0.2)
+                  : (1.0 + (i % 5) * 0.24) * (0.8 + mult * 0.2);
+
+              // Gentle gravity pulling back toward terminal descent after being kicked up
+              p.vy += (terminalVy - p.vy) * 0.045;
+              p.vx += (totalWindX * 0.22 - p.vx) * 0.035;
+              p.x += p.vx + Math.sin(p.flutterPhase) * 0.72;
+              p.y += p.vy - slideLiftY * 0.14 * (0.5 + (i % 5) * 0.12);
+              p.rot += p.rotSpeed + slideWindX * 0.01;
+              p.rotSpeed *= 0.985;
+
+              // Keep strictly inside viewport boundaries (never leave off-screen)
+              const margin = Math.max(6, p.size * 0.55);
+              if (p.x > width - margin) {
+                p.x = width - margin;
+                p.vx = -Math.abs(p.vx) * 0.55;
+              } else if (p.x < margin) {
+                p.x = margin;
+                p.vx = Math.abs(p.vx) * 0.55;
+              }
+              if (p.y < margin) {
+                p.y = margin;
+                p.vy = Math.abs(p.vy) * 0.4;
+              }
+
+              if (settleSupported && p.y >= floorY) {
+                p.y = floorY;
+                p.vy = 0;
+                p.vx *= 0.35;
+                p.rotSpeed *= 0.2;
+                p.settled = true;
+                p.settledAge = 0;
+              }
             }
           }
         }
@@ -346,6 +493,9 @@ export function WeatherEffectsOverlay({
         ctx.restore();
       }
 
+      pointer.vx *= 0.6;
+      pointer.vy *= 0.6;
+
       if (!reducedMotion) {
         rafId = requestAnimationFrame(renderFrame);
       }
@@ -355,6 +505,8 @@ export function WeatherEffectsOverlay({
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerleave', onPointerLeave);
     };
   }, [enabled, mode, intensity, glowIntensity, ambientGlow]);
 

@@ -2,11 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import { SiteCustomization } from '../types/portfolio';
 import { ColorWheelPicker } from './ColorWheelPicker';
+import { ClipboardFileZone } from './ClipboardFileZone';
 import {
   CUSTOMIZER_CATEGORIES,
   CustomizerCategory,
   DEFAULT_CUSTOMIZATION,
+  getHexContrastRatio,
   PALETTE_PRESETS,
+  resolveV1ContrastPalette,
   searchCustomizableFields,
 } from '../utils/customizerCatalog';
 
@@ -75,24 +78,43 @@ export const FrontendCustomizerStudio: React.FC<
   const [uploadingAssetKind, setUploadingAssetKind] = useState<string | null>(
     null
   );
-  const [activeWheelSlot, setActiveWheelSlot] = useState<
+  type ColorSlotKey =
     | 'primaryBg'
     | 'secondaryBg'
     | 'accentColor'
     | 'accentSecondary'
     | 'heroHaloColor'
     | 'bottomBarColor'
-    | null
-  >(null);
+    | 'navPillBgColor'
+    | 'navPillTextColor'
+    | 'navPillActiveBgColor'
+    | 'navPillActiveTextColor'
+    | 'ctaButtonBgColor'
+    | 'ctaButtonTextColor';
+
+  const [activeWheelSlot, setActiveWheelSlot] = useState<ColorSlotKey | null>(
+    null
+  );
+
+  const resolvedContrast = useMemo(
+    () => resolveV1ContrastPalette(draft),
+    [draft]
+  );
+
+  const getEffectiveColorHex = (key: ColorSlotKey): string => {
+    const raw = String(draft[key] || '').trim();
+    if (/^#[0-9A-Fa-f]{6}$/.test(raw)) return raw.toUpperCase();
+    if (key === 'navPillBgColor') return resolvedContrast.navPillBg.toUpperCase();
+    if (key === 'navPillTextColor') return resolvedContrast.navPillText.toUpperCase();
+    if (key === 'navPillActiveBgColor') return resolvedContrast.navActiveBg.toUpperCase();
+    if (key === 'navPillActiveTextColor') return resolvedContrast.navActiveText.toUpperCase();
+    if (key === 'ctaButtonBgColor') return resolvedContrast.ctaBtnBg.toUpperCase();
+    if (key === 'ctaButtonTextColor') return resolvedContrast.ctaBtnText.toUpperCase();
+    return (draft.accentColor || '#D96B43').toUpperCase();
+  };
 
   const COLOR_SLOTS: Array<{
-    key:
-      | 'primaryBg'
-      | 'secondaryBg'
-      | 'accentColor'
-      | 'accentSecondary'
-      | 'heroHaloColor'
-      | 'bottomBarColor';
+    key: ColorSlotKey;
     short: string;
     label: string;
   }> = [
@@ -102,6 +124,10 @@ export const FrontendCustomizerStudio: React.FC<
     { key: 'accentSecondary', short: 'ACCENT 2', label: 'Secondary Accent Color' },
     { key: 'heroHaloColor', short: 'HERO HALO', label: 'Hero PNG & Title Halo' },
     { key: 'bottomBarColor', short: 'BOTTOM BAR', label: 'Bottom Progress Bar' },
+    { key: 'navPillBgColor', short: 'NAV PILL BG', label: 'Top Center Nav Pill Background' },
+    { key: 'navPillTextColor', short: 'NAV PILL TEXT', label: 'Top Center Nav Pill Text' },
+    { key: 'ctaButtonBgColor', short: 'CTA BG', label: 'Contact CTA Pill Background' },
+    { key: 'ctaButtonTextColor', short: 'CTA TEXT', label: 'Contact CTA Pill Text' },
   ];
 
   React.useEffect(() => {
@@ -294,7 +320,7 @@ export const FrontendCustomizerStudio: React.FC<
 
           <div className="vm-wheel-panel-grid">
             <ColorWheelPicker
-              hex={String(draft[activeWheelSlot] || '#D96B43')}
+              hex={getEffectiveColorHex(activeWheelSlot)}
               label={
                 COLOR_SLOTS.find((s) => s.key === activeWheelSlot)?.short || ''
               }
@@ -643,14 +669,42 @@ export const FrontendCustomizerStudio: React.FC<
                 </div>
 
                 <div>
-                  {field.type === 'color' && (
+                  {field.type === 'color' && (() => {
+                    const isContrastField =
+                      field.key === 'navPillBgColor' ||
+                      field.key === 'navPillTextColor' ||
+                      field.key === 'navPillActiveBgColor' ||
+                      field.key === 'navPillActiveTextColor' ||
+                      field.key === 'ctaButtonBgColor' ||
+                      field.key === 'ctaButtonTextColor';
+                    const effectiveHex = isContrastField
+                      ? getEffectiveColorHex(field.key as ColorSlotKey)
+                      : String(val || '#D96B43');
+                    const contrastPairRatio =
+                      field.key === 'navPillBgColor' || field.key === 'navPillTextColor'
+                        ? getHexContrastRatio(
+                            resolvedContrast.navPillBg,
+                            resolvedContrast.navPillText
+                          )
+                        : field.key === 'navPillActiveBgColor' || field.key === 'navPillActiveTextColor'
+                          ? getHexContrastRatio(
+                              resolvedContrast.navActiveBg,
+                              resolvedContrast.navActiveText
+                            )
+                          : field.key === 'ctaButtonBgColor' || field.key === 'ctaButtonTextColor'
+                            ? getHexContrastRatio(
+                                resolvedContrast.ctaBtnBg,
+                                resolvedContrast.ctaBtnText
+                              )
+                            : null;
+                    return (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       <div className="vm-color-pair">
                         <input
                           type="color"
                           aria-label={`${field.label} color picker`}
                           className="vm-color-picker"
-                          value={String(val)}
+                          value={/^#[0-9A-Fa-f]{6}$/.test(effectiveHex) ? effectiveHex : '#D96B43'}
                           onChange={(e) =>
                             updateField(
                               field.key,
@@ -661,7 +715,8 @@ export const FrontendCustomizerStudio: React.FC<
                         <input
                           id={inputId}
                           type="text"
-                          pattern="^#[0-9A-Fa-f]{6}$"
+                          placeholder={isContrastField ? 'AUTO CONTRAST' : '#380B12'}
+                          pattern="^$|^#[0-9A-Fa-f]{6}$"
                           className="vm-input-light"
                           value={String(val)}
                           onChange={(e) =>
@@ -672,20 +727,12 @@ export const FrontendCustomizerStudio: React.FC<
                           }
                         />
                       </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                         <button
                           type="button"
                           className="vm-filter-pill"
                           onClick={() =>
-                            setActiveWheelSlot(
-                              field.key as
-                                | 'primaryBg'
-                                | 'secondaryBg'
-                                | 'accentColor'
-                                | 'accentSecondary'
-                                | 'heroHaloColor'
-                                | 'bottomBarColor'
-                            )
+                            setActiveWheelSlot(field.key as ColorSlotKey)
                           }
                         >
                           OPEN COLOR WHEEL
@@ -705,9 +752,39 @@ export const FrontendCustomizerStudio: React.FC<
                             MATCH THEME ACCENT
                           </button>
                         )}
+                        {isContrastField && (
+                          <button
+                            type="button"
+                            className="vm-filter-pill"
+                            onClick={() =>
+                              updateField(
+                                field.key,
+                                '' as SiteCustomization[typeof field.key]
+                              )
+                            }
+                          >
+                            AUTO CONTRAST
+                          </button>
+                        )}
+                        {contrastPairRatio !== null && (
+                          <span
+                            className="font-mono-meta"
+                            style={{
+                              fontSize: '11px',
+                              padding: '4px 8px',
+                              border: '1px solid currentColor',
+                              opacity: 0.9,
+                            }}
+                          >
+                            {contrastPairRatio >= 4.5
+                              ? `CONTRAST ${contrastPairRatio.toFixed(1)}:1 · PASS`
+                              : `LOW CONTRAST ${contrastPairRatio.toFixed(1)}:1`}
+                          </span>
+                        )}
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {field.type === 'select' && (
                     <select
@@ -807,62 +884,86 @@ export const FrontendCustomizerStudio: React.FC<
                         }
                       />
                       {ASSET_FIELD_META[field.key] && onUploadSiteAsset && (
-                        <div
-                          style={{
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            gap: '8px',
-                            alignItems: 'center',
-                            marginTop: '10px',
-                          }}
-                        >
-                          <label
-                            htmlFor={`${inputId}-upload`}
-                            className="vm-filter-pill"
-                            style={{ cursor: 'pointer' }}
-                          >
-                            {uploadingAssetKind === ASSET_FIELD_META[field.key]!.kind
-                              ? 'UPLOADING…'
-                              : ASSET_FIELD_META[field.key]!.buttonLabel}
-                            <input
-                              id={`${inputId}-upload`}
-                              type="file"
-                              accept={ASSET_FIELD_META[field.key]!.accept}
-                              style={{ display: 'none' }}
-                              disabled={uploadingAssetKind !== null}
-                              onChange={async (e) => {
-                                const file = e.target.files?.[0];
-                                e.target.value = '';
-                                if (!file) return;
-                                const meta = ASSET_FIELD_META[field.key]!;
-                                setUploadingAssetKind(meta.kind);
-                                try {
-                                  const uploadedUrl = await onUploadSiteAsset(
-                                    meta.kind,
-                                    file
+                        <div style={{ marginTop: '10px', width: '100%' }}>
+                          <ClipboardFileZone
+                            accept={ASSET_FIELD_META[field.key]!.accept}
+                            disabled={uploadingAssetKind !== null}
+                            buttonClassName="vm-filter-pill"
+                            onFiles={async (files) => {
+                              const file = files[0];
+                              if (!file) return;
+                              const meta = ASSET_FIELD_META[field.key]!;
+                              setUploadingAssetKind(meta.kind);
+                              try {
+                                const uploadedUrl = await onUploadSiteAsset(meta.kind, file);
+                                if (uploadedUrl) {
+                                  updateField(
+                                    field.key,
+                                    uploadedUrl as SiteCustomization[typeof field.key]
                                   );
-                                  if (uploadedUrl) {
-                                    updateField(
-                                      field.key,
-                                      uploadedUrl as SiteCustomization[typeof field.key]
-                                    );
-                                  }
-                                } finally {
-                                  setUploadingAssetKind(null);
                                 }
+                              } finally {
+                                setUploadingAssetKind(null);
+                              }
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                gap: '8px',
+                                alignItems: 'center',
                               }}
-                            />
-                          </label>
-                          {String(val) && (
-                            <a
-                              href={String(val)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="vm-filter-pill"
                             >
-                              OPEN FILE ↗
-                            </a>
-                          )}
+                              <label
+                                htmlFor={`${inputId}-upload`}
+                                className="vm-filter-pill"
+                                style={{ cursor: 'pointer' }}
+                              >
+                                {uploadingAssetKind === ASSET_FIELD_META[field.key]!.kind
+                                  ? 'UPLOADING…'
+                                  : ASSET_FIELD_META[field.key]!.buttonLabel}
+                                <input
+                                  id={`${inputId}-upload`}
+                                  type="file"
+                                  accept={ASSET_FIELD_META[field.key]!.accept}
+                                  style={{ display: 'none' }}
+                                  disabled={uploadingAssetKind !== null}
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (!file) return;
+                                    const meta = ASSET_FIELD_META[field.key]!;
+                                    setUploadingAssetKind(meta.kind);
+                                    try {
+                                      const uploadedUrl = await onUploadSiteAsset(
+                                        meta.kind,
+                                        file
+                                      );
+                                      if (uploadedUrl) {
+                                        updateField(
+                                          field.key,
+                                          uploadedUrl as SiteCustomization[typeof field.key]
+                                        );
+                                      }
+                                    } finally {
+                                      setUploadingAssetKind(null);
+                                    }
+                                  }}
+                                />
+                              </label>
+                              {String(val) && (
+                                <a
+                                  href={String(val)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="vm-filter-pill"
+                                >
+                                  OPEN FILE ↗
+                                </a>
+                              )}
+                            </div>
+                          </ClipboardFileZone>
                         </div>
                       )}
                     </>

@@ -6,6 +6,7 @@ import {
   updateScreenBallsSnapshot,
   type ScreenBallSample,
 } from '../lib/ballCursorBridge';
+import { drawLogoOnSphere, type LoadedSphereLogo } from '../lib/sphereLogoBake';
 
 interface ShardParticle {
   x: number;
@@ -41,6 +42,12 @@ interface SphereBody {
   colorIndex: number;
   orbitPhase: number;
   orbitSpeed: number;
+  spinAngle: number;
+  spinVel: number;
+  yawAngle: number;
+  yawVel: number;
+  revolvePhase: number;
+  revolveSpeed: number;
   spawnRatioX: number;
   logoIndex: number;
   leaving: boolean;
@@ -57,6 +64,7 @@ interface BackgroundSpheresCanvasProps {
   enableSandClockProgress: boolean;
   enableBallLogos?: boolean;
   skillLogos?: string[];
+  bakedSkillLogos?: Record<string, string>;
   totalSlides: number;
   scrollProgress: MotionValue<number>;
   evaporate?: boolean;
@@ -121,6 +129,7 @@ export function BackgroundSpheresCanvas({
   enableSandClockProgress = true,
   enableBallLogos = false,
   skillLogos = [],
+  bakedSkillLogos = {},
   totalSlides = 8,
   scrollProgress,
   evaporate = false,
@@ -139,7 +148,7 @@ export function BackgroundSpheresCanvas({
   const renderStyleRef = useRef<SpheresRenderStyle>(renderStyle);
   const sandClockRef = useRef(enableSandClockProgress);
   const enableLogosRef = useRef(enableBallLogos);
-  const loadedLogosRef = useRef<HTMLImageElement[]>([]);
+  const loadedLogosRef = useRef<LoadedSphereLogo[]>([]);
   const totalSlidesRef = useRef(totalSlides);
   const scrollProgressMotionRef = useRef(scrollProgress);
   const onBreakRef = useRef(onSphereBreak);
@@ -176,21 +185,25 @@ export function BackgroundSpheresCanvas({
 
   useEffect(() => {
     let active = true;
-    const list: HTMLImageElement[] = [];
+    const list: LoadedSphereLogo[] = [];
     for (const url of skillLogos) {
       if (!url) continue;
+      const bakedUrl = bakedSkillLogos?.[url];
       const img = new Image();
       img.onload = () => {
-        if (active && !list.includes(img)) list.push(img);
+        if (!active) return;
+        if (!list.some((item) => item.img === img)) {
+          list.push({ img, isBakedSheet: Boolean(bakedUrl) });
+        }
       };
-      img.src = url;
+      img.src = bakedUrl || url;
     }
     loadedLogosRef.current = list;
     return () => {
       active = false;
       loadedLogosRef.current = [];
     };
-  }, [skillLogos]);
+  }, [skillLogos, bakedSkillLogos]);
 
   // Initial slide-1 burst when launching upward out of the 3D KG. tub
   useEffect(() => {
@@ -224,6 +237,12 @@ export function BackgroundSpheresCanvas({
         colorIndex: Math.floor(rand() * Math.max(1, paletteRef.current.length)),
         orbitPhase: rand() * Math.PI * 2,
         orbitSpeed: (rand() > 0.5 ? 1 : -1) * (0.005 + rand() * 0.006),
+        spinAngle: (rand() - 0.5) * 0.8,
+        spinVel: (rand() > 0.5 ? 1 : -1) * (0.012 + rand() * 0.016),
+        yawAngle: (rand() - 0.5) * Math.PI * 1.4,
+        yawVel: (rand() > 0.5 ? 1 : -1) * (0.014 + rand() * 0.018),
+        revolvePhase: rand() * Math.PI * 2,
+        revolveSpeed: (rand() > 0.5 ? 1 : -1) * (0.009 + rand() * 0.012),
         spawnRatioX: 0.06 + rand() * 0.88,
         logoIndex: Math.floor(rand() * 1000),
         leaving: false,
@@ -268,6 +287,12 @@ export function BackgroundSpheresCanvas({
         colorIndex: Math.floor(rand() * Math.max(1, paletteRef.current.length)),
         orbitPhase: rand() * Math.PI * 2,
         orbitSpeed: (rand() > 0.5 ? 1 : -1) * (0.004 + rand() * 0.006),
+        spinAngle: (rand() - 0.5) * 0.8,
+        spinVel: (rand() > 0.5 ? 1 : -1) * (0.012 + rand() * 0.016),
+        yawAngle: (rand() - 0.5) * Math.PI * 1.4,
+        yawVel: (rand() > 0.5 ? 1 : -1) * (0.014 + rand() * 0.018),
+        revolvePhase: rand() * Math.PI * 2,
+        revolveSpeed: (rand() > 0.5 ? 1 : -1) * (0.009 + rand() * 0.012),
         spawnRatioX: sx,
         logoIndex: Math.floor(rand() * 1000),
         leaving: false,
@@ -336,11 +361,14 @@ export function BackgroundSpheresCanvas({
       const snapshot: ScreenBallSample[] = [];
       for (const b of spheres) {
         const hex = colors[b.colorIndex % colors.length] || '#171717';
+        const drawR = is3D
+          ? b.r * (1 + Math.sin(b.revolvePhase) * 0.065)
+          : b.r;
         if (!introLockedRef.current) {
-          snapshot.push({ x: b.x, y: b.y, r: b.r, color: hex });
+          snapshot.push({ x: b.x, y: b.y, r: drawR, color: hex });
         }
         ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.arc(b.x, b.y, drawR, 0, Math.PI * 2);
 
         if (!is3D) {
           ctx.fillStyle = hex;
@@ -348,12 +376,12 @@ export function BackgroundSpheresCanvas({
         } else {
           const rgb = parseHexToRgb(hex);
           const grad = ctx.createRadialGradient(
-            b.x - b.r * 0.3,
-            b.y - b.r * 0.34,
-            b.r * 0.08,
+            b.x - drawR * 0.3,
+            b.y - drawR * 0.34,
+            drawR * 0.08,
             b.x,
             b.y,
-            b.r
+            drawR
           );
           grad.addColorStop(0, tintHex(rgb, 0.56));
           grad.addColorStop(0.45, hex);
@@ -362,18 +390,19 @@ export function BackgroundSpheresCanvas({
           ctx.fill();
         }
 
-        if (drawLogos && b.r >= 11) {
-          const img = logos[b.logoIndex % logos.length];
-          if (img && img.complete && img.naturalWidth > 0) {
-            const iconSz = b.r * 1.18;
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(b.x, b.y, b.r * 0.84, 0, Math.PI * 2);
-            ctx.clip();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-            ctx.fill();
-            ctx.drawImage(img, b.x - iconSz / 2, b.y - iconSz / 2, iconSz, iconSz);
-            ctx.restore();
+        if (drawLogos && drawR >= 10) {
+          const logoEntry = logos[b.logoIndex % logos.length];
+          if (logoEntry) {
+            drawLogoOnSphere(
+              ctx,
+              logoEntry,
+              b.x,
+              b.y,
+              drawR,
+              is3D,
+              b.yawAngle,
+              b.spinAngle
+            );
           }
         }
       }
@@ -514,6 +543,16 @@ export function BackgroundSpheresCanvas({
       for (let i = spheres.length - 1; i >= 0; i--) {
         const b = spheres[i];
         b.orbitPhase += b.orbitSpeed;
+        b.revolvePhase += b.revolveSpeed;
+        const rollDelta = b.vx / Math.max(14, b.r);
+        if (renderStyleRef.current === '2d') {
+          b.spinAngle += b.spinVel + rollDelta * 0.65;
+        } else {
+          b.yawAngle += b.yawVel + rollDelta * 0.72;
+          if (b.yawAngle > Math.PI) b.yawAngle -= Math.PI * 2;
+          if (b.yawAngle < -Math.PI) b.yawAngle += Math.PI * 2;
+          b.spinAngle += b.spinVel * 0.55 + (b.vy / Math.max(14, b.r)) * 0.25;
+        }
 
         // Secret Hammer Destruction Check
         if (
@@ -591,21 +630,31 @@ export function BackgroundSpheresCanvas({
         }
 
         if (mode === 'magnet') {
-          // Heavenly bodies: repelling magnets that gradually fill height with scroll depth
-          const targetX = b.spawnRatioX * width + Math.cos(b.orbitPhase) * 26;
+          // Heavenly bodies: repelling magnets that rotate & revolve smoothly in orbits
+          const revAmpX = renderStyleRef.current === '3d' ? 46 : 26;
+          const revAmpY = renderStyleRef.current === '3d' ? 28 : 16;
+          const targetX =
+            b.spawnRatioX * width +
+            Math.cos(b.revolvePhase) * revAmpX +
+            Math.cos(b.orbitPhase) * 18;
           const bandHeight = useSandClock ? Math.max(0.16, fillRatio) * 0.88 : 0.78;
           const minYFrac = Math.max(0.06, 0.94 - bandHeight);
           const normSlot = (b.id % 17) / 16;
           const targetY =
-            (minYFrac + normSlot * bandHeight) * height + Math.sin(b.orbitPhase * 1.1) * 16;
+            (minYFrac + normSlot * bandHeight) * height +
+            Math.sin(b.revolvePhase * 1.15) * revAmpY +
+            Math.sin(b.orbitPhase * 1.1) * 12;
 
-          b.vx += (targetX - b.x) * 0.002;
+          b.vx += (targetX - b.x) * 0.0024;
           b.vy += (targetY - b.y) * 0.011;
           b.vx *= 0.96;
           b.vy *= 0.94;
         } else if (mode === 'ballpit') {
-          // Simple ball pit: continuous downward gravity + bottom packing upward as more balls enter
+          // Simple ball pit: continuous downward gravity + subtle orbital swirl in 3D
           b.vy += 0.44;
+          if (renderStyleRef.current === '3d') {
+            b.vx += Math.cos(b.revolvePhase) * 0.035;
+          }
           b.vx *= 0.985;
           b.vy *= 0.992;
         } else {
@@ -614,7 +663,7 @@ export function BackgroundSpheresCanvas({
           if (b.y + b.r >= bottomFloorY && b.vy > 0) {
             b.y = bottomFloorY - b.r;
             b.vy = -(8.5 + (b.id % 5) * 1.6);
-            b.vx += Math.sin(b.orbitPhase) * 0.7;
+            b.vx += Math.sin(b.revolvePhase) * 0.85;
           }
           b.vx *= 0.985;
           b.vy *= 0.994;

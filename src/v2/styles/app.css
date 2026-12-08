@@ -1,6 +1,6 @@
-html.portfolio-v2 *,
-html.portfolio-v2 *::before,
-html.portfolio-v2 *::after {
+:where(html.portfolio-v2) *,
+:where(html.portfolio-v2) *::before,
+:where(html.portfolio-v2) *::after {
   box-sizing: border-box;
   margin: 0;
   -webkit-font-smoothing: antialiased;
@@ -23,7 +23,7 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
   display: none;
 }
 
-html.portfolio-v2 body {
+:where(html.portfolio-v2) body {
   min-height: 100vh;
   background: var(--color-bg);
   color: var(--color-ink);
@@ -31,25 +31,25 @@ html.portfolio-v2 body {
   line-height: 1.45;
 }
 
-html.portfolio-v2 em,
-html.portfolio-v2 i {
+:where(html.portfolio-v2) em,
+:where(html.portfolio-v2) i {
   font-family: var(--font-serif);
 }
 
-html.portfolio-v2 ::selection {
+:where(html.portfolio-v2) ::selection {
   background: var(--color-accent);
   color: #000000;
 }
 
-html.portfolio-v2 a {
+:where(html.portfolio-v2) a {
   color: inherit;
   text-decoration: none;
 }
 
-html.portfolio-v2 button,
-html.portfolio-v2 input,
-html.portfolio-v2 textarea,
-html.portfolio-v2 select {
+:where(html.portfolio-v2) button,
+:where(html.portfolio-v2) input,
+:where(html.portfolio-v2) textarea,
+:where(html.portfolio-v2) select {
   font-family: inherit;
 }
 
@@ -1309,9 +1309,8 @@ html.portfolio-v2 select {
 .darkroom-spotlight-cone {
   position: absolute;
   top: -8vh;
-  left: 0;
-  right: 0;
-  margin-inline: auto;
+  left: 50%;
+  transform: translateX(-50%);
   transform-origin: top center;
   width: min(680px, 88vw);
   height: 82vh;
@@ -1854,11 +1853,11 @@ html.has-viscous-cursor * {
   position: fixed;
   top: 0;
   left: 0;
-  width: 12px;
-  height: 12px;
-  margin-left: -6px;
-  margin-top: -6px;
+  width: 10px;
+  height: 10px;
   border-radius: 9999px;
+  transform-origin: center center;
+  will-change: transform;
   pointer-events: none;
 }
 
@@ -1866,12 +1865,12 @@ html.has-viscous-cursor * {
   position: fixed;
   top: 0;
   left: 0;
-  width: 34px;
-  height: 34px;
-  margin-left: -17px;
-  margin-top: -17px;
+  width: 36px;
+  height: 36px;
   border-radius: 9999px;
   border: 1.5px solid var(--color-ink);
+  transform-origin: center center;
+  will-change: transform;
   pointer-events: none;
   transition: border-color 180ms ease;
 }

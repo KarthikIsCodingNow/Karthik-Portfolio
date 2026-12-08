@@ -1333,6 +1333,13 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
             if (fn) out.push(fn);
           }
         }
+      } else if (val && typeof val === 'object') {
+        for (const item of Object.values(val as Record<string, unknown>)) {
+          if (typeof item === 'string') {
+            const fn = extractManagedSiteFileName(item);
+            if (fn) out.push(fn);
+          }
+        }
       }
     }
     return out;
@@ -1357,6 +1364,54 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     async (req, res) => {
       const kind = String((req.body as { kind?: unknown })?.kind ?? '').trim();
       const ownerId = req.user!.id;
+
+      if (kind === 'bakedSkillLogo') {
+        if (!req.file) {
+          res.status(400).json({ error: 'File upload is required.' });
+          return;
+        }
+        const sourceUrl = String((req.body as { sourceUrl?: unknown })?.sourceUrl ?? '').trim();
+        try {
+          const stored = await storeUploadedAsset(
+            'site',
+            req.file,
+            new Date().toISOString(),
+            IMAGE_FORMATS
+          );
+          const url = `/media/site/${encodeURIComponent(stored.safeFileName)}`;
+          const currentConfig = await getSiteCustomizationV2(db, ownerId);
+          const prevBaked = { ...(currentConfig.assets.bakedSkillLogos ?? {}) };
+          const oldBakedUrl = sourceUrl ? prevBaked[sourceUrl] : undefined;
+          if (sourceUrl) {
+            prevBaked[sourceUrl] = url;
+          }
+          const nextConfig: SiteCustomizationConfigV2 = {
+            ...currentConfig,
+            assets: {
+              ...currentConfig.assets,
+              bakedSkillLogos: prevBaked,
+            },
+          };
+          await saveSiteCustomizationV2(db, ownerId, nextConfig);
+          if (oldBakedUrl && oldBakedUrl !== url) {
+            const oldFile = extractManagedSiteFileName(oldBakedUrl);
+            if (oldFile) await removeStoredAsset('site', oldFile);
+          }
+          await recordAuditEvent(db, {
+            userId: ownerId,
+            action: 'site_asset_v2_baked_logo',
+            resourceType: 'site_customization',
+            resourceId: kind,
+            after: { kind, sourceUrl, url },
+          });
+          res.status(201).json({ url, kind, customization: nextConfig });
+        } catch (err) {
+          res.status(400).json({
+            error: err instanceof Error ? err.message : 'Baked logo upload failed.',
+          });
+        }
+        return;
+      }
 
       if (kind === 'skillLogo') {
         if (!req.file) {

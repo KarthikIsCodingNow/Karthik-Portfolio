@@ -90,6 +90,12 @@ export interface SiteCustomization {
   secondaryBg: string;
   accentColor: string;
   accentSecondary: string;
+  navPillBgColor?: string;
+  navPillTextColor?: string;
+  navPillActiveBgColor?: string;
+  navPillActiveTextColor?: string;
+  ctaButtonBgColor?: string;
+  ctaButtonTextColor?: string;
   displayFont: 'Archivo Black' | 'Space Mono' | 'Inter';
   monoFont: 'Space Mono' | 'Inter';
   bodyFont: 'Inter' | 'Space Mono';

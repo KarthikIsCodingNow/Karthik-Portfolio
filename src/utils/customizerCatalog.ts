@@ -5,6 +5,12 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   secondaryBg: '#F5EFEA',
   accentColor: '#D96B43',
   accentSecondary: '#8E3B46',
+  navPillBgColor: '',
+  navPillTextColor: '',
+  navPillActiveBgColor: '',
+  navPillActiveTextColor: '',
+  ctaButtonBgColor: '',
+  ctaButtonTextColor: '',
 
   displayFont: 'Archivo Black',
   monoFont: 'Space Mono',
@@ -893,7 +899,61 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
     type: 'text',
     description: 'Label for the large light pill button that opens mailto.',
     keywords: ['cta', 'button', 'email', 'pill', 'footer', 'contact'],
-    relatedKeys: ['ctaSecondaryLabel', 'ctaLine1'],
+    relatedKeys: ['ctaSecondaryLabel', 'ctaLine1', 'ctaButtonBgColor', 'ctaButtonTextColor'],
+  },
+  {
+    key: 'navPillBgColor',
+    label: 'Top Center Nav Pill Background',
+    category: 'navigation',
+    type: 'color',
+    description: 'Background color of the floating top-center navigation pill (leave auto to follow theme surface with guaranteed contrast).',
+    keywords: ['nav', 'pill', 'top', 'header', 'background', 'contrast', 'color'],
+    relatedKeys: ['navPillTextColor', 'navPillActiveBgColor', 'navPillActiveTextColor'],
+  },
+  {
+    key: 'navPillTextColor',
+    label: 'Top Center Nav Pill Text Color',
+    category: 'navigation',
+    type: 'color',
+    description: 'Text color inside the top-center nav pill (auto-selects high-contrast ink when blank so text never merges into background).',
+    keywords: ['nav', 'pill', 'top', 'text', 'contrast', 'readable', 'merge', 'color'],
+    relatedKeys: ['navPillBgColor', 'navPillActiveBgColor', 'navPillActiveTextColor'],
+  },
+  {
+    key: 'navPillActiveBgColor',
+    label: 'Top Nav Active Link Background',
+    category: 'navigation',
+    type: 'color',
+    description: 'Background highlight for the currently active section inside the top-center nav pill (blank = theme accent).',
+    keywords: ['nav', 'pill', 'active', 'highlight', 'background', 'color'],
+    relatedKeys: ['navPillActiveTextColor', 'navPillBgColor'],
+  },
+  {
+    key: 'navPillActiveTextColor',
+    label: 'Top Nav Active Link Text Color',
+    category: 'navigation',
+    type: 'color',
+    description: 'Text color for the active link inside the top-center nav pill (blank = auto high-contrast).',
+    keywords: ['nav', 'pill', 'active', 'text', 'contrast', 'color'],
+    relatedKeys: ['navPillActiveBgColor', 'navPillTextColor'],
+  },
+  {
+    key: 'ctaButtonBgColor',
+    label: 'Contact CTA Pill Background ("EMAIL KARTHIKEYA")',
+    category: 'cta_footer',
+    type: 'color',
+    description: 'Background fill of the primary contact button ("EMAIL KARTHIKEYA") in the Contact section (blank = theme surface).',
+    keywords: ['cta', 'email', 'karthikeya', 'contact', 'button', 'background', 'color'],
+    relatedKeys: ['ctaButtonTextColor', 'ctaPrimaryLabel'],
+  },
+  {
+    key: 'ctaButtonTextColor',
+    label: 'Contact CTA Pill Text Color ("EMAIL KARTHIKEYA")',
+    category: 'cta_footer',
+    type: 'color',
+    description: 'Text color inside the "EMAIL KARTHIKEYA" contact button (blank = auto high-contrast so text never blends into background).',
+    keywords: ['cta', 'email', 'karthikeya', 'contact', 'text', 'contrast', 'merge', 'color'],
+    relatedKeys: ['ctaButtonBgColor', 'ctaPrimaryLabel'],
   },
   {
     key: 'ctaSecondaryLabel',
@@ -1104,6 +1164,90 @@ function hexToRgbTriplet(hex: string): string {
   return `${r}, ${g}, ${b}`;
 }
 
+function relativeLuminance(hex: string): number {
+  const clean = /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex : '#380B12';
+  const toLin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const r = toLin(Number.parseInt(clean.slice(1, 3), 16));
+  const g = toLin(Number.parseInt(clean.slice(3, 5), 16));
+  const b = toLin(Number.parseInt(clean.slice(5, 7), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function getHexContrastRatio(hexA: string, hexB: string): number {
+  const l1 = relativeLuminance(hexA);
+  const l2 = relativeLuminance(hexB);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+export function pickReadableContrastColor(
+  bgHex: string,
+  preferredHex?: string,
+  fallbackAltHex?: string
+): string {
+  const candidates = [preferredHex, fallbackAltHex, '#120608', '#FFFFFF'].filter(
+    (c): c is string => Boolean(c && /^#[0-9A-Fa-f]{6}$/.test(c))
+  );
+  // Prefer user's theme color if it already achieves WCAG AA (>= 4.5)
+  if (preferredHex && /^#[0-9A-Fa-f]{6}$/.test(preferredHex)) {
+    if (getHexContrastRatio(bgHex, preferredHex) >= 4.5) {
+      return preferredHex;
+    }
+  }
+  let best = candidates[0] || '#120608';
+  let bestRatio = -1;
+  for (const cand of candidates) {
+    const ratio = getHexContrastRatio(bgHex, cand);
+    if (ratio > bestRatio) {
+      bestRatio = ratio;
+      best = cand;
+    }
+  }
+  return best;
+}
+
+export function resolveV1ContrastPalette(config: SiteCustomization) {
+  const navPillBg =
+    config.navPillBgColor && /^#[0-9A-Fa-f]{6}$/.test(config.navPillBgColor)
+      ? config.navPillBgColor
+      : config.secondaryBg;
+  const navPillText =
+    config.navPillTextColor && /^#[0-9A-Fa-f]{6}$/.test(config.navPillTextColor)
+      ? config.navPillTextColor
+      : pickReadableContrastColor(navPillBg, config.primaryBg);
+
+  const navActiveBg =
+    config.navPillActiveBgColor && /^#[0-9A-Fa-f]{6}$/.test(config.navPillActiveBgColor)
+      ? config.navPillActiveBgColor
+      : config.accentColor || '#D96B43';
+  const navActiveText =
+    config.navPillActiveTextColor && /^#[0-9A-Fa-f]{6}$/.test(config.navPillActiveTextColor)
+      ? config.navPillActiveTextColor
+      : pickReadableContrastColor(navActiveBg, config.secondaryBg, config.primaryBg);
+
+  const ctaBtnBg =
+    config.ctaButtonBgColor && /^#[0-9A-Fa-f]{6}$/.test(config.ctaButtonBgColor)
+      ? config.ctaButtonBgColor
+      : config.secondaryBg;
+  const ctaBtnText =
+    config.ctaButtonTextColor && /^#[0-9A-Fa-f]{6}$/.test(config.ctaButtonTextColor)
+      ? config.ctaButtonTextColor
+      : pickReadableContrastColor(ctaBtnBg, config.primaryBg);
+
+  return {
+    navPillBg,
+    navPillText,
+    navActiveBg,
+    navActiveText,
+    ctaBtnBg,
+    ctaBtnText,
+  };
+}
+
 export function applyCustomizationToRoot(config: SiteCustomization): void {
   const root = document.documentElement;
   const primaryRgb = hexToRgbTriplet(config.primaryBg);
@@ -1150,6 +1294,20 @@ export function applyCustomizationToRoot(config: SiteCustomization): void {
   root.style.setProperty('--alabaster-85', `rgba(${secondaryRgb}, 0.86)`);
   root.style.setProperty('--alabaster-20', `rgba(${secondaryRgb}, 0.2)`);
   root.style.setProperty('--alabaster-05', `rgba(${secondaryRgb}, 0.05)`);
+
+  const resolvedContrast = resolveV1ContrastPalette(config);
+  const navBgRgb = hexToRgbTriplet(resolvedContrast.navPillBg);
+  root.style.setProperty('--nav-pill-bg', resolvedContrast.navPillBg);
+  root.style.setProperty('--nav-pill-bg-90', `rgba(${navBgRgb}, 0.92)`);
+  root.style.setProperty('--nav-pill-text', resolvedContrast.navPillText);
+  root.style.setProperty('--nav-pill-active-bg', resolvedContrast.navActiveBg);
+  root.style.setProperty('--nav-pill-active-text', resolvedContrast.navActiveText);
+  root.style.setProperty('--cta-btn-bg', resolvedContrast.ctaBtnBg);
+  root.style.setProperty('--cta-btn-text', resolvedContrast.ctaBtnText);
+  root.style.setProperty(
+    '--cta-outline-text',
+    pickReadableContrastColor(config.primaryBg, config.secondaryBg)
+  );
 
   const fontStack = (name: string) =>
     name === 'Archivo Black'
