@@ -458,11 +458,13 @@ export function BackgroundSpheresCanvas({
         ctx.stroke();
         ctx.restore();
       }
-      if (!introLockedRef.current) {
+      if (!introLockedRef.current && !isCoarseNow) {
         updateScreenBallsSnapshot(snapshot);
       }
       ctx.globalAlpha = 1;
     };
+
+    const isCoarseNow = width <= 768 || window.matchMedia('(pointer: coarse)').matches;
 
     const stepPhysics = () => {
       if (introLockedRef.current) {
@@ -479,12 +481,11 @@ export function BackgroundSpheresCanvas({
       // Continuous slide-by-slide fill (or 0 target when evaporating at finale!)
       const fillRatio = (1 + rawProg * (slides - 1)) / slides;
       const fullPool = computePoolSize(width, height);
-      const isCompactNow = width <= 768 || window.matchMedia('(pointer: coarse)').matches;
       const rawTargetCount = isEvaporating
         ? 0
         : useSandClock
         ? Math.max(6, Math.round(fillRatio * fullPool))
-        : Math.max(8, Math.min(isCompactNow ? 26 : 64, count * 2));
+        : Math.max(8, Math.min(isCoarseNow ? 20 : 64, count * 2));
       const targetCount = rawTargetCount;
 
       // Step & cull shatter shards and impact shockwaves
@@ -640,6 +641,12 @@ export function BackgroundSpheresCanvas({
           continue;
         }
 
+        if (isCoarseNow) {
+          // Non-interactive stationary/gentle-idle balls on mobile for 60fps; hammer still breaks in place
+          b.y += Math.sin(b.orbitPhase) * 0.14;
+          continue;
+        }
+
         if (mode === 'magnet') {
           // Heavenly bodies: repelling magnets that rotate & revolve smoothly in orbits
           const revAmpX = renderStyleRef.current === '3d' ? 46 : 26;
@@ -680,8 +687,8 @@ export function BackgroundSpheresCanvas({
           b.vy *= 0.994;
         }
 
-        // Smooth heavy-mass cursor wake physics (cubic falloff prevents jittery shockwaves)
-        if (pointer.active) {
+        // Smooth heavy-mass cursor wake physics (desktop only; non-interactive on mobile)
+        if (!isCoarseNow && pointer.active) {
           const dx = b.x - pointer.x;
           const dy = b.y - pointer.y;
           const dist = Math.hypot(dx, dy) || 1;
@@ -726,8 +733,8 @@ export function BackgroundSpheresCanvas({
         }
       }
 
-      // Smooth multi-pass relaxation solver (eliminates overlap jitter & messiness)
-      const solverPasses = mode === 'ballpit' ? 4 : 2;
+      // Smooth multi-pass relaxation solver (desktop only; mobile balls stay non-interactive in place)
+      const solverPasses = isCoarseNow ? 0 : mode === 'ballpit' ? 4 : 2;
       for (let pass = 0; pass < solverPasses; pass++) {
         for (let i = 0; i < spheres.length; i++) {
           const a = spheres[i];

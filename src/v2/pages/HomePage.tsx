@@ -32,7 +32,7 @@ import { RotaryDialModal, type RotaryDialItem } from '../components/RotaryDialMo
 import { SlideIconGlyph, SlidePresetDecoration } from '../components/SlideVisualDecoration';
 import { Tub3DIntroCanvas } from '../components/Tub3DIntroCanvas';
 import { WeatherEffectsOverlay } from '../components/WeatherEffectsOverlay';
-import { buildThemeOutlinedDataUrl, loadProcessedBossSprite } from '../lib/bossSprites';
+import { loadProcessedBossSprite } from '../lib/bossSprites';
 import {
   clearHeroStickerCollider,
   samplePngStickerMask,
@@ -456,7 +456,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     'top-right' | 'left-mid' | 'right-mid' | 'bottom-right' | 'top-left' | 'bottom-left'
   >('top-right');
   const [roamerVisible, setRoamerVisible] = useState(false);
-  const [roamerHammerUrl, setRoamerHammerUrl] = useState('/bossfight/hammer_normal.png');
+  const [roamerHammerUrl, setRoamerHammerUrl] = useState('/bossfight/hammer_16bit.png');
   const [activeSlideId, setActiveSlideId] = useState<string>('bio');
   const [activeSlideIdxState, setActiveSlideIdxState] = useState(0);
   const [viewportDims, setViewportDims] = useState<{ width: number; height: number }>(() => ({
@@ -486,6 +486,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const overscrollValue = useMotionValue(0);
   const overscrollAnimRef = useRef<{ stop: () => void } | null>(null);
   const scrollVelRef = useRef({ lastPos: 0, lastTs: 0, velPxPerFrame: 0 });
+  const lastDragEndedAtRef = useRef(0);
   const stageSwipeRef = useRef({
     active: false,
     dragging: false,
@@ -771,6 +772,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       st.dragging = false;
 
       if (!wasDragging) return;
+      lastDragEndedAtRef.current = performance.now();
 
       if (Math.abs(overscrollValue.get()) > 0.5) {
         const boundIdx = window.scrollY >= maxScroll - 1 ? totalFrames - 1 : 0;
@@ -814,20 +816,14 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
   useEffect(() => {
     let alive = true;
-    void loadProcessedBossSprite('/bossfight/hammer_normal.png').then((sp) => {
+    void loadProcessedBossSprite('/bossfight/hammer_16bit.png').then((sp) => {
       if (!alive) return;
-      const outlined = buildThemeOutlinedDataUrl(
-        sp,
-        customization.colors.inkColor,
-        customization.colors.accentColor,
-        'hammer_normal'
-      );
-      setRoamerHammerUrl(outlined);
+      setRoamerHammerUrl(sp.dataUrl);
     });
     return () => {
       alive = false;
     };
-  }, [customization.colors.inkColor, customization.colors.accentColor]);
+  }, []);
 
   // Smoothly peek out from behind viewport borders -> linger with curious wiggle -> retract offscreen -> move to new spot
   useEffect(() => {
@@ -1009,7 +1005,9 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     const vw = previewProps?.viewportSize?.width ?? window.innerWidth;
     const vh = previewProps?.viewportSize?.height ?? window.innerHeight;
     const fitScreenScale = Math.min(vw / cardWidth, vh / cardHeight);
-    const coverScreenScale = Math.max(vw / cardWidth, vh / cardHeight);
+    const coverScreenScale = isPortraitVertical
+      ? vw / cardWidth
+      : Math.max(vw / cardWidth, vh / cardHeight);
     const finaleBlend = clamp((curr - (totalFrames - 1.45)) / 0.45, [0, 1]);
     const smoothFinale = finaleBlend * finaleBlend * (3 - 2 * finaleBlend);
 
@@ -1142,6 +1140,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   ]);
 
   const handleFocusFrame = (slotIndex: number) => {
+    if (performance.now() - lastDragEndedAtRef.current < 240) return;
     const clampedIdx = Math.max(0, Math.min(totalFrames - 1, slotIndex));
     if (isPreview) {
       const ratio = totalFrames > 1 ? clampedIdx / (totalFrames - 1) : 0;
@@ -1223,6 +1222,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   };
 
   const openRotaryForSection = (slideId: SlideId) => {
+    if (performance.now() - lastDragEndedAtRef.current < 240) return;
     if (slideId === 'projects') {
       setRotaryTarget({
         title: customization.copy.projectsEyebrow || 'Projects',
@@ -1259,6 +1259,13 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         })),
       });
     } else if (slideId === 'experience') {
+      const expAdj = customization.assets.imageAdjustments?.experience;
+      const expStyle = expAdj
+        ? {
+            transform: `translate(${expAdj.offsetX}%, ${expAdj.offsetY}%) scale(${expAdj.scale})`,
+            transformOrigin: 'center center',
+          }
+        : undefined;
       const experienceItems: RotaryDialItem[] = [
         {
           id: 'exp-lab',
@@ -1270,6 +1277,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             customization.assets.experienceImageUrl ||
             customization.assets.bannerUrl ||
             undefined,
+          imageStyle: expStyle,
           internalRoute: '/academics',
           linkLabel: 'Full Academics View',
         },
@@ -1280,6 +1288,15 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         items: experienceItems,
       });
     } else if (slideId === 'academics') {
+      const mkStyle = (key: string) => {
+        const adj = customization.assets.imageAdjustments?.[key];
+        return adj
+          ? {
+              transform: `translate(${adj.offsetX}%, ${adj.offsetY}%) scale(${adj.scale})`,
+              transformOrigin: 'center center',
+            }
+          : undefined;
+      };
       const romanMap: Record<string, string> = {
         I: '1',
         II: '2',
@@ -1316,6 +1333,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
               ? `CGPA: ${profile.current_cgpa.toFixed(2)} / ${profile.cgpa_scale}`
               : profile?.current_semester || '2024 – 2028 Batch',
           imageUrl: customization.assets.srmLogoUrl || undefined,
+          imageStyle: mkStyle('srm'),
           internalRoute: '/academics',
           linkLabel: 'Academic Ledger',
         },
@@ -1326,6 +1344,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           title: `${profile?.inter_institution || 'Sr Junior College'} (${profile?.inter_board || 'BIEAP'})`,
           summary: `${profile?.inter_stream || 'Science'} · Score: ${profile?.inter_score || '94.90%'}`,
           imageUrl: customization.assets.interLogoUrl || undefined,
+          imageStyle: mkStyle('inter'),
         },
         {
           id: 'edu-school',
@@ -1334,6 +1353,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           title: `${profile?.school_institution || 'Nri’s Indian Springs'} (${profile?.school_board || 'BSEAP'})`,
           summary: `Secondary School Completion · Score: ${profile?.school_score || '95.83%'}`,
           imageUrl: customization.assets.schoolLogoUrl || undefined,
+          imageStyle: mkStyle('school'),
         },
         ...cgpaHistory.map((g, idx) => ({
           id: `cgpa-${g.id}`,
@@ -1531,7 +1551,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                 <motion.div
                   className="folio-bio-circle"
                   style={meta?.accentColor ? { background: meta.accentColor } : undefined}
-                  initial={{ scale: 0 }}
+                  initial={false}
                   animate={{ scale: 1 }}
                   whileHover={{ scale: 1.07, y: -12 }}
                   transition={{
@@ -1556,7 +1576,11 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                             src={customization.assets.portraitUrl}
                             alt={profile?.full_name || 'Engineer portrait'}
                             style={{ transform: stickerTransform }}
-                            crossOrigin="anonymous"
+                            crossOrigin={
+                              customization.assets.portraitUrl.startsWith('http')
+                                ? 'anonymous'
+                                : undefined
+                            }
                             onLoad={(e) => {
                               heroStickerMaskRef.current = samplePngStickerMask(e.currentTarget);
                             }}
@@ -1568,7 +1592,11 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                           src={customization.assets.portraitUrl}
                           alt={profile?.full_name || 'Engineer portrait'}
                           style={{ transform: stickerTransform }}
-                          crossOrigin="anonymous"
+                          crossOrigin={
+                            customization.assets.portraitUrl.startsWith('http')
+                              ? 'anonymous'
+                              : undefined
+                          }
                           onLoad={(e) => {
                             heroStickerMaskRef.current = samplePngStickerMask(e.currentTarget);
                           }}
@@ -2111,7 +2139,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       onPointerDown={(e) => {
         if (introActive || rotaryTarget || bossFightOpen) return;
         const t = e.target as HTMLElement | null;
-        if (t?.closest('a, button, input, nav, .folio-minimap-ticks, .secret-hammer-roamer')) return;
+        if (t?.closest('a, input, nav, .folio-minimap-ticks, .secret-hammer-roamer, button:not(.folio-frame)')) return;
         overscrollAnimRef.current?.stop();
         snapAnimRef.current?.stop();
         stageSwipeRef.current = {
@@ -2135,7 +2163,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       )}
       <HammerCursorOverlay
         active={hammerActive && !hammerRetired && !bossBlackout}
-        variant={bossFightOpen ? '16bit' : 'normal'}
+        variant="16bit"
         outlineOuterColor={customization.colors.inkColor}
         outlineInnerColor={customization.colors.accentColor}
         initialPoint={hammerStartPos}
@@ -2384,6 +2412,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             sectionTitle={rotaryTarget.title}
             sectionRoute={rotaryTarget.route}
             items={rotaryTarget.items}
+            adaptiveImageRatio={customization.layout.adaptiveImageRatio ?? true}
             onClose={() => setRotaryTarget(null)}
           />
         )}

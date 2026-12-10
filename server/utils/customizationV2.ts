@@ -170,6 +170,7 @@ export interface SiteCustomizationConfigV2 {
     weatherIntensity: number;
     weatherGlowIntensity: number;
     weatherAmbientGlow: boolean;
+    adaptiveImageRatio?: boolean;
   };
   assets: {
     portraitUrl: string;
@@ -188,6 +189,7 @@ export interface SiteCustomizationConfigV2 {
     interLogoUrl?: string;
     schoolLogoUrl?: string;
     semesterLogoUrls?: Record<string, string>;
+    imageAdjustments?: Record<string, { offsetX: number; offsetY: number; scale: number }>;
   };
 }
 
@@ -299,6 +301,7 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     weatherIntensity: 1.1,
     weatherGlowIntensity: 1.2,
     weatherAmbientGlow: true,
+    adaptiveImageRatio: true,
   },
   assets: {
     portraitUrl: '',
@@ -317,6 +320,7 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     interLogoUrl: '',
     schoolLogoUrl: '',
     semesterLogoUrls: {},
+    imageAdjustments: {},
   },
 };
 
@@ -518,6 +522,7 @@ export const customizationV2Schema = z.object({
     weatherIntensity: z.number().min(0.3).max(2.0).default(1.1),
     weatherGlowIntensity: z.number().min(0.2).max(2.0).default(1.2),
     weatherAmbientGlow: z.boolean().default(true),
+    adaptiveImageRatio: z.boolean().default(true),
   }),
   assets: z.object({
     portraitUrl: safeAssetUrlSchema,
@@ -536,6 +541,16 @@ export const customizationV2Schema = z.object({
     interLogoUrl: safeAssetUrlSchema.default(''),
     schoolLogoUrl: safeAssetUrlSchema.default(''),
     semesterLogoUrls: z.record(z.string().trim().max(24), safeAssetUrlSchema).default({}),
+    imageAdjustments: z
+      .record(
+        z.string().trim().max(48),
+        z.object({
+          offsetX: z.number().min(-60).max(60).default(0),
+          offsetY: z.number().min(-60).max(60).default(0),
+          scale: z.number().min(0.4).max(2.2).default(1),
+        })
+      )
+      .default({}),
   }),
 });
 

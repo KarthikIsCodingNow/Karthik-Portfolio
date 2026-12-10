@@ -274,6 +274,7 @@ export interface SiteCustomizationConfig {
     weatherIntensity: number;
     weatherGlowIntensity: number;
     weatherAmbientGlow: boolean;
+    adaptiveImageRatio?: boolean;
   };
   assets: {
     portraitUrl: string;
@@ -292,6 +293,7 @@ export interface SiteCustomizationConfig {
     interLogoUrl?: string;
     schoolLogoUrl?: string;
     semesterLogoUrls?: Record<string, string>;
+    imageAdjustments?: Record<string, { offsetX: number; offsetY: number; scale: number }>;
   };
 }
 
@@ -606,6 +608,7 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     weatherIntensity: 1.1,
     weatherGlowIntensity: 1.2,
     weatherAmbientGlow: true,
+    adaptiveImageRatio: true,
   },
   assets: {
     portraitUrl: '',
@@ -624,6 +627,7 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     interLogoUrl: '',
     schoolLogoUrl: '',
     semesterLogoUrls: {},
+    imageAdjustments: {},
   },
 };
 
@@ -1175,6 +1179,16 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     max: 30,
     step: 1,
     keywords: ['ticks', 'minimap count', 'progress marks', 'lines'],
+  },
+  {
+    id: 'adaptiveImageRatio',
+    category: 'layout',
+    label: 'Adaptive Image Aspect Ratio',
+    description: 'Adapt card and modal image frames to each uploaded image aspect ratio so logos and screenshots are never cropped.',
+    path: 'layout.adaptiveImageRatio',
+    control: 'toggle',
+    keywords: ['image', 'aspect', 'ratio', 'adaptive', 'crop', 'cutoff', 'fit', 'contain'],
+    previewKind: 'minimap',
   },
   {
     id: 'showGridCrosshairs',

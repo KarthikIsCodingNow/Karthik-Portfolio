@@ -23,6 +23,7 @@ export interface RotaryDialItem {
   linkUrl?: string;
   linkLabel?: string;
   imageUrl?: string;
+  imageStyle?: React.CSSProperties;
   pdfUrl?: string;
   internalRoute?: string;
 }
@@ -31,6 +32,7 @@ interface RotaryDialModalProps {
   sectionTitle: string;
   sectionRoute?: string;
   items: RotaryDialItem[];
+  adaptiveImageRatio?: boolean;
   innerRadius?: number;
   tiltDeg?: number;
   activeZoneDeg?: number;
@@ -50,6 +52,7 @@ function DialHingedCard({
   count,
   innerRadius,
   activeZoneDeg,
+  adaptiveImageRatio,
   dialRotation,
   isActive,
   onSelect,
@@ -60,6 +63,7 @@ function DialHingedCard({
   count: number;
   innerRadius: number;
   activeZoneDeg: number;
+  adaptiveImageRatio: boolean;
   dialRotation: MotionValue<number>;
   isActive: boolean;
   onSelect: () => void;
@@ -122,7 +126,7 @@ function DialHingedCard({
         </div>
 
         <div
-          className="playing-card-media"
+          className={`playing-card-media ${adaptiveImageRatio ? 'adaptive-media' : ''}`}
           onClick={(e) => {
             if (isActive && item.pdfUrl) {
               e.stopPropagation();
@@ -133,7 +137,7 @@ function DialHingedCard({
           title={isActive && item.pdfUrl ? 'Open PDF' : undefined}
         >
           {item.imageUrl ? (
-            <img src={item.imageUrl} alt={item.title} draggable={false} />
+            <img src={item.imageUrl} alt={item.title} draggable={false} style={item.imageStyle} />
           ) : (
             <div className="playing-card-placeholder">
               <span className="mono" style={{ fontSize: '0.68rem', opacity: 0.78 }}>
@@ -194,6 +198,7 @@ export function RotaryDialModal({
   sectionTitle,
   sectionRoute,
   items,
+  adaptiveImageRatio = true,
   innerRadius = 128,
   tiltDeg = 63.4,
   activeZoneDeg = 40,
@@ -590,6 +595,7 @@ export function RotaryDialModal({
                   count={count}
                   innerRadius={effectiveInnerRadius}
                   activeZoneDeg={activeZoneDeg}
+                  adaptiveImageRatio={adaptiveImageRatio}
                   dialRotation={dialRotation}
                   isActive={idx === activeIdx}
                   onSelect={() => bringCardToPov(idx)}
@@ -669,7 +675,7 @@ export function RotaryDialModal({
                 ×
               </button>
 
-              <div className="card-16x9-media">
+              <div className={`card-16x9-media ${adaptiveImageRatio ? 'adaptive-media' : ''}`}>
                 {expandedItem.imageUrl ? (
                   expandedItem.pdfUrl ? (
                     <a
@@ -680,10 +686,10 @@ export function RotaryDialModal({
                       title="Open certificate PDF"
                       aria-label={`Open ${expandedItem.title} PDF`}
                     >
-                      <img src={expandedItem.imageUrl} alt={expandedItem.title} />
+                      <img src={expandedItem.imageUrl} alt={expandedItem.title} style={expandedItem.imageStyle} />
                     </a>
                   ) : (
-                    <img src={expandedItem.imageUrl} alt={expandedItem.title} />
+                    <img src={expandedItem.imageUrl} alt={expandedItem.title} style={expandedItem.imageStyle} />
                   )
                 ) : (
                   <div className="card-16x9-fallback">

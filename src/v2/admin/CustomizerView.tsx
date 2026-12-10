@@ -4,9 +4,11 @@ import {
   GripVertical,
   Pencil,
   Plus,
+  Redo2,
   RotateCcw,
   Shuffle,
   Trash2,
+  Undo2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -29,6 +31,7 @@ import { apiRequest } from '../lib/api';
 import {
   applyCustomizationTokens,
   CUSTOMIZER_CATALOG,
+  DEFAULT_SITE_CUSTOMIZATION,
   getV2CustomizationCssVars,
   THEME_PRESETS,
 } from '../lib/customization';
@@ -137,6 +140,9 @@ export function CustomizerView({
   const [dragSlideIdx, setDragSlideIdx] = useState<number | null>(null);
   const [editingSlideId, setEditingSlideId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
+  const [undoStack, setUndoStack] = useState<SiteCustomizationConfig[]>([]);
+  const [redoStack, setRedoStack] = useState<SiteCustomizationConfig[]>([]);
   const [previewOpen, setPreviewOpen] = useState(true);
   const [previewViewport, setPreviewViewport] =
     useState<PreviewViewportMode>('desktop');
@@ -202,7 +208,29 @@ export function CustomizerView({
     if (q !== null) setFilterText(q);
   }, [searchParams]);
 
-  const updateDraft = (next: SiteCustomizationConfig) => {
+  const updateDraft = (next: SiteCustomizationConfig, opts?: { skipHistory?: boolean }) => {
+    if (!opts?.skipHistory) {
+      setUndoStack((prev) => [...prev.slice(-49), draft]);
+      setRedoStack([]);
+    }
+    setDraft(next);
+    applyCustomizationTokens(next);
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prev = undoStack[undoStack.length - 1];
+    setUndoStack((s) => s.slice(0, -1));
+    setRedoStack((s) => [...s.slice(-49), draft]);
+    setDraft(prev);
+    applyCustomizationTokens(prev);
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    setRedoStack((s) => s.slice(0, -1));
+    setUndoStack((s) => [...s.slice(-49), draft]);
     setDraft(next);
     applyCustomizationTokens(next);
   };
@@ -405,19 +433,20 @@ export function CustomizerView({
     };
   };
 
-  const handleSave = async () => {
+  const executeSave = async () => {
+    setConfirmPublishOpen(false);
     setSaving(true);
     try {
       const preparedDraft = await bakeUnbakedLogosInConfig(draft);
       if (preparedDraft !== draft) {
-        updateDraft(preparedDraft);
+        updateDraft(preparedDraft, { skipHistory: true });
       }
       await apiRequest('/api/admin/v2/customization', {
         method: 'PUT',
         body: JSON.stringify(preparedDraft),
       });
       await onRefresh();
-      onFeedback('Site customization (and pre-baked spherical logos) saved and published live.');
+      onFeedback('Site customization saved and published live.');
     } catch (err) {
       onFeedback(err instanceof Error ? err.message : 'Save failed', true);
     } finally {
@@ -425,21 +454,28 @@ export function CustomizerView({
     }
   };
 
-  const handleReset = async () => {
-    setSaving(true);
-    try {
-      const resp = await apiRequest<{ customization: SiteCustomizationConfig }>(
-        '/api/admin/v2/customization/reset',
-        { method: 'POST' }
-      );
-      updateDraft(resp.customization);
-      await onRefresh();
-      onFeedback('Customization reset to Archival Gallery defaults.');
-    } catch (err) {
-      onFeedback(err instanceof Error ? err.message : 'Reset failed', true);
-    } finally {
-      setSaving(false);
-    }
+  const handleSave = () => {
+    setConfirmPublishOpen(true);
+  };
+
+  const handleReset = () => {
+    const resetDraft: SiteCustomizationConfig = {
+      ...structuredClone(DEFAULT_SITE_CUSTOMIZATION),
+      assets: {
+        ...structuredClone(DEFAULT_SITE_CUSTOMIZATION.assets),
+        portraitUrl: draft.assets.portraitUrl,
+        portraitLinkUrl: draft.assets.portraitLinkUrl,
+        experienceImageUrl: draft.assets.experienceImageUrl,
+        srmLogoUrl: draft.assets.srmLogoUrl,
+        interLogoUrl: draft.assets.interLogoUrl,
+        schoolLogoUrl: draft.assets.schoolLogoUrl,
+        semesterLogoUrls: draft.assets.semesterLogoUrls,
+        skillLogos: draft.assets.skillLogos,
+        bakedSkillLogos: draft.assets.bakedSkillLogos,
+      },
+    };
+    updateDraft(resetDraft);
+    onFeedback('Draft reset to defaults (not published yet — click Save Customization to publish).');
   };
 
   const handleAssetUpload = async (
@@ -569,7 +605,27 @@ export function CustomizerView({
               Site Customizer Studio
             </h2>
           </div>
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="mono-pill-btn"
+              disabled={saving || undoStack.length === 0}
+              onClick={handleUndo}
+              title="Undo last draft edit"
+            >
+              <Undo2 size={13} />
+              <span>Undo</span>
+            </button>
+            <button
+              type="button"
+              className="mono-pill-btn"
+              disabled={saving || redoStack.length === 0}
+              onClick={handleRedo}
+              title="Redo draft edit"
+            >
+              <Redo2 size={13} />
+              <span>Redo</span>
+            </button>
             <button type="button" className="mono-pill-btn" disabled={saving} onClick={handleReset}>
               Reset Defaults
             </button>
@@ -1660,6 +1716,172 @@ export function CustomizerView({
           );
         })}
       </div>
+
+      {(activeCategory === 'all' || activeCategory === 'media') && (
+        <div className="admin-card" style={{ marginTop: '14px' }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray11)' }}>
+            EXPERIENCE &amp; ACADEMICS IMAGE FRAMING
+          </span>
+          <h3 style={{ margin: '4px 0 12px', fontSize: '1.05rem' }}>
+            Card Image Preview &amp; Positioning
+          </h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
+            {(
+              [
+                { key: 'experience', label: 'Experience — Forest Ecology', url: draft.assets.experienceImageUrl },
+                { key: 'srm', label: 'Academics — SRM University AP', url: draft.assets.srmLogoUrl },
+                { key: 'inter', label: 'Academics — Class XII', url: draft.assets.interLogoUrl },
+                { key: 'school', label: 'Academics — Class X', url: draft.assets.schoolLogoUrl },
+              ] as const
+            )
+              .filter((item) => Boolean(item.url))
+              .map((item) => {
+                const adj = draft.assets.imageAdjustments?.[item.key] ?? {
+                  offsetX: 0,
+                  offsetY: 0,
+                  scale: 1,
+                };
+                const setAdj = (nextAdj: { offsetX: number; offsetY: number; scale: number }) => {
+                  updateDraft({
+                    ...draft,
+                    assets: {
+                      ...draft.assets,
+                      imageAdjustments: {
+                        ...(draft.assets.imageAdjustments ?? {}),
+                        [item.key]: nextAdj,
+                      },
+                    },
+                  });
+                };
+                return (
+                  <div
+                    key={item.key}
+                    style={{
+                      border: '1px solid var(--gray5)',
+                      borderRadius: 10,
+                      padding: 12,
+                      background: 'var(--gray1)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <span className="mono" style={{ fontSize: '0.7rem', fontWeight: 600 }}>
+                      {item.label}
+                    </span>
+                    <div
+                      style={{
+                        width: '100%',
+                        aspectRatio: '16 / 10',
+                        borderRadius: 8,
+                        overflow: 'hidden',
+                        border: '1px solid var(--gray5)',
+                        background: '#ffffff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <img
+                        src={item.url}
+                        alt={item.label}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'contain',
+                          transform: `translate(${adj.offsetX}%, ${adj.offsetY}%) scale(${adj.scale})`,
+                          transformOrigin: 'center center',
+                        }}
+                      />
+                    </div>
+                    <label className="mono" style={{ fontSize: '0.66rem', display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <span>X</span>
+                      <input
+                        type="range"
+                        className="folio-slider"
+                        min={-40}
+                        max={40}
+                        value={adj.offsetX}
+                        onChange={(e) => setAdj({ ...adj, offsetX: Number(e.target.value) })}
+                      />
+                      <span>{adj.offsetX}%</span>
+                    </label>
+                    <label className="mono" style={{ fontSize: '0.66rem', display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <span>Y</span>
+                      <input
+                        type="range"
+                        className="folio-slider"
+                        min={-40}
+                        max={40}
+                        value={adj.offsetY}
+                        onChange={(e) => setAdj({ ...adj, offsetY: Number(e.target.value) })}
+                      />
+                      <span>{adj.offsetY}%</span>
+                    </label>
+                    <label className="mono" style={{ fontSize: '0.66rem', display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <span>ZOOM</span>
+                      <input
+                        type="range"
+                        className="folio-slider"
+                        min={0.5}
+                        max={2.0}
+                        step={0.05}
+                        value={adj.scale}
+                        onChange={(e) => setAdj({ ...adj, scale: Number(e.target.value) })}
+                      />
+                      <span>{adj.scale.toFixed(2)}×</span>
+                    </label>
+                    <button
+                      type="button"
+                      className="mono-pill-btn"
+                      style={{ alignSelf: 'flex-start' }}
+                      onClick={() => setAdj({ offsetX: 0, offsetY: 0, scale: 1 })}
+                    >
+                      <RotateCcw size={12} />
+                      <span>Reset</span>
+                    </button>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
+      {confirmPublishOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-publish-title"
+          onClick={() => setConfirmPublishOpen(false)}
+        >
+          <div className="modal-panel" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <h3 id="confirm-publish-title" style={{ margin: '0 0 8px', fontSize: '1.15rem' }}>
+              Publish Customization Changes?
+            </h3>
+            <p style={{ margin: '0 0 18px', color: 'var(--gray11)', fontSize: '0.92rem', lineHeight: 1.5 }}>
+              This will save your current draft and publish it live to the portfolio.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                className="mono-pill-btn"
+                onClick={() => setConfirmPublishOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="mono-pill-btn primary"
+                disabled={saving}
+                onClick={() => void executeSave()}
+              >
+                {saving ? 'Publishing...' : 'Confirm & Publish'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <AdminFloatingSaveBar
         saving={saving}
