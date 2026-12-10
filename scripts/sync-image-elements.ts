@@ -416,6 +416,75 @@ async function main() {
       `UPDATE projects SET sort_order = 10 WHERE owner_id = ? AND title = 'Local Web Application Deployment & Infrastructure'`,
       [ownerId]
     );
+
+    // 3. Sync Experience & Academics site assets into Neon Object Storage + site_customization (v2)
+    async function uploadSiteAsset(localPath: string, existingUrl?: string): Promise<string> {
+      if (!fs.existsSync(localPath)) return existingUrl || '';
+      const buf = fs.readFileSync(localPath);
+      const fileMime = mimeFromExt(localPath);
+      const fileSize = buf.length;
+      if (existingUrl && existingUrl.startsWith('/media/site/')) {
+        const existingName = existingUrl.replace('/media/site/', '');
+        const existingRow = await db.queryOne<{ file_size: number }>(
+          "SELECT file_size FROM uploaded_assets WHERE file_name = ? AND category = 'site' LIMIT 1",
+          [existingName]
+        );
+        if (existingRow && Number(existingRow.file_size) === fileSize) {
+          return existingUrl;
+        }
+      }
+      const ext = path.extname(localPath).toLowerCase();
+      const safeFileName = `${crypto.randomUUID()}${ext}`;
+      const usedS3 = isNeonObjectStorageConfigured();
+      if (usedS3) {
+        await uploadStoredObject('site', safeFileName, buf, fileMime);
+      }
+      await db.execute(
+        `INSERT INTO uploaded_assets (file_name, category, file_mime, file_size, data, created_at)
+         VALUES (?, 'site', ?, ?, ?, ?)`,
+        [safeFileName, fileMime, fileSize, usedS3 ? Buffer.alloc(0) : buf, new Date().toISOString()]
+      );
+      return `/media/site/${safeFileName}`;
+    }
+
+    const customV2Row = await db.queryOne<{ id: number; config_json: string }>(
+      "SELECT id, config_json FROM site_customization WHERE owner_id = ? AND version = 'v2' ORDER BY id ASC LIMIT 1",
+      [ownerId]
+    );
+    if (customV2Row) {
+      const cfg = JSON.parse(customV2Row.config_json) as { assets?: Record<string, unknown> };
+      const assets = (cfg.assets ??= {});
+      assets.experienceImageUrl = await uploadSiteAsset(
+        path.join(dataRoot, 'experience', 'forestecology.png'),
+        assets.experienceImageUrl as string | undefined
+      );
+      assets.srmLogoUrl = await uploadSiteAsset(
+        path.join(dataRoot, 'academics', 'srm-university-logo-1.png'),
+        assets.srmLogoUrl as string | undefined
+      );
+      assets.interLogoUrl = await uploadSiteAsset(
+        path.join(dataRoot, 'academics', 'sr-junior college.webp'),
+        assets.interLogoUrl as string | undefined
+      );
+      assets.schoolLogoUrl = await uploadSiteAsset(
+        path.join(dataRoot, 'academics', 'nri-indian-springs.png'),
+        assets.schoolLogoUrl as string | undefined
+      );
+      const prevSem = (assets.semesterLogoUrls as Record<string, string> | undefined) ?? {};
+      const nextSem: Record<string, string> = {};
+      for (let i = 1; i <= 8; i++) {
+        const semPath = path.join(dataRoot, 'academics', 'semesterlogos', `${i}.png`);
+        if (fs.existsSync(semPath)) {
+          nextSem[String(i)] = await uploadSiteAsset(semPath, prevSem[String(i)]);
+        }
+      }
+      assets.semesterLogoUrls = nextSem;
+      await db.execute(
+        'UPDATE site_customization SET config_json = ?, updated_at = ? WHERE id = ?',
+        [JSON.stringify(cfg), new Date().toISOString(), customV2Row.id]
+      );
+      console.log('[site_customization:v2] synced experience + academics assets.');
+    }
   } finally {
     await db.close();
   }

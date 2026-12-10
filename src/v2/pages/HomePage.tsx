@@ -125,21 +125,32 @@ function TurntableSlot({
   children,
 }: TurntableSlotProps) {
   const x = useTransform(activeIndex, (curr) => {
+    if (turntableRadius <= 0) return 0;
     const theta = (slotIndex - curr) * thetaStep;
     return turntableRadius * Math.sin(theta);
   });
 
   const y = useTransform(activeIndex, (curr) => {
+    if (turntableRadius <= 0) {
+      return (slotIndex - curr) * (cardHeight + 48);
+    }
     const theta = (slotIndex - curr) * thetaStep;
     return turntableRadius * (1 - Math.cos(theta));
   });
 
   const rotate = useTransform(activeIndex, (curr) => {
+    if (turntableRadius <= 0) return 0;
     const theta = (slotIndex - curr) * thetaStep;
     return (theta * 180) / Math.PI;
   });
 
   const opacity = useTransform(activeIndex, (curr) => {
+    if (turntableRadius <= 0) {
+      const absDelta = Math.abs(slotIndex - curr);
+      if (absDelta <= 1.15) return 1;
+      if (absDelta >= 1.85) return 0;
+      return 1 - (absDelta - 1.15) / 0.7;
+    }
     const absTheta = Math.abs((slotIndex - curr) * thetaStep);
     if (absTheta <= 1.25) return 1;
     if (absTheta >= 1.7) return 0;
@@ -440,6 +451,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const [defeatedOni, setDefeatedOni] = useState(false);
   const [bossFightOpen, setBossFightOpen] = useState(false);
   const [bossBlackout, setBossBlackout] = useState(false);
+  const [bossFailedDark, setBossFailedDark] = useState(false);
   const [roamerSpot, setRoamerSpot] = useState<
     'top-right' | 'left-mid' | 'right-mid' | 'bottom-right' | 'top-left' | 'bottom-left'
   >('top-right');
@@ -470,7 +482,6 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const emailBtnRef = useRef<HTMLButtonElement | null>(null);
   const heroStickerImgRef = useRef<HTMLImageElement | null>(null);
   const heroStickerMaskRef = useRef<Uint8Array | null>(null);
-  const touchStepLockUntilRef = useRef<number>(0);
   const overscrollAccumRef = useRef(0);
   const overscrollValue = useMotionValue(0);
   const overscrollAnimRef = useRef<{ stop: () => void } | null>(null);
@@ -483,6 +494,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     startY: 0,
     startScroll: 0,
     lastX: 0,
+    lastY: 0,
     lastTs: 0,
     velPxPerSec: 0,
   });
@@ -506,7 +518,11 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   }, [customization.layout.customSlides]);
 
   const totalFrames = slideOrder.length;
-  const isCompactMobile = viewportDims.width <= 768;
+  const isPortraitVertical =
+    viewportDims.width <= 768 ||
+    (viewportDims.height > viewportDims.width &&
+      viewportDims.width / Math.max(1, viewportDims.height) < 0.85);
+  const isCompactMobile = isPortraitVertical;
   const scrollPerStep = isCompactMobile ? 160 : SCROLL_PER_STEP;
   const rawTurntableRadius = customization.layout.turntableRadius || 2400;
   const thetaStep = ((customization.layout.turntableAngleDeg || 32) * Math.PI) / 180;
@@ -516,14 +532,12 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const rawCardWidth = customization.layout.cardWidth || 1200;
   const rawCardHeight = customization.layout.cardHeight || 720;
   const cardWidth = isCompactMobile
-    ? Math.min(rawCardWidth, 420)
+    ? Math.min(rawCardWidth, Math.max(300, viewportDims.width - 28))
     : rawCardWidth;
   const cardHeight = isCompactMobile
-    ? Math.min(Math.max(rawCardHeight, 560), 660)
+    ? Math.min(Math.max(rawCardHeight * 0.76, 480), Math.max(500, viewportDims.height - 150))
     : rawCardHeight;
-  const turntableRadius = isCompactMobile
-    ? Math.max(960, Math.round(cardWidth * 2.15))
-    : rawTurntableRadius;
+  const turntableRadius = isCompactMobile ? 0 : rawTurntableRadius;
   const enableLandingIntro = customization.layout.enableLandingIntro ?? true;
   const fullscreenSlides = customization.layout.fullscreenSlides ?? false;
   const slideFocusZoomPct = clamp(
@@ -710,35 +724,24 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
       const dx = st.startX - e.clientX;
       const dy = st.startY - e.clientY;
-      // On touch devices, step cleanly 1 slide at a time for either vertical or horizontal swipes
-      if (st.pointerType === 'touch') {
-        const now = performance.now();
-        if (now < touchStepLockUntilRef.current) return;
-        const absX = Math.abs(dx);
-        const absY = Math.abs(dy);
-        if (Math.max(absX, absY) >= 28) {
-          const step = absX >= absY ? (dx > 0 ? 1 : -1) : dy > 0 ? 1 : -1;
-          const curIdx = Math.round(clamp(activeIndex.get(), [0, totalFrames - 1]));
-          touchStepLockUntilRef.current = now + 260;
-          st.active = false;
-          st.dragging = false;
-          handleFocusFrame(curIdx + step);
-        }
-        return;
-      }
+      const dragDelta = st.pointerType === 'touch' && isPortraitVertical ? dy : dx;
 
       const now = performance.now();
       const dtSec = Math.max(0.005, (now - st.lastTs) / 1000);
-      st.velPxPerSec = ((st.lastX - e.clientX) / dtSec) * 0.9;
+      const currAxis = st.pointerType === 'touch' && isPortraitVertical ? e.clientY : e.clientX;
+      const prevAxis = st.pointerType === 'touch' && isPortraitVertical ? st.lastY : st.lastX;
+      st.velPxPerSec = ((prevAxis - currAxis) / dtSec) * 0.9;
       st.lastX = e.clientX;
+      st.lastY = e.clientY;
       st.lastTs = now;
 
-      if (!st.dragging && Math.abs(dx) > 10) {
+      if (!st.dragging && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
         st.dragging = true;
       }
       if (!st.dragging) return;
 
-      const rawScrollTarget = st.startScroll + dx * 1.45;
+      const dragMultiplier = st.pointerType === 'touch' ? 1.25 : 1.45;
+      const rawScrollTarget = st.startScroll + dragDelta * dragMultiplier;
       if (rawScrollTarget < 0) {
         window.scrollTo({ top: 0, behavior: 'auto' });
         const damped = applyRubberBand(rawScrollTarget * 0.55, 115, 0.55);
@@ -759,29 +762,13 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       }
     };
 
-    const onStagePointerUp = (e: PointerEvent) => {
+    const onStagePointerUp = () => {
       const st = stageSwipeRef.current;
       if (!st.active) return;
       const wasDragging = st.dragging;
-      const pType = st.pointerType;
       const releaseVel = st.velPxPerSec;
-      const totalDx = st.startX - e.clientX;
-      const totalDy = st.startY - e.clientY;
       st.active = false;
       st.dragging = false;
-
-      if (pType === 'touch') {
-        const now = performance.now();
-        if (now >= touchStepLockUntilRef.current && Math.max(Math.abs(totalDx), Math.abs(totalDy)) >= 24) {
-          const step = Math.abs(totalDx) >= Math.abs(totalDy)
-            ? totalDx > 0 ? 1 : -1
-            : totalDy > 0 ? 1 : -1;
-          const curIdx = Math.round(clamp(activeIndex.get(), [0, totalFrames - 1]));
-          touchStepLockUntilRef.current = now + 260;
-          handleFocusFrame(curIdx + step);
-        }
-        return;
-      }
 
       if (!wasDragging) return;
 
@@ -960,7 +947,25 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         return;
       }
       const rect = img.getBoundingClientRect();
-      updateHeroStickerCollider(rect, mask);
+      let colliderRect = rect;
+      if (img.naturalWidth > 0 && img.naturalHeight > 0 && rect.width > 0 && rect.height > 0) {
+        const boxRatio = rect.width / rect.height;
+        const imgRatio = img.naturalWidth / img.naturalHeight;
+        let drawnW = rect.width;
+        let drawnH = rect.height;
+        if (imgRatio > boxRatio) {
+          drawnH = rect.width / imgRatio;
+        } else {
+          drawnW = rect.height * imgRatio;
+        }
+        colliderRect = {
+          left: rect.left + (rect.width - drawnW) * 0.5,
+          top: rect.top + (rect.height - drawnH),
+          width: drawnW,
+          height: drawnH,
+        } as DOMRect;
+      }
+      updateHeroStickerCollider(colliderRect, mask);
     };
 
     const timer = window.setInterval(syncBounds, 120);
@@ -1004,6 +1009,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     const vw = previewProps?.viewportSize?.width ?? window.innerWidth;
     const vh = previewProps?.viewportSize?.height ?? window.innerHeight;
     const fitScreenScale = Math.min(vw / cardWidth, vh / cardHeight);
+    const coverScreenScale = Math.max(vw / cardWidth, vh / cardHeight);
     const finaleBlend = clamp((curr - (totalFrames - 1.45)) / 0.45, [0, 1]);
     const smoothFinale = finaleBlend * finaleBlend * (3 - 2 * finaleBlend);
 
@@ -1012,12 +1018,12 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
     const settledScale = getSettledScale(baseScaleRef.current, fitScreenScale);
     if (!customization.layout.enablePhysicsBalls && slideFocusZoomPct <= 55) {
-      stageScale.set(settledScale + (fitScreenScale - settledScale) * smoothFinale);
+      stageScale.set(settledScale + (coverScreenScale - settledScale) * smoothFinale);
       return;
     }
     const turningScale = baseScaleRef.current * turnZoomRatio;
     const baseTurnScale = settledScale - (settledScale - turningScale) * turnFactor;
-    stageScale.set(baseTurnScale + (fitScreenScale - baseTurnScale) * smoothFinale);
+    stageScale.set(baseTurnScale + (coverScreenScale - baseTurnScale) * smoothFinale);
   });
 
   useMotionValueEvent(scrollY, 'change', (pos) => {
@@ -1187,6 +1193,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     }
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1000);
+    window.location.href = `mailto:${email}?subject=${encodeURIComponent('Connecting via Portfolio')}`;
   };
 
   const handlePhoneAction = async () => {
@@ -1251,18 +1258,53 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           pdfUrl: c.file_name ? `/media/certificates/${c.file_name}` : undefined,
         })),
       });
-    } else if (slideId === 'experience' || slideId === 'academics') {
-      const academicItems: RotaryDialItem[] = [
+    } else if (slideId === 'experience') {
+      const experienceItems: RotaryDialItem[] = [
         {
           id: 'exp-lab',
           tag: 'WORK EXPERIENCE',
           subtitle: customization.copy.practicePeriod,
           title: `${customization.copy.practiceRole} — ${customization.copy.practiceOrg}`,
           summary: customization.copy.practiceSummary,
-          imageUrl: customization.assets.bannerUrl || undefined,
+          imageUrl:
+            customization.assets.experienceImageUrl ||
+            customization.assets.bannerUrl ||
+            undefined,
           internalRoute: '/academics',
           linkLabel: 'Full Academics View',
         },
+      ];
+      setRotaryTarget({
+        title: 'Experience',
+        route: '/academics',
+        items: experienceItems,
+      });
+    } else if (slideId === 'academics') {
+      const romanMap: Record<string, string> = {
+        I: '1',
+        II: '2',
+        III: '3',
+        IV: '4',
+        V: '5',
+        VI: '6',
+        VII: '7',
+        VIII: '8',
+      };
+      const resolveSemesterLogo = (label: string, fallbackIndex: number): string | undefined => {
+        const semLogos = customization.assets.semesterLogoUrls;
+        if (!semLogos) return undefined;
+        const upper = label.toUpperCase();
+        const romanMatch = upper.match(/\b(VIII|VII|VI|IV|V|III|II|I)\b/);
+        const numMatch = upper.match(/\b([1-8])\b/);
+        const key = romanMatch
+          ? romanMap[romanMatch[1]]
+          : numMatch
+          ? numMatch[1]
+          : String(fallbackIndex + 1);
+        return semLogos[key] || undefined;
+      };
+
+      const academicItems: RotaryDialItem[] = [
         {
           id: 'edu-btech',
           tag: 'UNDERGRADUATE',
@@ -1273,6 +1315,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             profile?.current_cgpa !== null && profile?.current_cgpa !== undefined
               ? `CGPA: ${profile.current_cgpa.toFixed(2)} / ${profile.cgpa_scale}`
               : profile?.current_semester || '2024 – 2028 Batch',
+          imageUrl: customization.assets.srmLogoUrl || undefined,
           internalRoute: '/academics',
           linkLabel: 'Academic Ledger',
         },
@@ -1282,6 +1325,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           subtitle: profile?.inter_year || '2024',
           title: `${profile?.inter_institution || 'Sr Junior College'} (${profile?.inter_board || 'BIEAP'})`,
           summary: `${profile?.inter_stream || 'Science'} · Score: ${profile?.inter_score || '94.90%'}`,
+          imageUrl: customization.assets.interLogoUrl || undefined,
         },
         {
           id: 'edu-school',
@@ -1289,17 +1333,19 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           subtitle: profile?.school_year || '2022',
           title: `${profile?.school_institution || 'Nri’s Indian Springs'} (${profile?.school_board || 'BSEAP'})`,
           summary: `Secondary School Completion · Score: ${profile?.school_score || '95.83%'}`,
+          imageUrl: customization.assets.schoolLogoUrl || undefined,
         },
-        ...cgpaHistory.map((g) => ({
+        ...cgpaHistory.map((g, idx) => ({
           id: `cgpa-${g.id}`,
           tag: g.semester_label,
           subtitle: g.recorded_date,
           title: `SGPA ${g.sgpa.toFixed(2)} · CGPA ${g.cgpa.toFixed(2)}`,
           summary: g.notes || 'Semester academic standing',
+          imageUrl: resolveSemesterLogo(g.semester_label, idx),
         })),
       ];
       setRotaryTarget({
-        title: slideId === 'experience' ? 'Experience & Academics' : 'Academics & Experience',
+        title: 'Academics',
         route: '/academics',
         items: academicItems,
       });
@@ -1835,14 +1881,12 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                 href={customization.links.githubUrl}
               />
               <ContactCorner
-                label="Kaggle"
-                icon={<PixelBitmapIcon src="/slide-icons/icon_contact_kaggle.png" size={48} color={contactIconColor} />}
+                label="LinkedIn"
+                icon={<LinkedInBrandIcon size={44} />}
                 position="top-right"
                 href={
-                  customization.links.kaggleUrl?.trim() ||
-                  (customization.links.websiteUrl?.includes('kaggle')
-                    ? customization.links.websiteUrl
-                    : 'https://www.kaggle.com')
+                  customization.links.linkedinUrl?.trim() ||
+                  'https://www.linkedin.com/in/karthikeya-ganugula/'
                 }
               />
               <ContactCorner
@@ -2078,6 +2122,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           startY: e.clientY,
           startScroll: window.scrollY,
           lastX: e.clientX,
+          lastY: e.clientY,
           lastTs: performance.now(),
           velPxPerSec: 0,
         };
@@ -2215,6 +2260,11 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           customization.colors.accentColor,
         ]}
       />
+
+      {/* Subtle Persistent Darkness if User Failed Oni Boss Fight */}
+      {bossFailedDark && !bossFightOpen && (
+        <div className="boss-failed-subtle-dark" aria-hidden="true" />
+      )}
 
       {/* Imperative Progressive Awakening Darkness + Full Spotlight Blackout Transition */}
       {!bossFightOpen && (
@@ -2358,7 +2408,14 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                   Resume
                 </h2>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <Link
+                  to="/resume"
+                  className="mono-pill-btn"
+                  onClick={() => setResumeModalOpen(false)}
+                >
+                  Preview
+                </Link>
                 {customization.assets.resumePdfUrl ? (
                   <a
                     href={customization.assets.resumePdfUrl}
@@ -2371,7 +2428,9 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                   <button
                     type="button"
                     className="mono-pill-btn primary"
-                    onClick={() => window.print()}
+                    onClick={() => {
+                      window.open('/resume?print=1', '_blank', 'noopener,noreferrer');
+                    }}
                   >
                     Download PDF
                   </button>
@@ -2423,6 +2482,14 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             ]}
             onVictory={() => {
               setDefeatedOni(true);
+              setBossFailedDark(false);
+              setBossBlackout(false);
+              if (darkVeilRef.current) darkVeilRef.current.style.opacity = '0';
+            }}
+            onDefeat={() => {
+              setBossFailedDark(true);
+              setBossBlackout(false);
+              if (darkVeilRef.current) darkVeilRef.current.style.opacity = '0';
             }}
             onExit={() => {
               setBossFightOpen(false);

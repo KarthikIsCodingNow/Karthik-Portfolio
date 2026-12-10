@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { PortfolioDataResponse, PublicResumePayload } from '../lib/types';
 
@@ -6,6 +6,7 @@ export function ResumePage() {
   const [publicResume, setPublicResume] = useState<PublicResumePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const autoPrintedRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -16,33 +17,19 @@ export function ResumePage() {
       })
       .then((payload) => {
         if (!active) return;
-        if (!payload.publicResume) {
-          setPublicResume(null);
-          return;
-        }
-        const rawSummary = payload.publicResume.summary_json as unknown;
-        let parsedSummary: PublicResumePayload['summary_json'] | null = null;
-        if (typeof rawSummary === 'string') {
-          try {
-            parsedSummary = JSON.parse(rawSummary) as PublicResumePayload['summary_json'];
-          } catch {
-            parsedSummary = null;
-          }
-        } else if (rawSummary && typeof rawSummary === 'object') {
-          parsedSummary = rawSummary as PublicResumePayload['summary_json'];
-        }
-        if (parsedSummary && !parsedSummary.profile && payload.profile) {
-          const customV2 = payload.customizationV2 ?? payload.customization;
+        const customV2 = payload.customizationV2 ?? payload.customization;
+        const buildLiveSummary = (): PublicResumePayload['summary_json'] | null => {
+          if (!payload.profile) return null;
           const cgpaText =
             payload.profile.current_cgpa !== null && payload.profile.current_cgpa !== undefined
               ? `${payload.profile.current_cgpa.toFixed(2)} / ${payload.profile.cgpa_scale}`
               : 'In Progress';
-          parsedSummary = {
+          return {
             projectCount: payload.projects.length,
             certCount: payload.certificates.length,
             cgpaText,
-            generatedAtIso: payload.publicResume.created_at,
-            generatedAt: payload.publicResume.created_at,
+            generatedAtIso: payload.publicResume?.created_at || new Date().toISOString(),
+            generatedAt: payload.publicResume?.created_at || new Date().toISOString(),
             profile: {
               fullName: payload.profile.full_name,
               email: payload.profile.email,
@@ -105,6 +92,36 @@ export function ResumePage() {
               credentialId: ce.credential_id,
             })),
           };
+        };
+
+        if (!payload.publicResume) {
+          const fallbackSummary = buildLiveSummary();
+          setPublicResume(
+            fallbackSummary
+              ? {
+                  id: 0,
+                  version_label: 'Live',
+                  created_date_label: new Date().toLocaleDateString(),
+                  summary_json: fallbackSummary,
+                  created_at: new Date().toISOString(),
+                }
+              : null
+          );
+          return;
+        }
+        const rawSummary = payload.publicResume.summary_json as unknown;
+        let parsedSummary: PublicResumePayload['summary_json'] | null = null;
+        if (typeof rawSummary === 'string') {
+          try {
+            parsedSummary = JSON.parse(rawSummary) as PublicResumePayload['summary_json'];
+          } catch {
+            parsedSummary = null;
+          }
+        } else if (rawSummary && typeof rawSummary === 'object') {
+          parsedSummary = rawSummary as PublicResumePayload['summary_json'];
+        }
+        if (!parsedSummary || !parsedSummary.profile) {
+          parsedSummary = buildLiveSummary();
         }
         setPublicResume(
           parsedSummary
@@ -123,6 +140,17 @@ export function ResumePage() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (loading || !publicResume || autoPrintedRef.current) return;
+    const shouldPrint = new URLSearchParams(window.location.search).get('print') === '1';
+    if (!shouldPrint) return;
+    autoPrintedRef.current = true;
+    const timer = window.setTimeout(() => {
+      window.print();
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [loading, publicResume]);
 
   if (loading) {
     return (
@@ -171,7 +199,7 @@ export function ResumePage() {
             SNAPSHOT {publicResume.version_label} · {publicResume.created_date_label}
           </span>
         </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
             type="button"
             className="mono-pill-btn primary"
@@ -179,6 +207,13 @@ export function ResumePage() {
           >
             Download PDF
           </button>
+          <a
+            href="/resume.tex"
+            download={`karthikeya-ganugula-resume-${publicResume.version_label}.tex`}
+            className="mono-pill-btn"
+          >
+            Download .tex
+          </a>
         </div>
       </div>
 

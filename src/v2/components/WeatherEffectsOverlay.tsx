@@ -1,6 +1,6 @@
 import { type MotionValue } from 'framer-motion';
 import { useEffect, useRef } from 'react';
-import { getHeroStickerCollider, getScreenBallsSnapshot } from '../lib/ballCursorBridge';
+import { getHeroStickerCollider } from '../lib/ballCursorBridge';
 import type { WeatherModeId } from '../shared/customization';
 
 interface WeatherEffectsOverlayProps {
@@ -270,7 +270,6 @@ export function WeatherEffectsOverlay({
           : 0;
 
       const totalWindX = ambientBreeze + slideWindX;
-      const screenBalls = getScreenBallsSnapshot();
       const pointerSpeed = Math.hypot(pointer.vx, pointer.vy);
       let settledCount = 0;
       for (let i = 0; i < particles.length; i++) {
@@ -327,30 +326,6 @@ export function WeatherEffectsOverlay({
                 p.vx += (dx / dist) * kick * 0.7 + pointer.vx * 0.14 * falloff;
                 p.vy -= kick * (p.settled ? 1.05 : 0.45) - pointer.vy * 0.08 * falloff;
                 p.rotSpeed += (Math.random() - 0.5) * 0.08 * falloff;
-                if (p.settled) {
-                  p.settled = false;
-                  p.settledAge = 0;
-                }
-              }
-            }
-
-            // Sphere collision / aerodynamic wake interaction
-            for (let bIdx = 0; bIdx < screenBalls.length; bIdx++) {
-              const ball = screenBalls[bIdx];
-              const dx = p.x - ball.x;
-              const dy = p.y - ball.y;
-              const reach = ball.r + p.size * 0.75 + 6;
-              if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
-              const dist = Math.hypot(dx, dy) || 1;
-              if (dist < reach) {
-                const overlap = reach - dist;
-                const nx = dx / dist;
-                const ny = dy / dist;
-                p.x += nx * Math.min(6, overlap * 0.55);
-                p.y += ny * Math.min(6, overlap * 0.55);
-                p.vx += nx * 1.15;
-                p.vy -= Math.max(0.9, Math.abs(ny) * 1.8);
-                p.rotSpeed += nx * 0.04;
                 if (p.settled) {
                   p.settled = false;
                   p.settledAge = 0;

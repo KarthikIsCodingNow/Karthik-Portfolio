@@ -183,6 +183,11 @@ export interface SiteCustomizationConfigV2 {
     tubLogoUrl: string;
     skillLogos: string[];
     bakedSkillLogos?: Record<string, string>;
+    experienceImageUrl?: string;
+    srmLogoUrl?: string;
+    interLogoUrl?: string;
+    schoolLogoUrl?: string;
+    semesterLogoUrls?: Record<string, string>;
   };
 }
 
@@ -307,6 +312,11 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     tubLogoUrl: '',
     skillLogos: [],
     bakedSkillLogos: {},
+    experienceImageUrl: '',
+    srmLogoUrl: '',
+    interLogoUrl: '',
+    schoolLogoUrl: '',
+    semesterLogoUrls: {},
   },
 };
 
@@ -521,6 +531,11 @@ export const customizationV2Schema = z.object({
     tubLogoUrl: safeAssetUrlSchema.default(''),
     skillLogos: z.array(safeAssetUrlSchema).max(24).default([]),
     bakedSkillLogos: z.record(z.string().trim().max(500), safeAssetUrlSchema).default({}),
+    experienceImageUrl: safeAssetUrlSchema.default(''),
+    srmLogoUrl: safeAssetUrlSchema.default(''),
+    interLogoUrl: safeAssetUrlSchema.default(''),
+    schoolLogoUrl: safeAssetUrlSchema.default(''),
+    semesterLogoUrls: z.record(z.string().trim().max(24), safeAssetUrlSchema).default({}),
   }),
 });
 

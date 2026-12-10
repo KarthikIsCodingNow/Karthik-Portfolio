@@ -287,6 +287,11 @@ export interface SiteCustomizationConfig {
     tubLogoUrl: string;
     skillLogos: string[];
     bakedSkillLogos?: Record<string, string>;
+    experienceImageUrl?: string;
+    srmLogoUrl?: string;
+    interLogoUrl?: string;
+    schoolLogoUrl?: string;
+    semesterLogoUrls?: Record<string, string>;
   };
 }
 
@@ -614,6 +619,11 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     tubLogoUrl: '',
     skillLogos: [],
     bakedSkillLogos: {},
+    experienceImageUrl: '',
+    srmLogoUrl: '',
+    interLogoUrl: '',
+    schoolLogoUrl: '',
+    semesterLogoUrls: {},
   },
 };
 

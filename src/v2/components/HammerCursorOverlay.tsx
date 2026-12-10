@@ -148,8 +148,51 @@ export function HammerCursorOverlay({
 
     let lastClientX = s.cursorX;
     let lastClientY = s.cursorY;
+    const touchDrag = {
+      down: false,
+      deliberate: false,
+      startX: 0,
+      startY: 0,
+    };
+
+    const launchHammerThrow = (cur: typeof stateRef.current, speed: number) => {
+      const len = Math.max(1, speed);
+      const launchSpd = Math.max(20, Math.min(34, len * 1.2));
+      const dirX = speed > 2 ? cur.vx / len : Math.cos(cur.theta - Math.PI / 2);
+      const dirY = speed > 2 ? cur.vy / len : Math.sin(cur.theta - Math.PI / 2);
+      cur.throwVx = dirX * launchSpd;
+      cur.throwVy = dirY * launchSpd - 6.5;
+      cur.throwX = cur.cursorX;
+      cur.throwY = cur.cursorY;
+      cur.spinAngleRad = cur.theta;
+      cur.spinVel = (cur.omega >= 0 ? 1 : -1) * Math.max(0.32, Math.abs(cur.omega) * 1.35);
+      const edgeLeft = cur.throwVx < 0;
+      const edgeTop = cur.throwVy < 0;
+      cur.exitEdgeX = edgeLeft ? -60 : window.innerWidth + 60;
+      cur.exitEdgeY = edgeTop ? -60 : window.innerHeight + 60;
+      cur.throwPhase = 'flying-out';
+      hammerRuntime.thrownOut = true;
+    };
 
     const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        if (!touchDrag.down) return;
+        const movedDist = Math.hypot(e.clientX - touchDrag.startX, e.clientY - touchDrag.startY);
+        if (!touchDrag.deliberate) {
+          if (movedDist < 10) return;
+          touchDrag.deliberate = true;
+          lastClientX = e.clientX;
+          lastClientY = e.clientY;
+        }
+        if (!s.seenMove) {
+          s.seenMove = true;
+          setVisible(true);
+        }
+        s.cursorX = e.clientX;
+        s.cursorY = e.clientY;
+        return;
+      }
+
       if (!s.seenMove) {
         s.seenMove = true;
         lastClientX = e.clientX;
@@ -161,6 +204,27 @@ export function HammerCursorOverlay({
     };
 
     const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        touchDrag.down = true;
+        touchDrag.deliberate = false;
+        touchDrag.startX = e.clientX;
+        touchDrag.startY = e.clientY;
+        if (!s.seenMove) {
+          s.seenMove = true;
+          s.cursorX = e.clientX;
+          s.cursorY = e.clientY;
+          lastClientX = e.clientX;
+          lastClientY = e.clientY;
+          setVisible(true);
+        }
+        if (s.throwPhase !== 'attached') return;
+        s.smashTimer = 18;
+        s.omega += 0.16;
+        s.elevVel = 0.08;
+        hammerRuntime.smashing = true;
+        return;
+      }
+
       if (!s.seenMove) {
         s.seenMove = true;
         setVisible(true);
@@ -176,17 +240,17 @@ export function HammerCursorOverlay({
       hammerRuntime.smashing = true;
     };
 
-    const onTouchSync = (e: TouchEvent) => {
-      const t = e.touches[0];
-      if (!t) return;
-      if (!s.seenMove) {
-        s.seenMove = true;
-        lastClientX = t.clientX;
-        lastClientY = t.clientY;
-        setVisible(true);
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      const wasDeliberate = touchDrag.deliberate;
+      touchDrag.down = false;
+      touchDrag.deliberate = false;
+      if (wasDeliberate && s.throwPhase === 'attached') {
+        const speed = Math.hypot(s.vx, s.vy);
+        if (speed > 26 || s.wiggleEnergy > 7.5) {
+          launchHammerThrow(s, speed);
+        }
       }
-      s.cursorX = t.clientX;
-      s.cursorY = t.clientY;
     };
 
     const onKey = (e: KeyboardEvent) => {
@@ -197,8 +261,8 @@ export function HammerCursorOverlay({
 
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerdown', onDown, { passive: true });
-    window.addEventListener('touchstart', onTouchSync, { passive: true });
-    window.addEventListener('touchmove', onTouchSync, { passive: true });
+    window.addEventListener('pointerup', onUp, { passive: true });
+    window.addEventListener('pointercancel', onUp, { passive: true });
     window.addEventListener('keydown', onKey);
 
     let rafId = 0;
@@ -378,8 +442,8 @@ export function HammerCursorOverlay({
       hammerRuntime.thrownOut = false;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('touchstart', onTouchSync);
-      window.removeEventListener('touchmove', onTouchSync);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
       window.removeEventListener('keydown', onKey);
     };
   }, [active, variant, onUnequip]);

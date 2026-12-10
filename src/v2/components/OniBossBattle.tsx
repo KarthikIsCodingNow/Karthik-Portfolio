@@ -1,5 +1,4 @@
 import { motion } from 'framer-motion';
-import { RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { hammerRuntime } from '../lib/ballCursorBridge';
 import { buildProceduralFallbackSprite, loadProcessedBossSprite, type ProcessedSprite } from '../lib/bossSprites';
@@ -7,6 +6,7 @@ import { buildProceduralFallbackSprite, loadProcessedBossSprite, type ProcessedS
 interface OniBossBattleProps {
   onExit: () => void;
   onVictory?: () => void;
+  onDefeat?: () => void;
   celebrationPalette?: string[];
 }
 
@@ -93,6 +93,7 @@ function sampleSpriteAshCells(
 export function OniBossBattle({
   onExit,
   onVictory,
+  onDefeat,
   celebrationPalette = ['#ffff02', '#ff6100', '#056ff7', '#ff2a43', '#ffffff'],
 }: OniBossBattleProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -100,6 +101,7 @@ export function OniBossBattle({
   const [hearts, setHearts] = useState(5);
   const [bossHp, setBossHp] = useState(100);
   const [hurtFlash, setHurtFlash] = useState(false);
+  const [bossHurtShake, setBossHurtShake] = useState(false);
   const [heartUrls, setHeartUrls] = useState<{ full: string; empty: string }>({
     full: SPRITE_URLS.heartFull,
     empty: SPRITE_URLS.heartEmpty,
@@ -107,9 +109,11 @@ export function OniBossBattle({
 
   const onExitRef = useRef(onExit);
   const onVictoryRef = useRef(onVictory);
+  const onDefeatRef = useRef(onDefeat);
   const paletteRef = useRef(celebrationPalette);
   onExitRef.current = onExit;
   onVictoryRef.current = onVictory;
+  onDefeatRef.current = onDefeat;
   paletteRef.current = celebrationPalette;
 
   const spritesRef = useRef<SpritePack | null>(null);
@@ -198,31 +202,7 @@ export function OniBossBattle({
     };
   }, []);
 
-  const handleRetry = () => {
-    const g = gameRef.current;
-    g.phase = 'descend';
-    g.descendT = 0;
-    g.angerT = 0;
-    g.dyingT = 0;
-    g.celebrationT = 0;
-    g.defeatedT = 0;
-    g.hearts = 5;
-    g.bossHp = 100;
-    g.bossX = window.innerWidth / 2;
-    g.bossY = -150;
-    g.bossSprite = 'default';
-    g.bossSpriteTimer = 0;
-    g.fireCooldown = 55;
-    g.bossShake = 0;
-    g.clangCooldown = 0;
-    g.orbs = [];
-    g.particles = [];
-    g.evapCells = [];
-    g.evapPrepared = false;
-    setHearts(5);
-    setBossHp(100);
-    setPhase('descend');
-  };
+  const exitedRef = useRef(false);
 
   // NOTE: Empty dependency array ensures prop updates never tear down the active boss fight canvas
   useEffect(() => {
@@ -282,9 +262,9 @@ export function OniBossBattle({
       ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, width, height);
 
-      // During celebration, slowly fade out dark backdrop to reveal the bright portfolio beneath!
+      // During celebration, fade out dark backdrop cleanly to reveal the portfolio beneath
       if (g.phase === 'celebration') {
-        const liftProgress = Math.min(1, g.celebrationT / 155);
+        const liftProgress = Math.min(1, g.celebrationT / 92);
         const smoothLift = liftProgress * liftProgress * (3 - 2 * liftProgress);
         const darkAlpha = Math.max(0, 1 - smoothLift);
         if (darkAlpha > 0.005) {
@@ -292,7 +272,7 @@ export function OniBossBattle({
           ctx.fillRect(0, 0, width, height);
         }
       } else {
-        ctx.fillStyle = g.phase === 'defeated' ? '#04050d' : '#060609';
+        ctx.fillStyle = '#060609';
         ctx.fillRect(0, 0, width, height);
       }
 
@@ -471,31 +451,12 @@ export function OniBossBattle({
             gravity: 0.01,
           });
         }
-        if (g.celebrationT >= 188) {
-          onExitRef.current();
+        if (g.celebrationT >= 118) {
+          if (!exitedRef.current) {
+            exitedRef.current = true;
+            onExitRef.current();
+          }
           return;
-        }
-      }
-
-      // PHASE 5: Sad Rain Defeat Atmosphere when 5 orbs pass
-      else if (g.phase === 'defeated') {
-        g.defeatedT += 1;
-        g.bossSprite = 'default';
-        g.bossX = width / 2;
-        g.bossY = restY + Math.sin(g.defeatedT * 0.03) * 5;
-        // Sad pixel rain streaks falling steadily
-        for (let r = 0; r < 2; r++) {
-          g.particles.push({
-            x: Math.random() * width,
-            y: -16,
-            vx: -0.6,
-            vy: 8.5 + Math.random() * 4,
-            w: 2,
-            h: 14,
-            color: r % 2 === 0 ? '#60a5fa' : '#3b82f6',
-            alpha: 0.48,
-            gravity: 0,
-          });
         }
       }
 
@@ -550,6 +511,8 @@ export function OniBossBattle({
             g.bossSpriteTimer = 24;
             g.bossShake = 14;
             setBossHp(g.bossHp);
+            setBossHurtShake(true);
+            window.setTimeout(() => setBossHurtShake(false), 240);
 
             if (g.bossHp <= 0) {
               g.bossShake = 0;
@@ -573,10 +536,13 @@ export function OniBossBattle({
           spawnPixelBurst(orb.x, height - 10, ['#ff2a43', '#7f1d1d'], 14, 3, 7, 0.18);
 
           if (g.hearts <= 0) {
-            g.phase = 'defeated';
-            g.defeatedT = 0;
             g.orbs = [];
-            setPhase('defeated');
+            if (!exitedRef.current) {
+              exitedRef.current = true;
+              onDefeatRef.current?.();
+              onExitRef.current();
+            }
+            return;
           }
         }
       }
@@ -729,11 +695,11 @@ export function OniBossBattle({
 
   return (
     <motion.div
-      className={`bossfight-overlay ${hurtFlash ? 'hurt-flash' : ''}`}
+      className={`bossfight-overlay ${hurtFlash ? 'hurt-flash shake-player' : ''} ${bossHurtShake ? 'shake-boss' : ''}`}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.45 }}
+      transition={{ duration: 0.35 }}
     >
       <canvas
         ref={canvasRef}
@@ -794,30 +760,6 @@ export function OniBossBattle({
         </div>
       )}
 
-      {/* Sad Defeat Overlay — Must defeat Oni to return */}
-      {phase === 'defeated' && (
-        <div className="bossfight-dialog-backdrop">
-          <motion.div
-            className="bossfight-theme-dialog sad"
-            initial={{ scale: 0.94, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-          >
-            <span className="bossfight-dialog-kicker">DEFEAT</span>
-            <h2 className="bossfight-dialog-title">FALLEN IN THE DARK</h2>
-            <p className="bossfight-dialog-sub">
-              Five cursed orbs slipped past your guard. Only defeating the Oni lifts the spell.
-            </p>
-            <button
-              type="button"
-              className="bossfight-retry-btn"
-              onClick={handleRetry}
-            >
-              <RotateCcw size={15} />
-              <span>Try Again</span>
-            </button>
-          </motion.div>
-        </div>
-      )}
     </motion.div>
   );
 }
