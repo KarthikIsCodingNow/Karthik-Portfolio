@@ -2629,7 +2629,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
               <div className="vm-field-group">
                 <label htmlFor="cert-logo" className="vm-field-label">
-                  SMALL ISSUER / COURSE LOGO IMAGE (PNG/JPG/WEBP, OPTIONAL, MAX 4 MB)
+                  CERTIFICATE PREVIEW / ISSUER LOGO IMAGE (PNG/JPG/WEBP, OPTIONAL, MAX 4 MB)
                 </label>
                 <ClipboardFileZone
                   accept=".png,.jpg,.jpeg,.webp"

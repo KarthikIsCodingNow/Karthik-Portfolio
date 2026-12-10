@@ -121,7 +121,17 @@ function DialHingedCard({
           <h4 className="playing-card-title">{item.title}</h4>
         </div>
 
-        <div className="playing-card-media">
+        <div
+          className="playing-card-media"
+          onClick={(e) => {
+            if (isActive && item.pdfUrl) {
+              e.stopPropagation();
+              window.open(item.pdfUrl, '_blank', 'noopener,noreferrer');
+            }
+          }}
+          style={isActive && item.pdfUrl ? { cursor: 'pointer' } : undefined}
+          title={isActive && item.pdfUrl ? 'Open PDF' : undefined}
+        >
           {item.imageUrl ? (
             <img src={item.imageUrl} alt={item.title} draggable={false} />
           ) : (
@@ -661,7 +671,20 @@ export function RotaryDialModal({
 
               <div className="card-16x9-media">
                 {expandedItem.imageUrl ? (
-                  <img src={expandedItem.imageUrl} alt={expandedItem.title} />
+                  expandedItem.pdfUrl ? (
+                    <a
+                      href={expandedItem.pdfUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="card-16x9-media-link"
+                      title="Open certificate PDF"
+                      aria-label={`Open ${expandedItem.title} PDF`}
+                    >
+                      <img src={expandedItem.imageUrl} alt={expandedItem.title} />
+                    </a>
+                  ) : (
+                    <img src={expandedItem.imageUrl} alt={expandedItem.title} />
+                  )
                 ) : (
                   <div className="card-16x9-fallback">
                     <span className="mono">{expandedItem.tag}</span>

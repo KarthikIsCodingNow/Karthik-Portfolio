@@ -1247,6 +1247,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           chips: c.skills.split(',').map((s) => s.trim()).filter(Boolean),
           linkUrl: c.credential_url || undefined,
           linkLabel: 'Verify Credential',
+          imageUrl: c.logo_name ? `/media/logos/${c.logo_name}` : undefined,
           pdfUrl: c.file_name ? `/media/certificates/${c.file_name}` : undefined,
         })),
       });

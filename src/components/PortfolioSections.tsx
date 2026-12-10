@@ -1096,13 +1096,29 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                       </div>
                       {logoSrc || fileHref || hasLink ? (
                         <div className="vm-card-media-col vm-card-media-col-cert">
-                          {logoSrc && (
-                            <img
-                              src={logoSrc}
-                              alt={`${cert.issuer} logo`}
-                              className="vm-cert-logo"
-                            />
-                          )}
+                          {logoSrc &&
+                            (fileHref ? (
+                              <a
+                                href={fileHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="vm-cert-preview-link"
+                                aria-label={`Open ${cert.title} PDF`}
+                                title={`Open ${cert.title} PDF`}
+                              >
+                                <img
+                                  src={logoSrc}
+                                  alt={`${cert.title} preview`}
+                                  className="vm-cert-preview-img"
+                                />
+                              </a>
+                            ) : (
+                              <img
+                                src={logoSrc}
+                                alt={`${cert.title} preview`}
+                                className="vm-cert-preview-img"
+                              />
+                            ))}
                           <div className="vm-cert-media-actions">
                             {fileHref && (
                               <a

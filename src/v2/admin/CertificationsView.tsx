@@ -189,7 +189,7 @@ export function CertificationsView({ certificates, onRefresh, onFeedback }: Cert
             )}
           </div>
           <div className="admin-field">
-            <label>Issuer Logo (PNG / JPG / WebP, max 4MB)</label>
+            <label>Preview Image / Issuer Logo (PNG / JPG / WebP, max 4MB)</label>
             <ClipboardFileZone
               accept="image/png,image/jpeg,image/webp"
               onFiles={(files) => {

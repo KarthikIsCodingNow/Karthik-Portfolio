@@ -62,14 +62,32 @@ export function CredentialsPage() {
                       {cert.credential_id ? ` · ${cert.credential_id}` : ''}
                     </div>
                   </div>
-                  {cert.logo_name && (
-                    <img
-                      src={`/media/logos/${cert.logo_name}`}
-                      alt={`${cert.issuer} logo`}
-                      className="issuer-logo-img"
-                    />
-                  )}
                 </div>
+
+                {cert.logo_name &&
+                  (cert.file_name ? (
+                    <button
+                      type="button"
+                      className="cert-preview-btn"
+                      onClick={() => setLightbox(cert)}
+                      aria-label={`Open ${cert.title} PDF`}
+                      title="Click to open certificate PDF"
+                    >
+                      <img
+                        src={`/media/logos/${cert.logo_name}`}
+                        alt={`${cert.title} preview`}
+                        className="cert-preview-img"
+                      />
+                    </button>
+                  ) : (
+                    <div className="cert-preview-btn" style={{ cursor: 'default' }}>
+                      <img
+                        src={`/media/logos/${cert.logo_name}`}
+                        alt={`${cert.title} preview`}
+                        className="cert-preview-img"
+                      />
+                    </div>
+                  ))}
 
                 {cert.description && (
                   <p style={{ margin: 0, color: 'var(--gray11)', fontSize: '0.94rem', lineHeight: 1.55 }}>
@@ -133,14 +151,24 @@ export function CredentialsPage() {
                 </span>
                 <h3 style={{ margin: '4px 0 0', fontSize: '1.3rem' }}>{lightbox.title}</h3>
               </div>
-              <button
-                type="button"
-                className="modal-close-circle"
-                aria-label="Close document"
-                onClick={() => setLightbox(null)}
-              >
-                ×
-              </button>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <a
+                  href={`/media/certificates/${lightbox.file_name}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mono-pill-btn"
+                >
+                  Open Tab ↗
+                </a>
+                <button
+                  type="button"
+                  className="modal-close-circle"
+                  aria-label="Close document"
+                  onClick={() => setLightbox(null)}
+                >
+                  ×
+                </button>
+              </div>
             </div>
             {lightbox.file_mime === 'application/pdf' ? (
               <iframe

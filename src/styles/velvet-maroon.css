@@ -1215,6 +1215,32 @@ html.portfolio-v1 body {
   cursor: default;
 }
 
+.vm-cert-preview-link {
+  display: block;
+  padding: 0;
+  border: var(--border-w) solid var(--cream-35);
+  border-radius: var(--radius-card);
+  corner-shape: squircle;
+  overflow: hidden;
+  background-color: var(--alabaster);
+  cursor: pointer;
+  transition: transform 180ms ease, border-color 180ms ease;
+}
+
+.vm-cert-preview-link:hover,
+.vm-cert-preview-link:focus-visible {
+  transform: scale(1.03);
+  border-color: var(--accent);
+}
+
+.vm-cert-preview-img {
+  display: block;
+  width: clamp(148px, 16vw, 206px);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background-color: var(--alabaster);
+}
+
 .vm-cert-media-actions {
   display: flex;
   flex-direction: column;
