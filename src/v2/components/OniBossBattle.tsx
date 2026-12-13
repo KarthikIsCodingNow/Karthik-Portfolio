@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { hammerRuntime } from '../lib/ballCursorBridge';
 import { buildProceduralFallbackSprite, loadProcessedBossSprite, type ProcessedSprite } from '../lib/bossSprites';
+import { playImpactHit, playSuccessChime } from '../../utils/soundHaptics';
 
 interface OniBossBattleProps {
   onExit: () => void;
@@ -512,6 +513,7 @@ export function OniBossBattle({
             g.bossShake = 14;
             setBossHp(g.bossHp);
             setBossHurtShake(true);
+            playImpactHit(true, true);
             window.setTimeout(() => setBossHurtShake(false), 240);
 
             if (g.bossHp <= 0) {
@@ -659,6 +661,7 @@ export function OniBossBattle({
         g.phase = 'celebration';
         g.celebrationT = 0;
         setPhase('celebration');
+        playSuccessChime(true);
         onVictoryRef.current?.();
       }
 

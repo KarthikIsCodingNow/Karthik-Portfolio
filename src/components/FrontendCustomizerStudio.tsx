@@ -996,6 +996,105 @@ export const FrontendCustomizerStudio: React.FC<
                           </ClipboardFileZone>
                         </div>
                       )}
+                      {field.key === 'heroPortraitUrl' && Boolean(draft.heroPortraitUrl) && (
+                        <div
+                          style={{
+                            marginTop: '14px',
+                            padding: '12px',
+                            border: '1px solid rgba(56, 11, 18, 0.2)',
+                            borderRadius: '10px',
+                            background: 'rgba(255,255,255,0.65)',
+                            display: 'flex',
+                            gap: '14px',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: 72,
+                              height: 72,
+                              borderRadius: '9999px',
+                              border: '2px solid #380B12',
+                              background: '#380B12',
+                              overflow: 'hidden',
+                              position: 'relative',
+                              flexShrink: 0,
+                            }}
+                            title="Top-right scrolled profile circle preview"
+                          >
+                            <img
+                              src={draft.heroPortraitUrl}
+                              alt="Docked profile circle preview"
+                              style={{
+                                position: 'absolute',
+                                inset: 0,
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'cover',
+                                objectPosition: 'top center',
+                                transformOrigin: 'center top',
+                                transform: `translate(${draft.dockedPortraitOffsetX ?? 0}%, ${draft.dockedPortraitOffsetY ?? 12}%) scale(${draft.dockedPortraitScale ?? 1.45})`,
+                              }}
+                            />
+                          </div>
+                          <div style={{ flex: '1 1 220px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <span className="font-mono-meta" style={{ fontSize: '10px', fontWeight: 700 }}>
+                                TOP-RIGHT PROFILE CIRCLE CROP
+                              </span>
+                              <button
+                                type="button"
+                                className="vm-filter-pill"
+                                style={{ padding: '2px 8px', fontSize: '10px' }}
+                                onClick={() => {
+                                  updateField('dockedPortraitOffsetX', 0);
+                                  updateField('dockedPortraitOffsetY', 12);
+                                  updateField('dockedPortraitScale', 1.45);
+                                }}
+                              >
+                                RESET
+                              </button>
+                            </div>
+                            <label style={{ fontSize: '11px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span style={{ width: 46 }}>X ({draft.dockedPortraitOffsetX ?? 0}%)</span>
+                              <input
+                                type="range"
+                                min={-60}
+                                max={60}
+                                step={1}
+                                value={draft.dockedPortraitOffsetX ?? 0}
+                                onChange={(e) => updateField('dockedPortraitOffsetX', Number(e.target.value))}
+                                style={{ flex: 1 }}
+                              />
+                            </label>
+                            <label style={{ fontSize: '11px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span style={{ width: 46 }}>Y ({draft.dockedPortraitOffsetY ?? 12}%)</span>
+                              <input
+                                type="range"
+                                min={-60}
+                                max={60}
+                                step={1}
+                                value={draft.dockedPortraitOffsetY ?? 12}
+                                onChange={(e) => updateField('dockedPortraitOffsetY', Number(e.target.value))}
+                                style={{ flex: 1 }}
+                              />
+                            </label>
+                            <label style={{ fontSize: '11px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span style={{ width: 46 }}>Zoom ({(draft.dockedPortraitScale ?? 1.45).toFixed(2)}×)</span>
+                              <input
+                                type="range"
+                                min={0.6}
+                                max={2.8}
+                                step={0.05}
+                                value={draft.dockedPortraitScale ?? 1.45}
+                                onChange={(e) => updateField('dockedPortraitScale', Number(e.target.value))}
+                                style={{ flex: 1 }}
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      )}
                     </>
                   )}
 

@@ -11,16 +11,40 @@ export type ThemePresetId =
   | 'crimson-mono'
   | 'bone-navy-lemon'
   | 'charcoal-cherry'
-  | 'sage-olive';
+  | 'sage-olive'
+  | 'midnight-indigo'
+  | 'emerald-noir'
+  | 'cyber-cobalt'
+  | 'sunset-terracotta'
+  | 'nordic-slate'
+  | 'obsidian-gold';
 
 export type WeatherModeId = 'fall' | 'snow' | 'rain' | 'cherry-blossom' | 'fireflies';
 
-export type DisplayFontId = 'plus-jakarta' | 'instrument-serif' | 'space-mono' | 'jetbrains-mono';
-export type MonoFontId = 'jetbrains-mono' | 'space-mono';
+export type DisplayFontId =
+  | 'plus-jakarta'
+  | 'instrument-serif'
+  | 'inter'
+  | 'cormorant-garamond'
+  | 'archivo-black'
+  | 'space-mono'
+  | 'jetbrains-mono';
+export type MonoFontId = 'jetbrains-mono' | 'space-mono' | 'ibm-plex-mono';
 export type BossFontId = 'site-display' | 'site-mono' | 'instrument-serif' | 'space-mono';
-export type TubLogoFontId = 'sf-rounded' | 'plus-jakarta' | 'instrument-serif' | 'space-mono' | 'jetbrains-mono';
+export type TubLogoFontId =
+  | 'sf-rounded'
+  | 'plus-jakarta'
+  | 'instrument-serif'
+  | 'inter'
+  | 'cormorant-garamond'
+  | 'archivo-black'
+  | 'space-mono'
+  | 'jetbrains-mono'
+  | 'ibm-plex-mono';
 export type SpheresPhysicsMode = 'magnet' | 'ballpit' | 'pogo';
 export type SpheresRenderStyle = '3d' | '2d';
+export type ObjectListMode = 'flat-circle' | 'cylinder' | 'list';
+export type PortraitOutlineStyle = 'none' | 'thin' | 'bold' | 'glow';
 
 export type BuiltinSlideId =
   | 'bio'
@@ -275,6 +299,10 @@ export interface SiteCustomizationConfig {
     weatherGlowIntensity: number;
     weatherAmbientGlow: boolean;
     adaptiveImageRatio?: boolean;
+    enableTubGyro?: boolean;
+    portraitOutline?: PortraitOutlineStyle;
+    portraitOutlineColor?: string;
+    objectListMode?: ObjectListMode;
   };
   assets: {
     portraitUrl: string;
@@ -509,6 +537,102 @@ export const THEME_PRESETS: Record<
       tubColor: '#1a261b',
     },
   },
+  'midnight-indigo': {
+    label: 'Midnight Indigo',
+    description: 'Deep #0B0F1A indigo canvas, #121829 cards, crisp #E8EEF9 ink, and electric #6366F1 indigo.',
+    colors: {
+      bgColor: '#0b0f1a',
+      surfaceColor: '#121829',
+      inkColor: '#e8eef9',
+      mutedInkColor: '#94a3b8',
+      borderColor: '#232c43',
+      accentColor: '#6366f1',
+      ballPrimaryColor: '#818cf8',
+      ballSecondaryColor: '#38bdf8',
+      ballAccentColor: '#f472b6',
+      tubColor: '#070a12',
+    },
+  },
+  'emerald-noir': {
+    label: 'Emerald Noir',
+    description: 'Dark obsidian #0C1210 canvas, #131C19 sheets, mint-white ink, and #10B981 emerald accents.',
+    colors: {
+      bgColor: '#0c1210',
+      surfaceColor: '#131c19',
+      inkColor: '#e6f4ef',
+      mutedInkColor: '#8aa39b',
+      borderColor: '#22332d',
+      accentColor: '#10b981',
+      ballPrimaryColor: '#34d399',
+      ballSecondaryColor: '#059669',
+      ballAccentColor: '#fbbf24',
+      tubColor: '#071410',
+    },
+  },
+  'cyber-cobalt': {
+    label: 'Cyber Cobalt',
+    description: 'Clean #EBF1F8 paper, #FFFFFF sheets, deep #0F172A ink, and vivid #0055FF cobalt.',
+    colors: {
+      bgColor: '#ebf1f8',
+      surfaceColor: '#ffffff',
+      inkColor: '#0f172a',
+      mutedInkColor: '#475569',
+      borderColor: '#cbd5e1',
+      accentColor: '#0055ff',
+      ballPrimaryColor: '#0055ff',
+      ballSecondaryColor: '#0ea5e9',
+      ballAccentColor: '#f97316',
+      tubColor: '#0b193d',
+    },
+  },
+  'sunset-terracotta': {
+    label: 'Sunset Terracotta',
+    description: 'Warm #F6EDE7 sand canvas, #FFFDFB sheets, espresso #2C1810 ink, and #D95338 terracotta.',
+    colors: {
+      bgColor: '#f6ede7',
+      surfaceColor: '#fffdfb',
+      inkColor: '#2c1810',
+      mutedInkColor: '#7a5c50',
+      borderColor: '#e4d3c8',
+      accentColor: '#d95338',
+      ballPrimaryColor: '#d95338',
+      ballSecondaryColor: '#e09f3e',
+      ballAccentColor: '#9e2a2b',
+      tubColor: '#3a1a12',
+    },
+  },
+  'nordic-slate': {
+    label: 'Nordic Slate',
+    description: 'Cool #E4E8EC mist canvas, #F8FAFC sheets, #1E293B slate ink, and #0284C7 ice blue.',
+    colors: {
+      bgColor: '#e4e8ec',
+      surfaceColor: '#f8fafc',
+      inkColor: '#1e293b',
+      mutedInkColor: '#64748b',
+      borderColor: '#cbd5e1',
+      accentColor: '#0284c7',
+      ballPrimaryColor: '#0284c7',
+      ballSecondaryColor: '#334155',
+      ballAccentColor: '#0d9488',
+      tubColor: '#0f172a',
+    },
+  },
+  'obsidian-gold': {
+    label: 'Obsidian & Gold',
+    description: 'Velvet #111113 dark canvas, #1A1A1E cards, warm ivory #F5F2EB ink, and #EAB308 gold.',
+    colors: {
+      bgColor: '#111113',
+      surfaceColor: '#1a1a1e',
+      inkColor: '#f5f2eb',
+      mutedInkColor: '#9c968b',
+      borderColor: '#2c2c33',
+      accentColor: '#eab308',
+      ballPrimaryColor: '#eab308',
+      ballSecondaryColor: '#f59e0b',
+      ballAccentColor: '#ef4444',
+      tubColor: '#09090b',
+    },
+  },
 };
 
 export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
@@ -609,6 +733,10 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     weatherGlowIntensity: 1.2,
     weatherAmbientGlow: true,
     adaptiveImageRatio: true,
+    enableTubGyro: true,
+    portraitOutline: 'thin',
+    portraitOutlineColor: '',
+    objectListMode: 'flat-circle',
   },
   assets: {
     portraitUrl: '',
@@ -909,7 +1037,10 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     previewKind: 'font-display',
     options: [
       { value: 'plus-jakarta', label: 'Plus Jakarta Sans (Modern Neo-Grotesque)' },
+      { value: 'inter', label: 'Inter (Clean Swiss UI)' },
       { value: 'instrument-serif', label: 'Instrument Serif (Editorial Condensed)' },
+      { value: 'cormorant-garamond', label: 'Cormorant Garamond (Classic Literary Serif)' },
+      { value: 'archivo-black', label: 'Archivo Black (Heavy Brutalist Display)' },
       { value: 'space-mono', label: 'Space Mono (Geometric Brutalist)' },
       { value: 'jetbrains-mono', label: 'JetBrains Mono (Technical Grid)' },
     ],
@@ -926,6 +1057,7 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     options: [
       { value: 'jetbrains-mono', label: 'JetBrains Mono' },
       { value: 'space-mono', label: 'Space Mono (Retro Geometric)' },
+      { value: 'ibm-plex-mono', label: 'IBM Plex Mono (Precision Engineering)' },
     ],
     keywords: ['mono', 'monospace', 'code font', 'jetbrains', 'labels'],
   },
@@ -1189,6 +1321,57 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     control: 'toggle',
     keywords: ['image', 'aspect', 'ratio', 'adaptive', 'crop', 'cutoff', 'fit', 'contain'],
     previewKind: 'minimap',
+  },
+  {
+    id: 'enableTubGyro',
+    category: 'layout',
+    label: 'Intro Tub Gyroscope (Mobile)',
+    description: 'Use device tilt/gyroscope for the landing page 3D tub of balls only (disabled on main site for 60fps).',
+    path: 'layout.enableTubGyro',
+    control: 'toggle',
+    keywords: ['gyro', 'gyroscope', 'tilt', 'mobile', 'tub', 'balls', 'sensor'],
+    previewKind: 'tub-3d',
+  },
+  {
+    id: 'objectListMode',
+    category: 'turntable',
+    label: 'Object List Display Mode',
+    description: 'Choose between Flat Circle dial, 3D Standing Polygon Cylinder carousel, or clean List view for Projects, Credentials & Academics.',
+    path: 'layout.objectListMode',
+    control: 'select',
+    previewKind: 'turntable-order',
+    options: [
+      { value: 'flat-circle', label: 'Flat Circle Dial (Classic)' },
+      { value: 'cylinder', label: '3D Standing Polygon Cylinder' },
+      { value: 'list', label: 'Clean List View' },
+    ],
+    keywords: ['dial', 'carousel', 'cylinder', 'polygon', 'circle', 'list', 'modal', 'certificates', 'projects'],
+  },
+  {
+    id: 'portraitOutline',
+    category: 'media',
+    label: 'Hero PNG Portrait Outline',
+    description: 'Add a clean customizable border/outline around the V2 PNG hero sticker.',
+    path: 'layout.portraitOutline',
+    control: 'select',
+    previewKind: 'asset',
+    options: [
+      { value: 'none', label: 'No Outline' },
+      { value: 'thin', label: 'Crisp Thin Outline (2px)' },
+      { value: 'bold', label: 'Bold Sticker Outline (4px)' },
+      { value: 'glow', label: 'Neon Accent Glow' },
+    ],
+    keywords: ['portrait', 'hero', 'sticker', 'outline', 'border', 'png', 'glow'],
+  },
+  {
+    id: 'portraitOutlineColor',
+    category: 'media',
+    label: 'Hero Portrait Outline Color',
+    description: 'Custom hex color for the PNG hero portrait outline (leave default or pick accent/ink).',
+    path: 'layout.portraitOutlineColor',
+    control: 'color',
+    previewKind: 'color-accent',
+    keywords: ['portrait', 'outline', 'border', 'color', 'sticker'],
   },
   {
     id: 'showGridCrosshairs',

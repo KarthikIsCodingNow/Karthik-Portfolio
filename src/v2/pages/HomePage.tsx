@@ -40,9 +40,12 @@ import {
 } from '../lib/ballCursorBridge';
 import { ensureIconContrast } from '../lib/contrastColor';
 import { applyCustomizationTokens, DEFAULT_SITE_CUSTOMIZATION } from '../lib/customization';
+import { hammerRuntime } from '../lib/ballCursorBridge';
 import { applyMagneticDetent1D, applyRubberBand } from '../lib/physicalResistance';
 import type { PortfolioDataResponse } from '../lib/types';
 import { ResumeSheetPreview } from '../../components/ResumeSheetPreview';
+import { PortfolioLoaderScreen } from '../../components/PortfolioLoaderScreen';
+import { playUiClick, playUiPop } from '../../utils/soundHaptics';
 
 const SCROLL_PER_STEP = 744;
 
@@ -423,6 +426,8 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const isPreview = Boolean(previewProps);
   const [data, setData] = useState<PortfolioDataResponse | null>(() => previewProps?.data ?? null);
   const [loading, setLoading] = useState(!previewProps);
+  const [fontsReady, setFontsReady] = useState(isPreview);
+  const [loaderDone, setLoaderDone] = useState(isPreview);
   const [cancelAnimation, setCancelAnimation] = useState(false);
   const [maxScroll, setMaxScroll] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -1141,6 +1146,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
   const handleFocusFrame = (slotIndex: number) => {
     if (performance.now() - lastDragEndedAtRef.current < 240) return;
+    playUiClick(customization.layout.enableUiSound);
     const clampedIdx = Math.max(0, Math.min(totalFrames - 1, slotIndex));
     if (isPreview) {
       const ratio = totalFrames > 1 ? clampedIdx / (totalFrames - 1) : 0;
@@ -1223,6 +1229,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
   const openRotaryForSection = (slideId: SlideId) => {
     if (performance.now() - lastDragEndedAtRef.current < 240) return;
+    playUiPop(customization.layout.enableUiSound);
     if (slideId === 'projects') {
       setRotaryTarget({
         title: customization.copy.projectsEyebrow || 'Projects',
@@ -1409,13 +1416,23 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     profile?.institution,
   ]);
 
-  if (loading) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
-        <span className="mono">LOADING TURNTABLE GALLERY...</span>
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (isPreview) return;
+    let alive = true;
+    const waitFonts =
+      typeof document !== 'undefined' && document.fonts?.ready
+        ? document.fonts.ready
+        : Promise.resolve();
+    void waitFonts.then(() => {
+      if (alive) setFontsReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isPreview]);
+
+  const showFullscreenLoader = !isPreview && !loaderDone;
+  const loaderReady = !loading && fontsReady;
 
   const renderSlideById = (slideId: SlideId, slotIndex: number) => {
     const rawMeta = customization.layout.slideMeta?.[slideId];
@@ -1560,7 +1577,24 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                     damping: 26,
                   }}
                 >
-                  <div className="folio-bio-circle-mask">
+                  <div
+                    className="folio-bio-circle-mask"
+                    style={(() => {
+                      const mode = customization.layout.portraitOutline ?? 'thin';
+                      if (mode === 'none') return undefined;
+                      const col =
+                        customization.layout.portraitOutlineColor ||
+                        customization.colors.inkColor ||
+                        '#171717';
+                      if (mode === 'glow') {
+                        return { filter: `drop-shadow(0 0 10px ${col}) drop-shadow(0 0 2px ${col})` };
+                      }
+                      const px = mode === 'bold' ? 3 : 1.6;
+                      return {
+                        filter: `drop-shadow(${px}px 0 0 ${col}) drop-shadow(${-px}px 0 0 ${col}) drop-shadow(0 ${px}px 0 ${col}) drop-shadow(0 ${-px}px 0 ${col})`,
+                      };
+                    })()}
+                  >
                     {customization.assets.portraitUrl &&
                       (portraitHref ? (
                         <a
@@ -2137,7 +2171,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       data-cancel-animation={cancelAnimation}
       className="folio-root"
       onPointerDown={(e) => {
-        if (introActive || rotaryTarget || bossFightOpen) return;
+        if (introActive || rotaryTarget || bossFightOpen || hammerRuntime.dragging) return;
         const t = e.target as HTMLElement | null;
         if (t?.closest('a, input, nav, .folio-minimap-ticks, .secret-hammer-roamer, button:not(.folio-frame)')) return;
         overscrollAnimRef.current?.stop();
@@ -2156,6 +2190,19 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         };
       }}
     >
+      {showFullscreenLoader && (
+        <PortfolioLoaderScreen
+          ready={loaderReady}
+          colors={{
+            bg: customization.colors.bgColor,
+            ink: customization.colors.inkColor,
+            accent: customization.colors.accentColor,
+            surface: customization.colors.surfaceColor,
+          }}
+          label="PREPARING TURNTABLE STAGE"
+          onFadeComplete={() => setLoaderDone(true)}
+        />
+      )}
       {!isPreview && (
         <a href="#main-content" className="skip-link">
           Skip to main content
@@ -2349,6 +2396,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
               tubLogoFont={customization.typography.tubLogoFont || 'sf-rounded'}
               renderStyle={customization.layout.spheresRenderStyle ?? '3d'}
               enableBallLogos={customization.layout.enableBallLogos ?? true}
+              enableGyro={customization.layout.enableTubGyro ?? true}
               skillLogos={customization.assets.skillLogos ?? []}
               bakedSkillLogos={customization.assets.bakedSkillLogos ?? {}}
               launching={introLaunching}
@@ -2413,6 +2461,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             sectionRoute={rotaryTarget.route}
             items={rotaryTarget.items}
             adaptiveImageRatio={customization.layout.adaptiveImageRatio ?? true}
+            displayMode={customization.layout.objectListMode ?? 'flat-circle'}
             onClose={() => setRotaryTarget(null)}
           />
         )}

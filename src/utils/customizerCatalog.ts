@@ -45,6 +45,9 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   heroPortraitHaloUrl: '',
   heroPortraitHaloHash: '',
   heroPortraitScale: 1,
+  dockedPortraitOffsetX: 0,
+  dockedPortraitOffsetY: 12,
+  dockedPortraitScale: 1.45,
   heroHaloColor: '#D96B43',
   heroHaloIntensity: 1,
   heroTitleSpriteUrl: '',
@@ -207,6 +210,46 @@ export const PALETTE_PRESETS: Array<{
     accentColor: '#E07A5F',
     accentSecondary: '#3D5A80',
     swatches: ['#10244A', '#F4F1EA', '#E07A5F', '#3D5A80'],
+  },
+  {
+    name: 'MIDNIGHT INDIGO & SILVER',
+    primaryBg: '#0B0F1A',
+    secondaryBg: '#EEF2F9',
+    accentColor: '#6366F1',
+    accentSecondary: '#38BDF8',
+    swatches: ['#0B0F1A', '#EEF2F9', '#6366F1', '#38BDF8'],
+  },
+  {
+    name: 'EMERALD NOIR & MINT',
+    primaryBg: '#0C1A15',
+    secondaryBg: '#F2F7F5',
+    accentColor: '#10B981',
+    accentSecondary: '#059669',
+    swatches: ['#0C1A15', '#F2F7F5', '#10B981', '#059669'],
+  },
+  {
+    name: 'CYBER COBALT & PAPER',
+    primaryBg: '#0F172A',
+    secondaryBg: '#F8FAFC',
+    accentColor: '#0055FF',
+    accentSecondary: '#0EA5E9',
+    swatches: ['#0F172A', '#F8FAFC', '#0055FF', '#0EA5E9'],
+  },
+  {
+    name: 'SUNSET TERRACOTTA & SAND',
+    primaryBg: '#2C1810',
+    secondaryBg: '#F6EDE7',
+    accentColor: '#D95338',
+    accentSecondary: '#E09F3E',
+    swatches: ['#2C1810', '#F6EDE7', '#D95338', '#E09F3E'],
+  },
+  {
+    name: 'OBSIDIAN & GOLD',
+    primaryBg: '#111113',
+    secondaryBg: '#F5F2EB',
+    accentColor: '#EAB308',
+    accentSecondary: '#F59E0B',
+    swatches: ['#111113', '#F5F2EB', '#EAB308', '#F59E0B'],
   },
 ];
 
@@ -496,7 +539,14 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
     label: 'Display Headline Font',
     category: 'typography',
     type: 'select',
-    options: ['Archivo Black', 'Space Mono', 'Inter'],
+    options: [
+      'Archivo Black',
+      'Plus Jakarta Sans',
+      'Instrument Serif',
+      'Cormorant Garamond',
+      'Space Mono',
+      'Inter',
+    ],
     description: 'Font family used for all uppercase display titles and marquee rows.',
     keywords: ['font', 'typography', 'display', 'archivo', 'heading', 'headline', 'typeface'],
     relatedKeys: ['heroSizeVw', 'marqueeSizeVw', 'ctaSizeVw'],
@@ -506,7 +556,7 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
     label: 'Metadata & Label Font',
     category: 'typography',
     type: 'select',
-    options: ['Space Mono', 'Inter'],
+    options: ['Space Mono', 'JetBrains Mono', 'IBM Plex Mono', 'Inter'],
     description: 'Monospace typeface used for kickers, navigation pills, tags, and indices.',
     keywords: ['font', 'typography', 'mono', 'space mono', 'labels', 'tags', 'metadata'],
     relatedKeys: ['displayFont', 'bodyFont'],
@@ -516,7 +566,7 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
     label: 'Body Paragraph Font',
     category: 'typography',
     type: 'select',
-    options: ['Inter', 'Space Mono'],
+    options: ['Inter', 'Plus Jakarta Sans', 'Space Mono', 'IBM Plex Mono'],
     description: 'Typeface used for project summaries, internship descriptions, and subtitles.',
     keywords: ['font', 'typography', 'body', 'inter', 'paragraph', 'description', 'readability'],
     relatedKeys: ['displayFont', 'monoFont'],
@@ -1271,12 +1321,26 @@ export function getV1CustomizationCssVars(
   const resolvedContrast = resolveV1ContrastPalette(config);
   const navBgRgb = hexToRgbTriplet(resolvedContrast.navPillBg);
 
-  const fontStack = (name: string) =>
-    name === 'Archivo Black'
-      ? `'Archivo Black', Impact, sans-serif`
-      : name === 'Space Mono'
-        ? `'Space Mono', ui-monospace, SFMono-Regular, monospace`
-        : `'Inter', system-ui, -apple-system, sans-serif`;
+  const fontStack = (name: string) => {
+    switch (name) {
+      case 'Archivo Black':
+        return `'Archivo Black', Impact, sans-serif`;
+      case 'Plus Jakarta Sans':
+        return `'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif`;
+      case 'Instrument Serif':
+        return `'Instrument Serif', Georgia, serif`;
+      case 'Cormorant Garamond':
+        return `'Cormorant Garamond', Georgia, serif`;
+      case 'Space Mono':
+        return `'Space Mono', ui-monospace, SFMono-Regular, monospace`;
+      case 'JetBrains Mono':
+        return `'JetBrains Mono', ui-monospace, Menlo, monospace`;
+      case 'IBM Plex Mono':
+        return `'IBM Plex Mono', ui-monospace, Menlo, monospace`;
+      default:
+        return `'Inter', system-ui, -apple-system, sans-serif`;
+    }
+  };
 
   const vwUnit = (vwVal: number) =>
     previewViewportWidthPx && previewViewportWidthPx > 0

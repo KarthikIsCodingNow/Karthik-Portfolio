@@ -2,6 +2,7 @@ import { type MotionValue } from 'framer-motion';
 import { useEffect, useRef } from 'react';
 import { getHeroStickerCollider } from '../lib/ballCursorBridge';
 import type { WeatherModeId } from '../shared/customization';
+import { playWindSwoosh } from '../../utils/soundHaptics';
 
 interface WeatherEffectsOverlayProps {
   enabled: boolean;
@@ -83,14 +84,15 @@ export function WeatherEffectsOverlay({
 
     const mult = Math.max(0.3, Math.min(2.0, intensity));
     const glowMult = Math.max(0.2, Math.min(2.0, glowIntensity));
+    const isPortraitOrCoarse = isCoarseMobile || height > width * 1.1;
     const baseCount =
       mode === 'rain'
-        ? Math.round(110 * mult)
+        ? Math.round((isPortraitOrCoarse ? 96 : 110) * mult)
         : mode === 'snow'
-        ? Math.round((isCoarseMobile ? 42 : 86) * mult)
+        ? Math.round((isPortraitOrCoarse ? 58 : 86) * mult)
         : mode === 'fireflies'
-        ? Math.round((isCoarseMobile ? 20 : 40) * mult)
-        : Math.round((isCoarseMobile ? 22 : 48) * mult);
+        ? Math.round((isPortraitOrCoarse ? 32 : 40) * mult)
+        : Math.round((isPortraitOrCoarse ? 36 : 48) * mult);
 
     const spawnParticle = (randomY: boolean): WeatherParticle => {
       const randX = Math.max(12, Math.min(width - 12, Math.random() * width));
@@ -98,7 +100,7 @@ export function WeatherEffectsOverlay({
       const baseProps = {
         settled: false,
         settledAge: 0,
-        maxSettledAge: 11 + Math.random() * 8,
+        maxSettledAge: isPortraitOrCoarse ? 4.2 + Math.random() * 4 : 11 + Math.random() * 8,
         restOffsetY: Math.random() * 10,
         settledOnSticker: false,
         stickerRelX: 0,
@@ -221,6 +223,9 @@ export function WeatherEffectsOverlay({
       if (Math.abs(slideDelta) > 0.0005) {
         slideWindX += -slideDelta * 58;
         slideLiftY += Math.min(8, Math.abs(slideDelta) * 24);
+        if (Math.abs(slideDelta) > 0.14) {
+          playWindSwoosh(true, Math.min(1.1, Math.abs(slideDelta) * 2.2));
+        }
       }
       slideWindX *= 0.91;
       slideLiftY *= 0.9;
@@ -365,8 +370,8 @@ export function WeatherEffectsOverlay({
             if (p.settled) {
               p.settledAge += 0.016;
               // Gently recycle oldest settled particles if pile gets dense or after resting
-              const excessPile = settledCount > Math.round(particles.length * 0.58);
-              if (p.settledAge > p.maxSettledAge || (excessPile && p.settledAge > 4.5)) {
+              const excessPile = settledCount > Math.round(particles.length * (isPortraitOrCoarse ? 0.34 : 0.58));
+              if (p.settledAge > p.maxSettledAge || (excessPile && p.settledAge > 2.8)) {
                 p.alpha -= 0.025;
                 if (p.alpha <= 0.04) {
                   particles[i] = spawnParticle(false);

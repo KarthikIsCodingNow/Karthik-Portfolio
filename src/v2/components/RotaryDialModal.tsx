@@ -11,6 +11,8 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { applyMagneticDetent1D, applyRubberBand } from '../lib/physicalResistance';
+import type { ObjectListMode } from '../shared/customization';
+import { playUiClick, playUiPop, playUiTick } from '../../utils/soundHaptics';
 
 export interface RotaryDialItem {
   id: string;
@@ -33,6 +35,7 @@ interface RotaryDialModalProps {
   sectionRoute?: string;
   items: RotaryDialItem[];
   adaptiveImageRatio?: boolean;
+  displayMode?: ObjectListMode;
   innerRadius?: number;
   tiltDeg?: number;
   activeZoneDeg?: number;
@@ -194,11 +197,117 @@ function DialHingedCard({
   );
 }
 
+function CylinderStandingCard({
+  item,
+  index,
+  count,
+  cylinderRadius,
+  adaptiveImageRatio,
+  dialRotation,
+  isActive,
+  onSelect,
+  onReadMore,
+}: {
+  item: RotaryDialItem;
+  index: number;
+  count: number;
+  cylinderRadius: number;
+  adaptiveImageRatio: boolean;
+  dialRotation: MotionValue<number>;
+  isActive: boolean;
+  onSelect: () => void;
+  onReadMore: () => void;
+}) {
+  const stepDeg = 360 / Math.max(1, count);
+  const baseAngle = index * stepDeg;
+
+  const opacity = useTransform(dialRotation, (rot) => {
+    const dist = Math.abs(shortestAngularDelta(baseAngle, rot));
+    if (dist <= 32) return 1;
+    if (dist >= 120) return 0.25;
+    return 0.3 + 0.7 * (1 - (dist - 32) / 88);
+  });
+
+  const zIndex = useTransform(dialRotation, (rot) => {
+    const dist = Math.abs(shortestAngularDelta(baseAngle, rot));
+    return Math.round(180 - dist * 0.8);
+  });
+
+  return (
+    <motion.div
+      role="button"
+      tabIndex={0}
+      className={`rotary-cylinder-card ${isActive ? 'active' : ''}`}
+      style={{
+        transform: `rotateY(${baseAngle}deg) translateZ(${cylinderRadius}px)`,
+        opacity,
+        zIndex,
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (isActive) {
+          playUiPop();
+          onReadMore();
+        } else {
+          playUiClick();
+          onSelect();
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
+    >
+      <div className="playing-card-head">
+        <span className="mono playing-card-tag">{item.tag}</span>
+        <h4 className="playing-card-title">{item.title}</h4>
+      </div>
+      <div
+        className={`playing-card-media ${adaptiveImageRatio ? 'adaptive-media' : ''}`}
+        onClick={(e) => {
+          if (isActive && item.pdfUrl) {
+            e.stopPropagation();
+            playUiClick();
+            window.open(item.pdfUrl, '_blank', 'noopener,noreferrer');
+          }
+        }}
+        style={isActive && item.pdfUrl ? { cursor: 'pointer' } : undefined}
+        title={isActive && item.pdfUrl ? 'Open PDF' : undefined}
+      >
+        {item.imageUrl ? (
+          <img src={item.imageUrl} alt={item.title} draggable={false} style={item.imageStyle} />
+        ) : (
+          <div className="playing-card-media-placeholder">
+            <span className="mono">{item.subtitle || item.tag}</span>
+          </div>
+        )}
+      </div>
+      <div className="playing-card-foot">
+        <button
+          type="button"
+          className="playing-card-readmore"
+          onClick={(e) => {
+            e.stopPropagation();
+            playUiPop();
+            onSelect();
+            onReadMore();
+          }}
+        >
+          Read more
+        </button>
+      </div>
+    </motion.div>
+  );
+}
+
 export function RotaryDialModal({
   sectionTitle,
   sectionRoute,
   items,
   adaptiveImageRatio = true,
+  displayMode = 'flat-circle',
   innerRadius = 128,
   tiltDeg = 63.4,
   activeZoneDeg = 40,
@@ -322,6 +431,7 @@ export function RotaryDialModal({
     const wrapped = ((nearest % count) + count) % count;
     if (wrapped !== activeIdx) {
       setActiveIdx(wrapped);
+      playUiTick();
     }
   });
 
@@ -566,7 +676,47 @@ export function RotaryDialModal({
           </div>
         </div>
 
-        {/* Closer Magnified Oblique 3D Stage */}
+        {/* Closer Magnified Oblique 3D Stage / Standing Polygon Cylinder / List */}
+        {displayMode === 'list' ? (
+          <div className="rotary-list-view">
+            {safeItems.map((item, idx) => (
+              <div
+                key={item.id}
+                role="button"
+                tabIndex={0}
+                className={`rotary-list-card ${idx === activeIdx ? 'active' : ''}`}
+                onClick={() => {
+                  playUiPop();
+                  setActiveIdx(idx);
+                  setExpandedItem(item);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveIdx(idx);
+                    setExpandedItem(item);
+                  }
+                }}
+              >
+                <div className={`rotary-list-media ${adaptiveImageRatio ? 'adaptive-media' : ''}`}>
+                  {item.imageUrl ? (
+                    <img src={item.imageUrl} alt={item.title} style={item.imageStyle} />
+                  ) : (
+                    <span className="mono" style={{ opacity: 0.65 }}>{item.tag}</span>
+                  )}
+                </div>
+                <div className="rotary-list-body">
+                  <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray11)' }}>{item.tag}</span>
+                  <h4 style={{ margin: '2px 0 4px', fontSize: '1.05rem' }}>{item.title}</h4>
+                  {item.subtitle && <div className="mono" style={{ fontSize: '0.72rem', opacity: 0.75 }}>{item.subtitle}</div>}
+                  <p style={{ margin: '6px 0 0', fontSize: '0.84rem', opacity: 0.85, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    {item.summary}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
         <motion.div
           ref={stageBoxRef}
           className="rotary-stage"
@@ -576,6 +726,34 @@ export function RotaryDialModal({
           onPointerUp={handleStagePointerUp}
           onPointerCancel={handleStagePointerUp}
         >
+          {displayMode === 'cylinder' ? (
+            <div
+              className="rotary-cylinder-scene"
+              style={{
+                transform: `scale(${Math.min(1, Math.max(0.62, stageDims.width / 620)).toFixed(3)})`,
+              }}
+            >
+              <motion.div
+                className="rotary-cylinder-carousel"
+                style={{ rotateY: dialRotation }}
+              >
+                {safeItems.map((item, idx) => (
+                  <CylinderStandingCard
+                    key={item.id}
+                    item={item}
+                    index={idx}
+                    count={count}
+                    cylinderRadius={Math.max(210, Math.min(420, Math.round((count * 220) / (2 * Math.PI))))}
+                    adaptiveImageRatio={adaptiveImageRatio}
+                    dialRotation={dialRotation}
+                    isActive={idx === activeIdx}
+                    onSelect={() => bringCardToPov(idx)}
+                    onReadMore={() => setExpandedItem(item)}
+                  />
+                ))}
+              </motion.div>
+            </div>
+          ) : (
           <div
             className="rotary-plate-tilt"
             style={{
@@ -604,9 +782,12 @@ export function RotaryDialModal({
               ))}
             </motion.div>
           </div>
+          )}
         </motion.div>
+        )}
 
         {/* Tactile Physical Dial Control with Game-Like Mount Nudge Cue */}
+        {displayMode !== 'list' && (
         <div className="rotary-dial-controls">
           <button
             type="button"
@@ -643,6 +824,7 @@ export function RotaryDialModal({
             →
           </button>
         </div>
+        )}
       </motion.div>
 
       {/* 16:9 Expanded Full-Details Card Popup when clicking "Read more" */}

@@ -11,13 +11,17 @@ export function getV2CustomizationCssVars(config: SiteCustomizationConfig): Reco
   const { colors, typography } = config;
   const displayMap: Record<string, string> = {
     'plus-jakarta': "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    inter: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
     'instrument-serif': "'Instrument Serif', Georgia, serif",
+    'cormorant-garamond': "'Cormorant Garamond', Georgia, serif",
+    'archivo-black': "'Archivo Black', Impact, sans-serif",
     'space-mono': "'Space Mono', ui-monospace, monospace",
     'jetbrains-mono': "'JetBrains Mono', Menlo, monospace",
   };
   const monoMap: Record<string, string> = {
     'jetbrains-mono': "'JetBrains Mono', Menlo, monospace",
     'space-mono': "'Space Mono', ui-monospace, monospace",
+    'ibm-plex-mono': "'IBM Plex Mono', ui-monospace, monospace",
   };
 
   const displayFont = displayMap[typography.displayFont] ?? displayMap['plus-jakarta'];

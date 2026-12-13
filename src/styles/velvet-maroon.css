@@ -3089,3 +3089,14 @@ html.portfolio-v1 body {
 .admin-preview-canvas-scope[data-preview-viewport='mobile'] .vm-cta-box {
   grid-template-columns: 1fr;
 }
+
+
+@media print {
+  canvas,
+  nav,
+  .no-print,
+  .vm-admin-sidebar,
+  .admin-floating-savebar {
+    display: none !important;
+  }
+}

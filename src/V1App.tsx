@@ -1,4 +1,10 @@
 import '@fontsource/archivo-black/400.css';
+import '@fontsource/plus-jakarta-sans/400.css';
+import '@fontsource/plus-jakarta-sans/600.css';
+import '@fontsource/instrument-serif/400.css';
+import '@fontsource/cormorant-garamond/600.css';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/space-mono/400.css';
 import '@fontsource/space-mono/700.css';
 import '@fontsource/inter/400.css';

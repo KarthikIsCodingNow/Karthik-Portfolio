@@ -1,4 +1,9 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import {
+  PortfolioLoaderScreen,
+  saveLoaderThemeCache,
+} from './components/PortfolioLoaderScreen';
+import { playUiClick } from './utils/soundHaptics';
 
 const V1App = lazy(() => import('./V1App'));
 const V2App = lazy(() => import('./v2/V2App'));
@@ -40,8 +45,27 @@ export const App: React.FC = () => {
     try {
       const res = await fetch('/data/portfolio.json', { cache: 'no-store' });
       if (res.ok) {
-        const json = (await res.json()) as { activeVersion?: string };
-        setActiveVersion(json.activeVersion === 'v2' ? 'v2' : 'v1');
+        const json = (await res.json()) as {
+          activeVersion?: string;
+          customization?: { primaryBg?: string; secondaryBg?: string; accentColor?: string };
+          customizationV2?: { colors?: { bgColor?: string; inkColor?: string; accentColor?: string; surfaceColor?: string } };
+        };
+        const nextVer: PortfolioVersion = json.activeVersion === 'v2' ? 'v2' : 'v1';
+        if (nextVer === 'v2' && json.customizationV2?.colors?.bgColor) {
+          saveLoaderThemeCache({
+            bg: json.customizationV2.colors.bgColor,
+            ink: json.customizationV2.colors.inkColor || '#ededed',
+            accent: json.customizationV2.colors.accentColor || '#ff6100',
+            surface: json.customizationV2.colors.surfaceColor,
+          });
+        } else if (json.customization?.primaryBg) {
+          saveLoaderThemeCache({
+            bg: json.customization.primaryBg,
+            ink: json.customization.secondaryBg || '#F5EFEA',
+            accent: json.customization.accentColor || '#D96B43',
+          });
+        }
+        setActiveVersion(nextVer);
         return;
       }
     } catch {
@@ -53,6 +77,17 @@ export const App: React.FC = () => {
   useEffect(() => {
     void fetchActiveVersion();
   }, [fetchActiveVersion]);
+
+  useEffect(() => {
+    const onGlobalPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, a, [role="button"], summary')) {
+        playUiClick(true);
+      }
+    };
+    window.addEventListener('pointerdown', onGlobalPointerDown, { passive: true });
+    return () => window.removeEventListener('pointerdown', onGlobalPointerDown);
+  }, []);
 
   useEffect(() => {
     const origPushState = window.history.pushState.bind(window.history);
@@ -87,20 +122,7 @@ export const App: React.FC = () => {
   }, []);
 
   if (!activeVersion) {
-    return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'grid',
-          placeItems: 'center',
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-          fontSize: '12px',
-          letterSpacing: '0.12em',
-        }}
-      >
-        LOADING PORTFOLIO...
-      </div>
-    );
+    return <PortfolioLoaderScreen ready={false} label="CONNECTING TO VAULT" />;
   }
 
   const effectiveVersion: PortfolioVersion = onAdminRoute
@@ -109,20 +131,7 @@ export const App: React.FC = () => {
 
   return (
     <Suspense
-      fallback={
-        <div
-          style={{
-            minHeight: '100vh',
-            display: 'grid',
-            placeItems: 'center',
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-            fontSize: '12px',
-            letterSpacing: '0.12em',
-          }}
-        >
-          LOADING PORTFOLIO...
-        </div>
-      }
+      fallback={<PortfolioLoaderScreen ready={false} label="LOADING INTERFACE" />}
     >
       {effectiveVersion === 'v2' ? (
         <V2App

@@ -14,15 +14,39 @@ export type ThemePresetId =
   | 'crimson-mono'
   | 'bone-navy-lemon'
   | 'charcoal-cherry'
-  | 'sage-olive';
+  | 'sage-olive'
+  | 'midnight-indigo'
+  | 'emerald-noir'
+  | 'cyber-cobalt'
+  | 'sunset-terracotta'
+  | 'nordic-slate'
+  | 'obsidian-gold';
 
 export type WeatherModeId = 'fall' | 'snow' | 'rain' | 'cherry-blossom' | 'fireflies';
-export type DisplayFontId = 'plus-jakarta' | 'instrument-serif' | 'space-mono' | 'jetbrains-mono';
-export type MonoFontId = 'jetbrains-mono' | 'space-mono';
+export type DisplayFontId =
+  | 'plus-jakarta'
+  | 'instrument-serif'
+  | 'inter'
+  | 'cormorant-garamond'
+  | 'archivo-black'
+  | 'space-mono'
+  | 'jetbrains-mono';
+export type MonoFontId = 'jetbrains-mono' | 'space-mono' | 'ibm-plex-mono';
 export type BossFontId = 'site-display' | 'site-mono' | 'instrument-serif' | 'space-mono';
-export type TubLogoFontId = 'sf-rounded' | 'plus-jakarta' | 'instrument-serif' | 'space-mono' | 'jetbrains-mono';
+export type TubLogoFontId =
+  | 'sf-rounded'
+  | 'plus-jakarta'
+  | 'instrument-serif'
+  | 'inter'
+  | 'cormorant-garamond'
+  | 'archivo-black'
+  | 'space-mono'
+  | 'jetbrains-mono'
+  | 'ibm-plex-mono';
 export type SpheresPhysicsMode = 'magnet' | 'ballpit' | 'pogo';
 export type SpheresRenderStyle = '3d' | '2d';
+export type ObjectListMode = 'flat-circle' | 'cylinder' | 'list';
+export type PortraitOutlineStyle = 'none' | 'thin' | 'bold' | 'glow';
 export type SlideVisualElement = 'none' | 'circle' | 'spheres' | 'lines' | 'ring' | 'pixel';
 export type SlideIconId =
   | 'none'
@@ -171,6 +195,10 @@ export interface SiteCustomizationConfigV2 {
     weatherGlowIntensity: number;
     weatherAmbientGlow: boolean;
     adaptiveImageRatio?: boolean;
+    enableTubGyro?: boolean;
+    portraitOutline?: PortraitOutlineStyle;
+    portraitOutlineColor?: string;
+    objectListMode?: ObjectListMode;
   };
   assets: {
     portraitUrl: string;
@@ -302,6 +330,10 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     weatherGlowIntensity: 1.2,
     weatherAmbientGlow: true,
     adaptiveImageRatio: true,
+    enableTubGyro: true,
+    portraitOutline: 'thin',
+    portraitOutlineColor: '',
+    objectListMode: 'flat-circle',
   },
   assets: {
     portraitUrl: '',
@@ -400,6 +432,12 @@ export const customizationV2Schema = z.object({
     'bone-navy-lemon',
     'charcoal-cherry',
     'sage-olive',
+    'midnight-indigo',
+    'emerald-noir',
+    'cyber-cobalt',
+    'sunset-terracotta',
+    'nordic-slate',
+    'obsidian-gold',
   ]),
   colors: z.object({
     bgColor: hexColorSchema,
@@ -414,11 +452,29 @@ export const customizationV2Schema = z.object({
     tubColor: hexColorSchema.default('#0e2249'),
   }),
   typography: z.object({
-    displayFont: z.enum(['plus-jakarta', 'instrument-serif', 'space-mono', 'jetbrains-mono']),
-    monoFont: z.enum(['jetbrains-mono', 'space-mono']),
+    displayFont: z.enum([
+      'plus-jakarta',
+      'instrument-serif',
+      'inter',
+      'cormorant-garamond',
+      'archivo-black',
+      'space-mono',
+      'jetbrains-mono',
+    ]),
+    monoFont: z.enum(['jetbrains-mono', 'space-mono', 'ibm-plex-mono']),
     bossFont: z.enum(['site-display', 'site-mono', 'instrument-serif', 'space-mono']).default('site-display'),
     tubLogoFont: z
-      .enum(['sf-rounded', 'plus-jakarta', 'instrument-serif', 'space-mono', 'jetbrains-mono'])
+      .enum([
+        'sf-rounded',
+        'plus-jakarta',
+        'instrument-serif',
+        'inter',
+        'cormorant-garamond',
+        'archivo-black',
+        'space-mono',
+        'jetbrains-mono',
+        'ibm-plex-mono',
+      ])
       .default('sf-rounded'),
     heroScaleRem: z.number().min(3.5).max(14),
     gridGutterPx: z.number().int().min(12).max(96),
@@ -523,6 +579,10 @@ export const customizationV2Schema = z.object({
     weatherGlowIntensity: z.number().min(0.2).max(2.0).default(1.2),
     weatherAmbientGlow: z.boolean().default(true),
     adaptiveImageRatio: z.boolean().default(true),
+    enableTubGyro: z.boolean().default(true),
+    portraitOutline: z.enum(['none', 'thin', 'bold', 'glow']).default('thin'),
+    portraitOutlineColor: hexColorSchema.or(z.literal('')).default(''),
+    objectListMode: z.enum(['flat-circle', 'cylinder', 'list']).default('flat-circle'),
   }),
   assets: z.object({
     portraitUrl: safeAssetUrlSchema,

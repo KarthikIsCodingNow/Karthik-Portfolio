@@ -54,6 +54,8 @@ interface CustomizerViewProps {
   overviewData?: AdminOverviewResponse | null;
   onRefresh: () => Promise<void>;
   onFeedback: (msg: string, isError?: boolean) => void;
+  previewOpen?: boolean;
+  onTogglePreview?: (open: boolean) => void;
 }
 
 const CATEGORIES = [
@@ -130,6 +132,8 @@ export function CustomizerView({
   overviewData,
   onRefresh,
   onFeedback,
+  previewOpen: controlledPreviewOpen,
+  onTogglePreview,
 }: CustomizerViewProps) {
   const [searchParams] = useSearchParams();
   const [draft, setDraft] = useState<SiteCustomizationConfig>(customization);
@@ -143,7 +147,13 @@ export function CustomizerView({
   const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
   const [undoStack, setUndoStack] = useState<SiteCustomizationConfig[]>([]);
   const [redoStack, setRedoStack] = useState<SiteCustomizationConfig[]>([]);
-  const [previewOpen, setPreviewOpen] = useState(true);
+  const [localPreviewOpen, setLocalPreviewOpen] = useState(true);
+  const previewOpen = controlledPreviewOpen ?? localPreviewOpen;
+  const setPreviewOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(previewOpen) : next;
+    setLocalPreviewOpen(resolved);
+    onTogglePreview?.(resolved);
+  };
   const [previewViewport, setPreviewViewport] =
     useState<PreviewViewportMode>('desktop');
   const [previewExpanded, setPreviewExpanded] = useState(false);
@@ -596,72 +606,9 @@ export function CustomizerView({
   };
 
   return (
-    <div>
-      <div className="admin-card">
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '12px', alignItems: 'center' }}>
-          <div>
-            <span className="mono">LIVE VISUAL TOKEN &amp; TURNTABLE STUDIO</span>
-            <h2 className="project-card-title" style={{ marginTop: '4px' }}>
-              Site Customizer Studio
-            </h2>
-          </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              type="button"
-              className="mono-pill-btn"
-              disabled={saving || undoStack.length === 0}
-              onClick={handleUndo}
-              title="Undo last draft edit"
-            >
-              <Undo2 size={13} />
-              <span>Undo</span>
-            </button>
-            <button
-              type="button"
-              className="mono-pill-btn"
-              disabled={saving || redoStack.length === 0}
-              onClick={handleRedo}
-              title="Redo draft edit"
-            >
-              <Redo2 size={13} />
-              <span>Redo</span>
-            </button>
-            <button type="button" className="mono-pill-btn" disabled={saving} onClick={handleReset}>
-              Reset Defaults
-            </button>
-            <button type="button" className="mono-pill-btn primary" disabled={saving} onClick={handleSave}>
-              {saving ? 'Publishing...' : 'Save Customization'}
-            </button>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '16px' }}>
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              className={`mono-pill-btn ${activeCategory === cat.id ? 'primary' : ''}`}
-              onClick={() => setActiveCategory(cat.id)}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="admin-field" style={{ marginTop: '14px' }}>
-          <label htmlFor="cust-filter">Smart Studio Search</label>
-          <input
-            id="cust-filter"
-            className="admin-input"
-            placeholder="Try: turntable speed, magnetic snap, zoom, yellow, reorder, font, portrait..."
-            value={filterText}
-            onChange={(e) => setFilterText(e.target.value)}
-          />
-        </div>
-      </div>
-
+    <div className={previewOpen ? 'admin-customizer-split' : ''}>
       {previewOpen && (
-        <div style={{ marginBottom: '18px' }}>
+        <div className="admin-customizer-preview-sticky">
           <AdminLivePreviewFrame
             title="V2 // 1:1 LIVE TURNTABLE PREVIEW"
             viewport={previewViewport}
@@ -747,6 +694,77 @@ export function CustomizerView({
           </AdminLivePreviewFrame>
         </div>
       )}
+
+      <div className="admin-customizer-controls">
+      <div className="admin-card">
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '12px', alignItems: 'center' }}>
+          <div>
+            <span className="mono">LIVE VISUAL TOKEN &amp; TURNTABLE STUDIO</span>
+            <h2 className="project-card-title" style={{ marginTop: '4px' }}>
+              Site Customizer Studio
+            </h2>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="mono-pill-btn"
+              onClick={() => setPreviewOpen((prev) => !prev)}
+            >
+              {previewOpen ? 'Hide 1:1 Preview' : 'Show 1:1 Preview'}
+            </button>
+            <button
+              type="button"
+              className="mono-pill-btn"
+              disabled={saving || undoStack.length === 0}
+              onClick={handleUndo}
+              title="Undo last draft edit"
+            >
+              <Undo2 size={13} />
+              <span>Undo</span>
+            </button>
+            <button
+              type="button"
+              className="mono-pill-btn"
+              disabled={saving || redoStack.length === 0}
+              onClick={handleRedo}
+              title="Redo draft edit"
+            >
+              <Redo2 size={13} />
+              <span>Redo</span>
+            </button>
+            <button type="button" className="mono-pill-btn" disabled={saving} onClick={handleReset}>
+              Reset Defaults
+            </button>
+            <button type="button" className="mono-pill-btn primary" disabled={saving} onClick={handleSave}>
+              {saving ? 'Publishing...' : 'Save Customization'}
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '16px' }}>
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              className={`mono-pill-btn ${activeCategory === cat.id ? 'primary' : ''}`}
+              onClick={() => setActiveCategory(cat.id)}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="admin-field" style={{ marginTop: '14px' }}>
+          <label htmlFor="cust-filter">Smart Studio Search</label>
+          <input
+            id="cust-filter"
+            className="admin-input"
+            placeholder="Try: turntable speed, magnetic snap, zoom, yellow, reorder, font, portrait..."
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+          />
+        </div>
+      </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '76px' }}>
         {filteredCatalog.map((entry) => {
@@ -1892,6 +1910,7 @@ export function CustomizerView({
         onReset={handleReset}
         saveLabel="Save Changes"
       />
+      </div>
     </div>
   );
 }

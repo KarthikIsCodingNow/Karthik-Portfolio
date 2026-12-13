@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { AdminAuthGate } from '../admin/AdminAuthGate';
 import { searchAdminIndex } from '../admin/adminSearchIndex';
 import { CertificationsView } from '../admin/CertificationsView';
@@ -35,9 +36,20 @@ export function AdminPage({
   const [versionBusy, setVersionBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ msg: string; isError: boolean } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [customizerPreviewOpen, setCustomizerPreviewOpen] = useState(true);
 
   const location = useLocation();
   const navigate = useNavigate();
+  const isCustomizerRoute = location.pathname.includes('/admin/customizer');
+
+  useEffect(() => {
+    if (isCustomizerRoute && customizerPreviewOpen) {
+      setSidebarOpen(false);
+    } else if (!isCustomizerRoute) {
+      setSidebarOpen(true);
+    }
+  }, [isCustomizerRoute, customizerPreviewOpen]);
 
   const showFeedback = useCallback((msg: string, isError = false) => {
     setFeedback({ msg, isError });
@@ -134,7 +146,8 @@ export function AdminPage({
   }
 
   return (
-    <div className="admin-shell">
+    <div className={`admin-shell ${!sidebarOpen ? 'sidebar-collapsed' : ''}`}>
+      {sidebarOpen && (
       <aside className="admin-sidebar">
         <div>
           <span className="mono" style={{ color: 'var(--color-accent)' }}>
@@ -199,10 +212,28 @@ export function AdminPage({
           </button>
         </div>
       </aside>
+      )}
 
       <main className="admin-main">
         <div className="admin-topbar">
-          <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <button
+              type="button"
+              className="mono-pill-btn"
+              onClick={() => {
+                setSidebarOpen((prev) => {
+                  const next = !prev;
+                  if (next && isCustomizerRoute) {
+                    setCustomizerPreviewOpen(false);
+                  }
+                  return next;
+                });
+              }}
+              title={sidebarOpen ? 'Collapse sidebar' : 'Open sidebar'}
+            >
+              {sidebarOpen ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
+              <span>{sidebarOpen ? 'Hide Menu' : 'Menu'}</span>
+            </button>
             <div className="mono" style={{ color: 'var(--color-ink-muted)', fontSize: '0.72rem' }}>
               {breadcrumbs.join(' / ')}
             </div>
@@ -379,6 +410,11 @@ export function AdminPage({
                 overviewData={overview}
                 onRefresh={loadOverview}
                 onFeedback={showFeedback}
+                previewOpen={customizerPreviewOpen}
+                onTogglePreview={(nextOpen) => {
+                  setCustomizerPreviewOpen(nextOpen);
+                  if (nextOpen) setSidebarOpen(false);
+                }}
               />
             }
           />

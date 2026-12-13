@@ -12,6 +12,7 @@ export interface HammerState {
   speed: number;
   smashing: boolean;
   thrownOut: boolean;
+  dragging?: boolean;
 }
 
 export const hammerRuntime: HammerState = {
@@ -21,6 +22,7 @@ export const hammerRuntime: HammerState = {
   speed: 0,
   smashing: false,
   thrownOut: false,
+  dragging: false,
 };
 
 const activeScreenBalls: ScreenBallSample[] = [];

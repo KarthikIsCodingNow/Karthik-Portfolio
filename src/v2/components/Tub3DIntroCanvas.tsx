@@ -42,6 +42,7 @@ interface Tub3DIntroCanvasProps {
   tubLogoFont?: TubLogoFontId;
   renderStyle: SpheresRenderStyle;
   enableBallLogos?: boolean;
+  enableGyro?: boolean;
   skillLogos?: string[];
   bakedSkillLogos?: Record<string, string>;
   palette: string[];
@@ -148,6 +149,7 @@ export function Tub3DIntroCanvas({
   tubLogoFont = 'sf-rounded',
   renderStyle,
   enableBallLogos = false,
+  enableGyro = true,
   skillLogos = [],
   bakedSkillLogos = {},
   palette,
@@ -163,6 +165,7 @@ export function Tub3DIntroCanvas({
   const tubColorRef = useRef(tubColor);
   const renderStyleRef = useRef(renderStyle);
   const enableLogosRef = useRef(enableBallLogos);
+  const enableGyroRef = useRef(enableGyro);
   const tubLogoTextRef = useRef(tubLogoText);
   const tubLogoFontRef = useRef(tubLogoFont);
   const loadedLogosRef = useRef<LoadedSphereLogo[]>([]);
@@ -177,6 +180,7 @@ export function Tub3DIntroCanvas({
   tubColorRef.current = tubColor;
   renderStyleRef.current = renderStyle;
   enableLogosRef.current = enableBallLogos;
+  enableGyroRef.current = enableGyro;
   tubLogoTextRef.current = tubLogoText;
   tubLogoFontRef.current = tubLogoFont;
 
@@ -196,6 +200,9 @@ export function Tub3DIntroCanvas({
     };
   }, [tubLogoUrl]);
 
+  const tubSkillLogosKey = skillLogos.filter(Boolean).join('|');
+  const tubBakedLogosKey = JSON.stringify(bakedSkillLogos || {});
+
   useEffect(() => {
     let active = true;
     const list: LoadedSphereLogo[] = [];
@@ -203,11 +210,17 @@ export function Tub3DIntroCanvas({
       if (!url) continue;
       const bakedUrl = bakedSkillLogos?.[url];
       const img = new Image();
+      let triedFallback = false;
       img.onload = () => {
         if (!active) return;
         if (!list.some((item) => item.img === img)) {
-          list.push({ img, isBakedSheet: Boolean(bakedUrl) });
+          list.push({ img, isBakedSheet: Boolean(bakedUrl && !triedFallback) });
         }
+      };
+      img.onerror = () => {
+        if (!active || triedFallback || !bakedUrl) return;
+        triedFallback = true;
+        img.src = url;
       };
       img.src = bakedUrl || url;
     }
@@ -216,7 +229,7 @@ export function Tub3DIntroCanvas({
       active = false;
       loadedLogosRef.current = [];
     };
-  }, [skillLogos, bakedSkillLogos]);
+  }, [tubSkillLogosKey, tubBakedLogosKey]);
 
   useEffect(() => {
     if (launching && !launchImpulseAppliedRef.current) {
@@ -288,6 +301,30 @@ export function Tub3DIntroCanvas({
       vy: 0,
       active: false,
     };
+
+    const gyro = { gx: 0, gy: 0, active: false };
+    const onDeviceOrientation = (ev: DeviceOrientationEvent) => {
+      if (!enableGyroRef.current) return;
+      if (typeof ev.gamma === 'number' && typeof ev.beta === 'number') {
+        gyro.gx = Math.max(-1, Math.min(1, ev.gamma / 32));
+        gyro.gy = Math.max(-1, Math.min(1, (ev.beta - 35) / 35));
+        gyro.active = true;
+      }
+    };
+    const isCoarseDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+    if (isCoarseDevice && enableGyroRef.current) {
+      window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
+    }
+    const requestGyroOnce = () => {
+      if (!isCoarseDevice || !enableGyroRef.current) return;
+      const DevOr = window.DeviceOrientationEvent as unknown as {
+        requestPermission?: () => Promise<'granted' | 'denied'>;
+      };
+      if (DevOr && typeof DevOr.requestPermission === 'function') {
+        DevOr.requestPermission().catch(() => {});
+      }
+    };
+    canvasRef.current?.addEventListener('pointerdown', requestGyroOnce, { once: true, passive: true });
 
     const resize = () => {
       width = Math.max(320, viewportSize?.width ?? window.innerWidth);
@@ -529,8 +566,8 @@ export function Tub3DIntroCanvas({
           if (b.z < restZ && b.vz < 0.8) {
             b.vz += (restZ - b.z) * 0.16;
           }
-          b.vx += Math.cos(b.phase) * 0.028;
-          b.vy += Math.sin(b.phase * 1.13) * 0.028;
+          b.vx += Math.cos(b.phase) * 0.028 + (enableGyroRef.current && gyro.active ? gyro.gx * 0.36 : 0);
+          b.vy += Math.sin(b.phase * 1.13) * 0.028 + (enableGyroRef.current && gyro.active ? gyro.gy * 0.36 : 0);
           b.vx *= 0.94;
           b.vy *= 0.94;
           b.vz *= 0.93;
@@ -817,9 +854,13 @@ export function Tub3DIntroCanvas({
               'sf-rounded':
                 'ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
               'plus-jakarta': '"Plus Jakarta Sans", -apple-system, sans-serif',
+              inter: '"Inter", -apple-system, BlinkMacSystemFont, sans-serif',
               'instrument-serif': '"Instrument Serif", Georgia, serif',
+              'cormorant-garamond': '"Cormorant Garamond", Georgia, serif',
+              'archivo-black': '"Archivo Black", Impact, sans-serif',
               'space-mono': '"Space Mono", ui-monospace, monospace',
               'jetbrains-mono': '"JetBrains Mono", Menlo, monospace',
+              'ibm-plex-mono': '"IBM Plex Mono", Menlo, monospace',
             };
             const chosenFamily = fontFamilyMap[tubLogoFontRef.current] ?? fontFamilyMap['sf-rounded'];
             // Proportional sizing responsive to both tub polygon count (N) and glyph string length
@@ -869,6 +910,7 @@ export function Tub3DIntroCanvas({
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerleave', onPointerLeave);
+      window.removeEventListener('deviceorientation', onDeviceOrientation);
     };
   }, [sides, ballCount, seed, viewportSize?.width, viewportSize?.height]);
 

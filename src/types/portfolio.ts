@@ -127,6 +127,9 @@ export interface SiteCustomization {
   heroPortraitHaloUrl?: string;
   heroPortraitHaloHash?: string;
   heroPortraitScale: number;
+  dockedPortraitOffsetX?: number;
+  dockedPortraitOffsetY?: number;
+  dockedPortraitScale?: number;
   heroHaloColor?: string;
   heroHaloIntensity?: number;
   heroTitleSpriteUrl?: string;

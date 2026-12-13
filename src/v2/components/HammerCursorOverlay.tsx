@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { hammerRuntime } from '../lib/ballCursorBridge';
 import { buildThemeOutlinedDataUrl, loadProcessedBossSprite } from '../lib/bossSprites';
+import { playImpactHit, playWindSwoosh } from '../../utils/soundHaptics';
 
 interface HammerCursorOverlayProps {
   active: boolean;
@@ -172,6 +173,7 @@ export function HammerCursorOverlay({
       cur.exitEdgeY = edgeTop ? -60 : window.innerHeight + 60;
       cur.throwPhase = 'flying-out';
       hammerRuntime.thrownOut = true;
+      playWindSwoosh(true, 1.3);
     };
 
     const onMove = (e: PointerEvent) => {
@@ -205,23 +207,24 @@ export function HammerCursorOverlay({
 
     const onDown = (e: PointerEvent) => {
       if (e.pointerType === 'touch') {
+        const nearHammer =
+          s.seenMove &&
+          Math.hypot(e.clientX - s.cursorX, e.clientY - s.cursorY) <= 84;
+        if (!nearHammer) {
+          // Let touch gestures outside the hammer handle normal slide scrolling
+          return;
+        }
         touchDrag.down = true;
         touchDrag.deliberate = false;
         touchDrag.startX = e.clientX;
         touchDrag.startY = e.clientY;
-        if (!s.seenMove) {
-          s.seenMove = true;
-          s.cursorX = e.clientX;
-          s.cursorY = e.clientY;
-          lastClientX = e.clientX;
-          lastClientY = e.clientY;
-          setVisible(true);
-        }
+        hammerRuntime.dragging = true;
         if (s.throwPhase !== 'attached') return;
         s.smashTimer = 18;
         s.omega += 0.16;
         s.elevVel = 0.08;
         hammerRuntime.smashing = true;
+        playImpactHit(true, false);
         return;
       }
 
@@ -245,6 +248,7 @@ export function HammerCursorOverlay({
       const wasDeliberate = touchDrag.deliberate;
       touchDrag.down = false;
       touchDrag.deliberate = false;
+      hammerRuntime.dragging = false;
       if (wasDeliberate && s.throwPhase === 'attached') {
         const speed = Math.hypot(s.vx, s.vy);
         if (speed > 26 || s.wiggleEnergy > 7.5) {

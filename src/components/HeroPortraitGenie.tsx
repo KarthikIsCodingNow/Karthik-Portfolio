@@ -275,6 +275,10 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
               className={`vm-profile-circle-img ${
                 showPortraitInCircle ? 'is-visible' : ''
               }`}
+              style={{
+                transformOrigin: 'center top',
+                transform: `translate(${customization.dockedPortraitOffsetX ?? 0}%, ${customization.dockedPortraitOffsetY ?? 12}%) scale(${customization.dockedPortraitScale ?? 1.45})`,
+              }}
             />
           )}
         </div>

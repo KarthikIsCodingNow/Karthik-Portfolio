@@ -8,6 +8,7 @@ import {
   type ScreenBallSample,
 } from '../lib/ballCursorBridge';
 import { drawLogoOnSphere, type LoadedSphereLogo } from '../lib/sphereLogoBake';
+import { playImpactHit } from '../../utils/soundHaptics';
 
 interface ShardParticle {
   x: number;
@@ -186,6 +187,9 @@ export function BackgroundSpheresCanvas({
     onBreakRef.current?.(0);
   }, [resetShardsNonce]);
 
+  const skillLogosKey = skillLogos.filter(Boolean).join('|');
+  const bakedLogosKey = JSON.stringify(bakedSkillLogos || {});
+
   useEffect(() => {
     let active = true;
     const list: LoadedSphereLogo[] = [];
@@ -193,11 +197,17 @@ export function BackgroundSpheresCanvas({
       if (!url) continue;
       const bakedUrl = bakedSkillLogos?.[url];
       const img = new Image();
+      let triedFallback = false;
       img.onload = () => {
         if (!active) return;
         if (!list.some((item) => item.img === img)) {
-          list.push({ img, isBakedSheet: Boolean(bakedUrl) });
+          list.push({ img, isBakedSheet: Boolean(bakedUrl && !triedFallback) });
         }
+      };
+      img.onerror = () => {
+        if (!active || triedFallback || !bakedUrl) return;
+        triedFallback = true;
+        img.src = url;
       };
       img.src = bakedUrl || url;
     }
@@ -206,7 +216,7 @@ export function BackgroundSpheresCanvas({
       active = false;
       loadedLogosRef.current = [];
     };
-  }, [skillLogos, bakedSkillLogos]);
+  }, [skillLogosKey, bakedLogosKey]);
 
   // Initial slide-1 burst when launching upward out of the 3D KG. tub
   useEffect(() => {
@@ -535,7 +545,7 @@ export function BackgroundSpheresCanvas({
             rev.leaving = false;
             rev.vy = Math.max(2, rev.vy + 4);
           } else {
-            spheres.push(spawnNewBall(useSandClock));
+            spheres.push(spawnNewBall(useSandClock && !isCoarseNow));
           }
         }
       } else if (activeList.length > targetCount) {
@@ -604,6 +614,7 @@ export function BackgroundSpheresCanvas({
             }
             spheres.splice(i, 1);
             brokenCountRef.current += 1;
+            playImpactHit(true, false);
 
             const neededToTrigger = Math.max(6, Math.ceil(peakBallCountRef.current * 0.72));
             const progress = Math.min(1, brokenCountRef.current / neededToTrigger);
@@ -643,6 +654,9 @@ export function BackgroundSpheresCanvas({
 
         if (isCoarseNow) {
           // Non-interactive stationary/gentle-idle balls on mobile for 60fps; hammer still breaks in place
+          if (b.y < b.r) {
+            b.y = (0.14 + ((b.id % 19) / 18) * 0.72) * height;
+          }
           b.y += Math.sin(b.orbitPhase) * 0.14;
           continue;
         }

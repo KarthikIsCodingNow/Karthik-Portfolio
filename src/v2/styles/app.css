@@ -203,9 +203,11 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
 }
 
 @media (pointer: coarse) {
+  .folio-root,
   .folio-center,
-  .folio-turntable-stage {
-    touch-action: none;
+  .folio-turntable-stage,
+  .folio-frame {
+    touch-action: pan-y;
   }
 }
 
@@ -1042,6 +1044,37 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
   grid-template-columns: 260px minmax(0, 1fr);
   background: var(--gray1);
   color: var(--gray12);
+}
+
+.admin-shell.sidebar-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-customizer-split {
+  display: grid;
+  grid-template-columns: minmax(400px, 46%) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.admin-customizer-preview-sticky {
+  position: sticky;
+  top: 16px;
+  align-self: start;
+}
+
+.admin-customizer-controls {
+  min-width: 0;
+}
+
+@media (max-width: 1120px) {
+  .admin-customizer-split {
+    grid-template-columns: 1fr;
+  }
+  .admin-customizer-preview-sticky {
+    position: relative;
+    top: 0;
+  }
 }
 
 .admin-sidebar {
@@ -2625,4 +2658,247 @@ html.has-viscous-cursor * {
 .bossfight-retry-btn:hover {
   background: var(--color-accent);
   color: #000000;
+}
+
+
+/* Mobile 1:1 Admin Preview scope (mirrors @media max-width: 780px inside desktop container) */
+[data-preview-viewport='mobile'] .folio-slide-inner-row {
+  flex-direction: column;
+  text-align: center;
+  gap: 18px;
+  padding-inline: 18px;
+}
+[data-preview-viewport='mobile'] .folio-main-sheet {
+  padding: 26px 22px;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+[data-preview-viewport='mobile'] .folio-bio-lines {
+  max-width: 100%;
+}
+[data-preview-viewport='mobile'] .folio-clip-reveal {
+  font-size: 26px;
+  line-height: 1.14;
+}
+[data-preview-viewport='mobile'] .folio-clip-reveal[data-variant='offset'] {
+  margin-left: 20px;
+}
+[data-preview-viewport='mobile'] .folio-bio-circle {
+  right: 20px;
+  bottom: 20px;
+  height: 36%;
+}
+[data-preview-viewport='mobile'] .folio-dolly-title {
+  font-size: 42px !important;
+}
+[data-preview-viewport='mobile'] .folio-orange-circle {
+  height: 120px !important;
+  width: 120px;
+  margin-left: 0;
+}
+[data-preview-viewport='mobile'] .folio-contact-sheet {
+  padding: 22px;
+}
+[data-preview-viewport='mobile'] .folio-corner-link {
+  font-size: 24px;
+  padding: 4px 10px;
+}
+[data-preview-viewport='mobile'] .folio-email-stack {
+  height: 54px;
+}
+[data-preview-viewport='mobile'] .folio-email-stack > * {
+  font-size: 28px;
+  line-height: 48px;
+}
+[data-preview-viewport='mobile'] .folio-manifesto-sheet {
+  padding: 26px 22px;
+}
+[data-preview-viewport='mobile'] .folio-manifesto-copy {
+  font-size: 24px;
+  max-width: 100%;
+  line-height: 1.14;
+}
+
+/* 3D Standing Polygon Cylinder & List modes for Object Lists */
+.rotary-cylinder-scene {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1400px;
+  transform-style: preserve-3d;
+}
+
+.rotary-cylinder-carousel {
+  position: relative;
+  width: 240px;
+  height: 300px;
+  transform-style: preserve-3d;
+}
+
+.rotary-cylinder-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 22px 44px rgba(0, 0, 0, 0.28);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  backface-visibility: visible;
+  cursor: pointer;
+  user-select: none;
+}
+
+.rotary-cylinder-card.active {
+  border-color: var(--color-accent);
+  box-shadow: 0 26px 52px rgba(0, 0, 0, 0.4), 0 0 0 2px var(--color-accent);
+}
+
+.rotary-list-view {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+  align-content: start;
+}
+
+.rotary-list-card {
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border);
+  padding: 14px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+
+.rotary-list-card:hover,
+.rotary-list-card.active {
+  transform: translateY(-2px);
+  border-color: var(--color-accent);
+}
+
+.rotary-list-media {
+  width: 78px;
+  height: 78px;
+  flex: 0 0 78px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rotary-list-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rotary-list-media.adaptive-media img {
+  object-fit: contain;
+  padding: 4px;
+}
+
+.rotary-list-body {
+  min-width: 0;
+  flex: 1;
+}
+
+
+@page {
+  size: A4;
+  margin: 12mm 14mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  canvas,
+  nav,
+  .no-print,
+  .folio-bg-spheres,
+  .weather-effects-canvas,
+  .hammer-cursor-layer,
+  .secret-hammer-roamer,
+  .folio-minimap-wrap,
+  .folio-route-bar,
+  .folio-center,
+  .folio-ghost,
+  .resume-popup-header,
+  .admin-sidebar,
+  .admin-topbar,
+  .admin-floating-savebar,
+  .subpage-back-wrap,
+  .viscous-cursor-layer {
+    display: none !important;
+  }
+
+  .resume-popup-backdrop,
+  .resume-popup-shell,
+  .admin-shell,
+  .admin-main {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .vm-latex-preview-sheet,
+  .resume-sheet-preview {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+}
+
+@media print {
+  .subpage-shell,
+  .resume-a4-sheet {
+    position: static !important;
+    background: #ffffff !important;
+    color: #1f2937 !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  }
+
+  .resume-a4-sheet header h1 {
+    color: #0284c7 !important;
+  }
+
+  .resume-a4-section h2 {
+    color: #374151 !important;
+    border-bottom: 1px solid #d1d5db !important;
+  }
 }
