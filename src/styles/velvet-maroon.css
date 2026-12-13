@@ -3100,3 +3100,75 @@ html.portfolio-v1 body {
     display: none !important;
   }
 }
+
+
+@keyframes vm-blur-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+}
+
+@keyframes vm-frame-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.vm-lightbox-backdrop {
+  animation: vm-blur-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vm-lightbox-frame {
+  animation: vm-frame-in 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Scoped 1:1 Mobile Preview layout for V1 Customizer */
+[data-preview-viewport='mobile'] .vm-hero-grid,
+[data-preview-viewport='mobile'] .vm-cta-grid,
+[data-preview-viewport='mobile'] .vm-about-grid,
+[data-preview-viewport='mobile'] .vm-service-card {
+  grid-template-columns: 1fr !important;
+  gap: 16px !important;
+}
+
+[data-preview-viewport='mobile'] .vm-hero-title {
+  font-size: 52px !important;
+  line-height: 0.96 !important;
+}
+
+[data-preview-viewport='mobile'] .vm-hero-portrait-clip {
+  height: 210px !important;
+}
+
+[data-preview-viewport='mobile'] .vm-hero-rail {
+  display: none !important;
+}
+
+[data-preview-viewport='mobile'] .vm-section-title {
+  font-size: 32px !important;
+}
+
+[data-preview-viewport='mobile'] .vm-marquee-track span {
+  font-size: 38px !important;
+}
+
+[data-preview-viewport='mobile'] .vm-cta-title {
+  font-size: 46px !important;
+}
+
+[data-preview-viewport='mobile'] .vm-benchmark-row {
+  grid-template-columns: 1fr !important;
+  gap: 4px !important;
+}

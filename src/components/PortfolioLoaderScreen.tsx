@@ -42,54 +42,111 @@ export function readLoaderThemeCache(): LoaderThemeColors {
   };
 }
 
-interface PortfolioLoaderScreenProps {
-  ready?: boolean;
-  colors?: LoaderThemeColors;
+export function reportLoaderProgress(detail: {
+  pct?: number;
   label?: string;
+  colors?: LoaderThemeColors;
+  ready?: boolean;
+}): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('portfolio:loader-progress', { detail }));
+}
+
+export function preloadImagesWithProgress(
+  urls: string[],
+  onProgress: (loaded: number, total: number) => void,
+  timeoutMs = 5500
+): Promise<void> {
+  const unique = Array.from(new Set(urls.filter(Boolean)));
+  if (unique.length === 0) {
+    onProgress(1, 1);
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let settled = 0;
+    let finished = false;
+    const total = unique.length;
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      resolve();
+    };
+
+    const timer = window.setTimeout(finish, timeoutMs);
+
+    const markOne = () => {
+      settled += 1;
+      onProgress(settled, total);
+      if (settled >= total) {
+        window.clearTimeout(timer);
+        finish();
+      }
+    };
+
+    for (const url of unique) {
+      const img = new Image();
+      img.onload = markOne;
+      img.onerror = markOne;
+      img.src = url;
+    }
+  });
+}
+
+interface PortfolioLoaderScreenProps {
   onFadeComplete?: () => void;
 }
 
 export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
-  ready = false,
-  colors,
-  label = 'INITIALIZING PORTFOLIO ARCHIVE',
   onFadeComplete,
 }) => {
-  const palette = colors ?? readLoaderThemeCache();
-  const [pct, setPct] = useState(12);
+  const [palette, setPalette] = useState<LoaderThemeColors>(() => readLoaderThemeCache());
+  const [pct, setPct] = useState(8);
+  const [ready, setReady] = useState(false);
+  const [label, setLabel] = useState('INITIALIZING PORTFOLIO ARCHIVE');
   const [fadingOut, setFadingOut] = useState(false);
 
   useEffect(() => {
-    let raf = 0;
-    let cancelled = false;
-    const start = performance.now();
-
-    const step = (now: number) => {
-      if (cancelled) return;
-      const elapsed = now - start;
-      setPct((prev) => {
-        if (ready) {
-          const next = Math.min(100, prev + Math.max(4, (100 - prev) * 0.24));
-          return next >= 99.4 ? 100 : next;
-        }
-        // Smooth asymptotic climb up to 88% while waiting for data & fonts
-        const target = Math.min(88, 12 + 76 * (1 - Math.exp(-elapsed / 650)));
-        return Math.max(prev, target);
-      });
-      raf = requestAnimationFrame(step);
+    const onProgress = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          pct?: number;
+          label?: string;
+          colors?: LoaderThemeColors;
+          ready?: boolean;
+        }>
+      ).detail;
+      if (!detail) return;
+      if (detail.colors) {
+        setPalette(detail.colors);
+        saveLoaderThemeCache(detail.colors);
+      }
+      if (detail.label) setLabel(detail.label);
+      if (typeof detail.pct === 'number') {
+        // Monotonic: never go backwards to 0
+        setPct((prev) => Math.max(prev, Math.min(100, detail.pct!)));
+      }
+      if (detail.ready) {
+        setPct(100);
+        setReady(true);
+      }
     };
+    window.addEventListener('portfolio:loader-progress', onProgress);
+    return () => window.removeEventListener('portfolio:loader-progress', onProgress);
+  }, []);
 
-    raf = requestAnimationFrame(step);
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(raf);
-    };
+  useEffect(() => {
+    if (ready) return;
+    const id = window.setInterval(() => {
+      setPct((prev) => (prev < 24 ? Math.min(24, prev + 2) : prev));
+    }, 90);
+    return () => window.clearInterval(id);
   }, [ready]);
 
   useEffect(() => {
     if (!ready || pct < 100) return;
     const t1 = window.setTimeout(() => setFadingOut(true), 120);
-    const t2 = window.setTimeout(() => onFadeComplete?.(), 520);
+    const t2 = window.setTimeout(() => onFadeComplete?.(), 540);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -97,14 +154,6 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   }, [ready, pct, onFadeComplete]);
 
   const roundedPct = Math.round(pct);
-  const stageText =
-    roundedPct >= 100
-      ? 'READY'
-      : roundedPct >= 80
-        ? 'CALIBRATING CANVAS & FONTS'
-        : roundedPct >= 45
-          ? 'WARMING MEDIA ASSETS'
-          : label;
 
   return (
     <div
@@ -123,7 +172,7 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
         color: palette.ink,
         opacity: fadingOut ? 0 : 1,
         pointerEvents: fadingOut ? 'none' : 'auto',
-        transition: 'opacity 400ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms ease',
+        transition: 'opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms ease',
       }}
     >
       <div style={{ width: 'min(360px, 86vw)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -138,7 +187,7 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
             textTransform: 'uppercase',
           }}
         >
-          <span style={{ opacity: 0.78 }}>{stageText}</span>
+          <span style={{ opacity: 0.78 }}>{roundedPct >= 100 ? 'READY' : label}</span>
           <span style={{ fontWeight: 700, color: palette.accent }}>{roundedPct}%</span>
         </div>
 
@@ -157,7 +206,7 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
               height: '100%',
               borderRadius: '9999px',
               background: palette.accent,
-              transition: 'width 90ms linear',
+              transition: 'width 140ms ease-out',
             }}
           />
         </div>

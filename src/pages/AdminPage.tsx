@@ -1532,6 +1532,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     inputMode="numeric"
                     pattern="^\d{6}$"
                     maxLength={6}
+                    autoFocus
+                    autoComplete="one-time-code"
                     required
                     className="vm-input-light"
                     value={loginTotp}

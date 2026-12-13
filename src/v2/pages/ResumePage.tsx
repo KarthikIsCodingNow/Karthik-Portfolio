@@ -169,16 +169,13 @@ export function ResumePage() {
           <Link to="/" className="mono-pill-btn">
             ← Back to Portfolio
           </Link>
-          <Link to="/admin/resume" className="mono-pill-btn">
-            Open Resume Studio
-          </Link>
         </div>
         <div className="resume-a4-sheet">
           <h1>No Public Resume Snapshot Published</h1>
           <p>
             {error
               ? error
-              : 'Generate and publish a resume snapshot from the Admin Vault Resume Studio to expose the printable A4 PDF.'}
+              : 'No public resume snapshot is currently published.'}
           </p>
         </div>
       </div>

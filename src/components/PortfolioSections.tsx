@@ -283,7 +283,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
   useDockMagnification(certsListRef, openSections.certifications);
   useDockMagnification(skillsListRef, openSections.skills);
 
-  const { profile, cgpaHistory, certificates, projects, customization } = data;
+  const { profile, certificates, projects, customization } = data;
   const hasHeroBanner = isSafeMediaOrHttpUrl(customization.heroBannerUrl);
   const heroRevealLabel =
     customization.heroRevealText?.trim() ||
@@ -874,11 +874,18 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                             </a>
                           )}
                         </div>
-                      ) : (
-                        <div className="vm-card-arrow" aria-hidden="true">
+                      ) : project.repo_url ? (
+                        <a
+                          href={project.repo_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="vm-card-arrow"
+                          aria-label={`Open ${project.title} repository`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <ArrowRight size={36} />
-                        </div>
-                      )}
+                        </a>
+                      ) : null}
                     </article>
                   );
                 })}
@@ -992,71 +999,20 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                 ref={certsListRef}
                 className="vm-card-list-maroon vm-dock-card-list"
               >
-                {/* University + Live CGPA */}
-                <article className="vm-service-card vm-service-card-maroon">
-                  <div className="vm-card-index">EDU</div>
-                  <div>
-                    <h3 className="vm-card-title">{profile.degree}</h3>
-                    <p className="vm-card-meta-line">
-                      {profile.institution} · {profile.graduation_year} ·{' '}
-                      {profile.current_semester}
-                    </p>
-                    <div className="vm-tag-row">
-                      <span className="vm-pill-tag vm-pill-tag-light">
-                        CGPA: {formattedCgpa}
-                      </span>
-                      <span className="vm-pill-tag vm-pill-tag-light">
-                        {profile.inter_institution || 'Sr Junior College'} (
-                        {profile.inter_board || 'XII BIEAP'}):{' '}
-                        {profile.inter_score || '94.90%'} (
-                        {profile.inter_year || '2024'})
-                      </span>
-                      <span className="vm-pill-tag vm-pill-tag-light">
-                        {profile.school_institution || "Nri's Indian Springs"} (
-                        {profile.school_board || 'X BSEAP'}):{' '}
-                        {profile.school_score || '95.83%'} (
-                        {profile.school_year || '2022'})
-                      </span>
-                    </div>
-                  </div>
-                  <div className="vm-card-arrow" aria-hidden="true">
-                    <ArrowRight size={36} />
-                  </div>
-                </article>
-
-                {/* Semester CGPA History Entries */}
-                {cgpaHistory.map((entry, idx) => (
-                  <article
-                    key={entry.id}
-                    className="vm-service-card vm-service-card-maroon"
-                  >
-                    <div className="vm-card-index">
-                      G{String(idx + 1).padStart(2, '0')}
-                    </div>
-                    <div>
-                      <h3 className="vm-card-title">{entry.semester_label}</h3>
-                      <p className="vm-card-meta-line">
-                        RECORDED {entry.recorded_date}
-                        {entry.credits ? ` · ${entry.credits} CREDITS` : ''}
-                      </p>
-                      {entry.notes && <p className="vm-card-body">{entry.notes}</p>}
-                      <div className="vm-tag-row">
-                        <span className="vm-pill-tag vm-pill-tag-light">
-                          SGPA: {entry.sgpa.toFixed(2)}
-                        </span>
-                        <span className="vm-pill-tag vm-pill-tag-light">
-                          CUMULATIVE CGPA: {entry.cgpa.toFixed(2)}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="vm-card-arrow" aria-hidden="true">
-                      <ArrowRight size={36} />
-                    </div>
-                  </article>
-                ))}
-
-                {/* Certificates & Badges */}
-                {certificates.map((cert, idx) => {
+                {/* Certificates & Badges (grouped by issuer sequence) */}
+                {[...certificates]
+                  .sort((a, b) => {
+                    const rank = (s = '') => {
+                      const l = s.toLowerCase();
+                      if (l.includes('ibm')) return 1;
+                      if (l.includes('claude')) return 2;
+                      if (l.includes('kaggle')) return 3;
+                      if (l.includes('mongodb')) return 4;
+                      return 5;
+                    };
+                    return rank(a.issuer) - rank(b.issuer) || a.id - b.id;
+                  })
+                  .map((cert, idx) => {
                   const fileHref = cert.file_name
                     ? `/media/certificates/${encodeURIComponent(cert.file_name)}`
                     : '';
@@ -1145,11 +1101,17 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                             )}
                           </div>
                         </div>
-                      ) : (
-                        <div className="vm-card-arrow" aria-hidden="true">
+                      ) : (fileHref || cert.credential_url) ? (
+                        <a
+                          href={fileHref || cert.credential_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="vm-card-arrow"
+                          aria-label={`Open ${cert.title}`}
+                        >
                           <ArrowRight size={36} />
-                        </div>
-                      )}
+                        </a>
+                      ) : null}
                     </article>
                   );
                 })}
@@ -1361,14 +1323,14 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                     {customization.ctaPrimaryLabel} <ArrowUpRight size={16} />
                   </a>
                   <a
-                    href="/admin"
+                    href="/resume"
                     className="vm-pill-cta vm-pill-cta-outline"
                     onClick={(e) => {
                       e.preventDefault();
-                      onNavigate('/admin');
+                      onNavigate('/resume');
                     }}
                   >
-                    {customization.ctaSecondaryLabel}
+                    VIEW RESUME
                   </a>
                 </div>
               </div>
@@ -1439,16 +1401,6 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                   CODECHEF ↗
                 </a>
               )}
-              <a
-                href="/admin"
-                className="vm-footer-link"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('/admin');
-                }}
-              >
-                ADMIN
-              </a>
               <button
                 type="button"
                 className="vm-footer-link vm-footer-link-btn"
@@ -1531,7 +1483,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
                   This site collects zero third-party advertising cookies or
                   behavioral analytics profiles. Only strictly necessary
                   security cookies (`HttpOnly`, `SameSite=Strict`) are issued
-                  when authenticating into the Admin Vault.
+                  when authenticating into the private portal.
                 </p>
               </div>
             </div>

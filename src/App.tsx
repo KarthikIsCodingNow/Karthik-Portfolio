@@ -3,7 +3,8 @@ import {
   PortfolioLoaderScreen,
   saveLoaderThemeCache,
 } from './components/PortfolioLoaderScreen';
-import { playUiClick } from './utils/soundHaptics';
+import { SoundToggleButton } from './components/SoundToggleButton';
+import { useGlobalTactileDelegation } from './hooks/useTactile';
 
 const V1App = lazy(() => import('./V1App'));
 const V2App = lazy(() => import('./v2/V2App'));
@@ -33,6 +34,7 @@ export const App: React.FC = () => {
     readQueryOverride('preview')
   );
   const [onAdminRoute, setOnAdminRoute] = useState<boolean>(() => isAdminPath());
+  const [loaderDismissed, setLoaderDismissed] = useState<boolean>(() => isAdminPath() || window.location.pathname === '/resume');
 
   const syncLocationState = useCallback(() => {
     setOnAdminRoute(isAdminPath());
@@ -74,20 +76,11 @@ export const App: React.FC = () => {
     setActiveVersion((prev) => prev ?? 'v1');
   }, []);
 
+  useGlobalTactileDelegation();
+
   useEffect(() => {
     void fetchActiveVersion();
   }, [fetchActiveVersion]);
-
-  useEffect(() => {
-    const onGlobalPointerDown = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('button, a, [role="button"], summary')) {
-        playUiClick(true);
-      }
-    };
-    window.addEventListener('pointerdown', onGlobalPointerDown, { passive: true });
-    return () => window.removeEventListener('pointerdown', onGlobalPointerDown);
-  }, []);
 
   useEffect(() => {
     const origPushState = window.history.pushState.bind(window.history);
@@ -122,7 +115,9 @@ export const App: React.FC = () => {
   }, []);
 
   if (!activeVersion) {
-    return <PortfolioLoaderScreen ready={false} label="CONNECTING TO VAULT" />;
+    return !loaderDismissed ? (
+      <PortfolioLoaderScreen onFadeComplete={() => setLoaderDismissed(true)} />
+    ) : null;
   }
 
   const effectiveVersion: PortfolioVersion = onAdminRoute
@@ -130,23 +125,27 @@ export const App: React.FC = () => {
     : previewOverride ?? activeVersion;
 
   return (
-    <Suspense
-      fallback={<PortfolioLoaderScreen ready={false} label="LOADING INTERFACE" />}
-    >
-      {effectiveVersion === 'v2' ? (
-        <V2App
-          activeVersion={activeVersion}
-          onVersionSaved={handleVersionSaved}
-          onSwitchAdminUi={handleSwitchAdminUi}
-        />
-      ) : (
-        <V1App
-          activeVersion={activeVersion}
-          onVersionSaved={handleVersionSaved}
-          onSwitchAdminUi={handleSwitchAdminUi}
-        />
+    <>
+      {!loaderDismissed && !onAdminRoute && (
+        <PortfolioLoaderScreen onFadeComplete={() => setLoaderDismissed(true)} />
       )}
-    </Suspense>
+      <Suspense fallback={null}>
+        {!onAdminRoute && <SoundToggleButton />}
+        {effectiveVersion === 'v2' ? (
+          <V2App
+            activeVersion={activeVersion}
+            onVersionSaved={handleVersionSaved}
+            onSwitchAdminUi={handleSwitchAdminUi}
+          />
+        ) : (
+          <V1App
+            activeVersion={activeVersion}
+            onVersionSaved={handleVersionSaved}
+            onSwitchAdminUi={handleSwitchAdminUi}
+          />
+        )}
+      </Suspense>
+    </>
   );
 };
 

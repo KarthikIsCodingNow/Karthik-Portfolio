@@ -20,7 +20,17 @@ export type ThemePresetId =
   | 'cyber-cobalt'
   | 'sunset-terracotta'
   | 'nordic-slate'
-  | 'obsidian-gold';
+  | 'obsidian-gold'
+  | 'kinetic-electric'
+  | 'velvet-oxblood'
+  | 'ink-and-coral'
+  | 'cobalt-grid'
+  | 'acid-lime-brutalist'
+  | 'midnight-neon'
+  | 'terracotta-clay'
+  | 'nordic-mist'
+  | 'botanical-sage'
+  | 'vault-navy-gold';
 
 export type WeatherModeId = 'fall' | 'snow' | 'rain' | 'cherry-blossom' | 'fireflies';
 export type DisplayFontId =
@@ -199,6 +209,9 @@ export interface SiteCustomizationConfigV2 {
     portraitOutline?: PortraitOutlineStyle;
     portraitOutlineColor?: string;
     objectListMode?: ObjectListMode;
+    dialRadiusProjects?: number;
+    dialRadiusCredentials?: number;
+    dialRadiusAcademics?: number;
   };
   assets: {
     portraitUrl: string;
@@ -334,6 +347,9 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     portraitOutline: 'thin',
     portraitOutlineColor: '',
     objectListMode: 'flat-circle',
+    dialRadiusProjects: 128,
+    dialRadiusCredentials: 152,
+    dialRadiusAcademics: 128,
   },
   assets: {
     portraitUrl: '',
@@ -438,6 +454,16 @@ export const customizationV2Schema = z.object({
     'sunset-terracotta',
     'nordic-slate',
     'obsidian-gold',
+    'kinetic-electric',
+    'velvet-oxblood',
+    'ink-and-coral',
+    'cobalt-grid',
+    'acid-lime-brutalist',
+    'midnight-neon',
+    'terracotta-clay',
+    'nordic-mist',
+    'botanical-sage',
+    'vault-navy-gold',
   ]),
   colors: z.object({
     bgColor: hexColorSchema,
@@ -583,6 +609,9 @@ export const customizationV2Schema = z.object({
     portraitOutline: z.enum(['none', 'thin', 'bold', 'glow']).default('thin'),
     portraitOutlineColor: hexColorSchema.or(z.literal('')).default(''),
     objectListMode: z.enum(['flat-circle', 'cylinder', 'list']).default('flat-circle'),
+    dialRadiusProjects: z.number().min(100).max(260).default(128),
+    dialRadiusCredentials: z.number().min(100).max(260).default(152),
+    dialRadiusAcademics: z.number().min(100).max(260).default(128),
   }),
   assets: z.object({
     portraitUrl: safeAssetUrlSchema,

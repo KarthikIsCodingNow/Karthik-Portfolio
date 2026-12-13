@@ -145,9 +145,7 @@ export const ResumePage: React.FC<ResumePageProps> = ({
             <span className="vm-section-kicker">PUBLIC RESUME</span>
             <h1 className="vm-resume-status-title">NOT YET PUBLISHED</h1>
             <p style={{ margin: '0 0 18px 0' }}>
-              No public resume snapshot has been published from the Admin Vault yet.
-              If you are the site owner, open Admin &rsaquo; Resume Maker and click{' '}
-              <strong>PUBLISH TO /resume</strong>.
+              No public resume snapshot has been published yet.
             </p>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <button
@@ -156,13 +154,6 @@ export const ResumePage: React.FC<ResumePageProps> = ({
                 onClick={() => onNavigate('/')}
               >
                 BACK TO PORTFOLIO
-              </button>
-              <button
-                type="button"
-                className="vm-btn-pill-dark vm-btn-pill-outline-dark"
-                onClick={() => onNavigate('/admin/resume')}
-              >
-                OPEN RESUME MAKER
               </button>
             </div>
           </div>

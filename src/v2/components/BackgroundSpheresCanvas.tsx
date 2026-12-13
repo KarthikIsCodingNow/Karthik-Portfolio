@@ -373,9 +373,13 @@ export function BackgroundSpheresCanvas({
       ctx.clearRect(0, 0, width, height);
       const colors = paletteRef.current;
       const alpha = Math.max(0.1, Math.min(1, opacityRef.current));
-      const is3D = renderStyleRef.current === '3d';
+      const isCoarseRender =
+        width <= 768 ||
+        (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+      // Mobile always renders simple 2D spheres without logos for silky 60fps; desktop obeys Admin settings
+      const is3D = isCoarseRender ? false : renderStyleRef.current === '3d';
       const logos = loadedLogosRef.current;
-      const drawLogos = enableLogosRef.current && logos.length > 0;
+      const drawLogos = !isCoarseRender && enableLogosRef.current && logos.length > 0;
       ctx.globalAlpha = introLockedRef.current ? 0 : alpha;
 
       const snapshot: ScreenBallSample[] = [];
@@ -482,7 +486,8 @@ export function BackgroundSpheresCanvas({
         return;
       }
 
-      const mode = modeRef.current;
+      // Mobile always uses simple non-interactive ballpit; desktop obeys Admin physicsMode
+      const mode: SpheresPhysicsMode = isCoarseNow ? 'ballpit' : modeRef.current;
       const isEvaporating = evaporateRef.current;
       const useSandClock = sandClockRef.current;
       const rawProg = Math.max(0, Math.min(1, scrollProgressMotionRef.current.get()));
@@ -653,11 +658,15 @@ export function BackgroundSpheresCanvas({
         }
 
         if (isCoarseNow) {
-          // Non-interactive stationary/gentle-idle balls on mobile for 60fps; hammer still breaks in place
-          if (b.y < b.r) {
-            b.y = (0.14 + ((b.id % 19) / 18) * 0.72) * height;
+          // Simple non-interactive 2D ball pit on mobile: balls fall into place smoothly without pointer/O(N^2) load
+          const restY = Math.min(bottomFloorY - b.r, (0.58 + ((b.id % 17) / 16) * 0.36) * height);
+          if (b.y < restY) {
+            b.vy = Math.min(9.5, b.vy + 0.42);
+            b.y = Math.min(restY, b.y + b.vy);
+          } else {
+            b.vy = 0;
+            b.y = restY + Math.sin(b.orbitPhase) * 1.4;
           }
-          b.y += Math.sin(b.orbitPhase) * 0.14;
           continue;
         }
 

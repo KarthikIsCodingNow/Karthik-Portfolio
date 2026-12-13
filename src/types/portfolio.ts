@@ -130,6 +130,7 @@ export interface SiteCustomization {
   dockedPortraitOffsetX?: number;
   dockedPortraitOffsetY?: number;
   dockedPortraitScale?: number;
+  enableHeroHalo?: boolean;
   heroHaloColor?: string;
   heroHaloIntensity?: number;
   heroTitleSpriteUrl?: string;

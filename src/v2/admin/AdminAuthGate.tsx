@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../lib/api';
+import { TactileEngine } from '../../lib/tactile/TactileEngine';
 
 interface AdminAuthGateProps {
   onAuthenticated: () => void;
@@ -20,6 +21,17 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const totpInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (mfaRequired) {
+      const t = window.setTimeout(() => {
+        totpInputRef.current?.focus();
+        totpInputRef.current?.select();
+      }, 40);
+      return () => window.clearTimeout(t);
+    }
+  }, [mfaRequired]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,12 +53,15 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
       if (resp.mfaRequired && !resp.authenticated) {
         setMfaRequired(true);
         setInfo('Password verified. Enter your 6-digit TOTP authenticator code.');
+        TactileEngine.notify('success');
         return;
       }
       if (resp.authenticated) {
+        TactileEngine.notify('success');
         onAuthenticated();
       }
     } catch (err) {
+      TactileEngine.notify('error');
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
       setBusy(false);
@@ -140,9 +155,12 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
               <div className="admin-field">
                 <label htmlFor="login-totp">6-Digit TOTP Code</label>
                 <input
+                  ref={totpInputRef}
                   id="login-totp"
                   type="text"
                   inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
                   maxLength={6}
                   className="admin-input"
                   value={totpCode}

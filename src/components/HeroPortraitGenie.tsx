@@ -199,7 +199,8 @@ export const FloatingProfileDock: React.FC<FloatingProfileDockProps> = ({
     : '';
   const resolvedHaloColor =
     customization.heroHaloColor || customization.accentColor;
-  const resolvedHaloIntensity = customization.heroHaloIntensity ?? 1;
+  const resolvedHaloIntensity =
+    customization.enableHeroHalo === true ? (customization.heroHaloIntensity ?? 1) : 0;
   const expectedPortraitHaloHash = rawPortraitUrl
     ? computeHeroPortraitHaloHash(
         rawPortraitUrl,
@@ -483,7 +484,8 @@ export const HeroPortraitStage: React.FC<HeroPortraitControllerProps> = ({
     : '';
   const resolvedHaloColor =
     customization.heroHaloColor || customization.accentColor;
-  const resolvedHaloIntensity = customization.heroHaloIntensity ?? 1;
+  const resolvedHaloIntensity =
+    customization.enableHeroHalo === true ? (customization.heroHaloIntensity ?? 1) : 0;
   const expectedPortraitHaloHash = rawPortraitUrl
     ? computeHeroPortraitHaloHash(
         rawPortraitUrl,

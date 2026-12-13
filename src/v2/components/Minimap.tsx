@@ -2,6 +2,7 @@ import { animate, motion, useMotionValue, type MotionValue } from 'framer-motion
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { applyMagneticDetent1D, applyRubberBand } from '../lib/physicalResistance';
+import { TactileEngine } from '../../lib/tactile/TactileEngine';
 
 interface MinimapProps {
   mode: 'index' | 'routes';
@@ -30,6 +31,7 @@ export function Minimap({
   });
   const overscrollX = useMotionValue(0);
   const overscrollAnimRef = useRef<{ stop: () => void } | null>(null);
+  const lastTickIdxRef = useRef(-1);
 
   const seekFromClientX = (clientX: number) => {
     if (!trackRef.current || !onSeekProgress) return;
@@ -53,7 +55,12 @@ export function Minimap({
     // Target magnetism toward nearest tick notch with breakaway velocity bypass
     const rawRatio = rawOffset / rect.width;
     const tickSpacing = 1 / Math.max(1, clampedTicks - 1);
-    const nearestTick = Math.round(rawRatio / tickSpacing) * tickSpacing;
+    const tickIdx = Math.round(rawRatio / tickSpacing);
+    if (tickIdx !== lastTickIdxRef.current) {
+      lastTickIdxRef.current = tickIdx;
+      TactileEngine.selection();
+    }
+    const nearestTick = tickIdx * tickSpacing;
     const ratio = applyMagneticDetent1D(
       rawRatio,
       nearestTick,

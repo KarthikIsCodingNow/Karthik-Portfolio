@@ -48,6 +48,7 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   dockedPortraitOffsetX: 0,
   dockedPortraitOffsetY: 12,
   dockedPortraitScale: 1.45,
+  enableHeroHalo: false,
   heroHaloColor: '#D96B43',
   heroHaloIntensity: 1,
   heroTitleSpriteUrl: '',
@@ -251,6 +252,54 @@ export const PALETTE_PRESETS: Array<{
     accentSecondary: '#F59E0B',
     swatches: ['#111113', '#F5F2EB', '#EAB308', '#F59E0B'],
   },
+  {
+    name: 'KINETIC ELECTRIC',
+    primaryBg: '#000000',
+    secondaryBg: '#FFFFFF',
+    accentColor: '#FF4D00',
+    accentSecondary: '#FF8A00',
+    swatches: ['#000000', '#FFFFFF', '#FF4D00', '#FF8A00'],
+  },
+  {
+    name: 'INK & CORAL',
+    primaryBg: '#111111',
+    secondaryBg: '#F8F7F4',
+    accentColor: '#FF2A55',
+    accentSecondary: '#FF7A00',
+    swatches: ['#111111', '#F8F7F4', '#FF2A55', '#FF7A00'],
+  },
+  {
+    name: 'COBALT GRID',
+    primaryBg: '#0A192F',
+    secondaryBg: '#F8FAFC',
+    accentColor: '#1D4ED8',
+    accentSecondary: '#00E5FF',
+    swatches: ['#0A192F', '#F8FAFC', '#1D4ED8', '#00E5FF'],
+  },
+  {
+    name: 'ACID LIME BRUTALIST',
+    primaryBg: '#09090B',
+    secondaryBg: '#FAFAFA',
+    accentColor: '#C8FF00',
+    accentSecondary: '#22C55E',
+    swatches: ['#09090B', '#FAFAFA', '#C8FF00', '#22C55E'],
+  },
+  {
+    name: 'TERRACOTTA CLAY',
+    primaryBg: '#2E3A2F',
+    secondaryBg: '#FAF5F0',
+    accentColor: '#C85A32',
+    accentSecondary: '#E6C2A3',
+    swatches: ['#2E3A2F', '#FAF5F0', '#C85A32', '#E6C2A3'],
+  },
+  {
+    name: 'VAULT NAVY & GOLD',
+    primaryBg: '#0B1D3A',
+    secondaryBg: '#F8FAFC',
+    accentColor: '#C5A059',
+    accentSecondary: '#1E3A5F',
+    swatches: ['#0B1D3A', '#F8FAFC', '#C5A059', '#1E3A5F'],
+  },
 ];
 
 export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
@@ -332,6 +381,15 @@ export const CUSTOMIZER_CATALOG: CustomizerFieldMeta[] = [
       'palette',
     ],
     relatedKeys: ['accentColor', 'primaryBg', 'secondaryBg', 'heroHaloColor'],
+  },
+  {
+    key: 'enableHeroHalo',
+    label: 'Enable Hero PNG & Title Halo',
+    category: 'colors',
+    type: 'boolean',
+    description: 'Toggle the glowing halo behind the hero PNG sticker and hero title text (off by default).',
+    keywords: ['halo', 'glow', 'toggle', 'enable', 'hero', 'png', 'title'],
+    relatedKeys: ['heroHaloColor', 'heroHaloIntensity'],
   },
   {
     key: 'heroHaloColor',
@@ -1313,10 +1371,10 @@ export function getV1CustomizationCssVars(
       ? config.heroHaloColor
       : accentHex;
   const haloRgb = hexToRgbTriplet(haloHex);
-  const haloIntensity = Math.max(
-    0,
-    Math.min(2, Number(config.heroHaloIntensity ?? 1))
-  );
+  const haloIntensity =
+    config.enableHeroHalo === true
+      ? Math.max(0, Math.min(2, Number(config.heroHaloIntensity ?? 1)))
+      : 0;
 
   const resolvedContrast = resolveV1ContrastPalette(config);
   const navBgRgb = hexToRgbTriplet(resolvedContrast.navPillBg);

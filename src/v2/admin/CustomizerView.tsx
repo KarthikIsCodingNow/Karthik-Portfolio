@@ -524,14 +524,16 @@ export function CustomizerView({
           // Keep uploaded wallpaper even if palette sampling fails
         }
       }
-      updateDraft(nextCustomization);
-      await onRefresh();
+      updateDraft({
+        ...draft,
+        assets: { ...draft.assets, ...nextCustomization.assets },
+      });
       onFeedback(
         kind === 'portrait'
-          ? 'Rendered contrast outline halo and published portrait sticker.'
+          ? 'Rendered contrast outline halo and updated portrait sticker.'
           : kind === 'backgroundWallpaper'
           ? 'Uploaded background wallpaper and matched theme & ball colors automatically.'
-          : `Uploaded ${kind} asset cleanly.`
+          : `Uploaded ${kind} asset to draft.`
       );
     } catch (err) {
       onFeedback(err instanceof Error ? err.message : 'Asset upload failed', true);
@@ -580,8 +582,10 @@ export function CustomizerView({
           // Keep raw logo even if baking fails
         }
       }
-      updateDraft(latestConfig);
-      await onRefresh();
+      updateDraft({
+        ...draft,
+        assets: { ...draft.assets, ...latestConfig.assets },
+      });
       onFeedback(`Uploaded & pre-baked ${files.length} skill logo(s) for 2D/3D spheres.`);
     } catch (err) {
       onFeedback(err instanceof Error ? err.message : 'Skill logo upload failed', true);
@@ -595,8 +599,10 @@ export function CustomizerView({
         ...draft,
         assets: { ...draft.assets, bakedSkillLogos: {} },
       });
-      updateDraft(next);
-      await onRefresh();
+      updateDraft({
+        ...draft,
+        assets: { ...draft.assets, ...next.assets },
+      });
       onFeedback('Pre-baked 3D spherical logo textures for all uploaded skill logos.');
     } catch (err) {
       onFeedback(err instanceof Error ? err.message : 'Logo baking failed', true);
@@ -692,6 +698,18 @@ export function CustomizerView({
               </div>
             )}
           </AdminLivePreviewFrame>
+          <div className="admin-card" style={{ marginTop: '12px', marginBottom: 0, padding: '12px 14px' }}>
+            <div className="admin-field" style={{ marginBottom: 0 }}>
+              <label htmlFor="cust-filter-sticky">Smart Studio Search</label>
+              <input
+                id="cust-filter-sticky"
+                className="admin-input"
+                placeholder="Search any setting: radius, font, theme, gyro, balls, outline..."
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+              />
+            </div>
+          </div>
         </div>
       )}
 
@@ -754,16 +772,18 @@ export function CustomizerView({
           ))}
         </div>
 
-        <div className="admin-field" style={{ marginTop: '14px' }}>
-          <label htmlFor="cust-filter">Smart Studio Search</label>
-          <input
-            id="cust-filter"
-            className="admin-input"
-            placeholder="Try: turntable speed, magnetic snap, zoom, yellow, reorder, font, portrait..."
-            value={filterText}
-            onChange={(e) => setFilterText(e.target.value)}
-          />
-        </div>
+        {!previewOpen && (
+          <div className="admin-field" style={{ marginTop: '14px' }}>
+            <label htmlFor="cust-filter">Smart Studio Search</label>
+            <input
+              id="cust-filter"
+              className="admin-input"
+              placeholder="Try: turntable speed, magnetic snap, zoom, yellow, reorder, font, portrait..."
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+            />
+          </div>
+        )}
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '76px' }}>

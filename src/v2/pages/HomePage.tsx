@@ -44,7 +44,10 @@ import { hammerRuntime } from '../lib/ballCursorBridge';
 import { applyMagneticDetent1D, applyRubberBand } from '../lib/physicalResistance';
 import type { PortfolioDataResponse } from '../lib/types';
 import { ResumeSheetPreview } from '../../components/ResumeSheetPreview';
-import { PortfolioLoaderScreen } from '../../components/PortfolioLoaderScreen';
+import {
+  preloadImagesWithProgress,
+  reportLoaderProgress,
+} from '../../components/PortfolioLoaderScreen';
 import { playUiClick, playUiPop } from '../../utils/soundHaptics';
 
 const SCROLL_PER_STEP = 744;
@@ -327,7 +330,7 @@ function ContactCorner({
         className="folio-corner-link"
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        title={`Configure ${label} URL in /admin`}
+        title={`Missing ${label} URL`}
         aria-label={label}
       >
         {innerStack}
@@ -426,8 +429,6 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const isPreview = Boolean(previewProps);
   const [data, setData] = useState<PortfolioDataResponse | null>(() => previewProps?.data ?? null);
   const [loading, setLoading] = useState(!previewProps);
-  const [fontsReady, setFontsReady] = useState(isPreview);
-  const [loaderDone, setLoaderDone] = useState(isPreview);
   const [cancelAnimation, setCancelAnimation] = useState(false);
   const [maxScroll, setMaxScroll] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -438,6 +439,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const [rotaryTarget, setRotaryTarget] = useState<{
     title: string;
     route?: string;
+    innerRadius?: number;
     items: RotaryDialItem[];
   } | null>(null);
 
@@ -669,7 +671,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         mass: 1,
         velocity: Math.max(-2200, Math.min(2200, releaseVelPxPerSec)),
         onUpdate: (v) => {
-          rawIndex.set(boundaryIdx + v / SCROLL_PER_STEP);
+          rawIndex.set(boundaryIdx + v / scrollPerStep);
         },
       });
     };
@@ -746,18 +748,18 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       }
       if (!st.dragging) return;
 
-      const dragMultiplier = st.pointerType === 'touch' ? 1.25 : 1.45;
+      const dragMultiplier = 1.45;
       const rawScrollTarget = st.startScroll + dragDelta * dragMultiplier;
       if (rawScrollTarget < 0) {
         window.scrollTo({ top: 0, behavior: 'auto' });
-        const damped = applyRubberBand(rawScrollTarget * 0.55, 115, 0.55);
-        overscrollAccumRef.current = rawScrollTarget * 0.55;
+        const damped = applyRubberBand(rawScrollTarget * 0.35, 56, 0.45);
+        overscrollAccumRef.current = rawScrollTarget * 0.35;
         overscrollValue.set(damped);
         rawIndex.set(damped / scrollPerStep);
       } else if (rawScrollTarget > maxScroll) {
         window.scrollTo({ top: maxScroll, behavior: 'auto' });
-        const excess = (rawScrollTarget - maxScroll) * 0.55;
-        const damped = applyRubberBand(excess, 115, 0.55);
+        const excess = (rawScrollTarget - maxScroll) * 0.35;
+        const damped = applyRubberBand(excess, 56, 0.45);
         overscrollAccumRef.current = excess;
         overscrollValue.set(damped);
         rawIndex.set(totalFrames - 1 + damped / scrollPerStep);
@@ -1234,6 +1236,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       setRotaryTarget({
         title: customization.copy.projectsEyebrow || 'Projects',
         route: '/projects',
+        innerRadius: customization.layout.dialRadiusProjects ?? 128,
         items: projects.map((p) => ({
           id: `proj-${p.id}`,
           tag: p.category || 'SYSTEM',
@@ -1244,14 +1247,27 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           chips: p.stack.split(',').map((s) => s.trim()).filter(Boolean),
           linkUrl: p.repo_url || undefined,
           linkLabel: 'Open Repository',
+          cardActionLabel: 'Repo',
           imageUrl: p.image_name ? `/media/projects/${p.image_name}` : undefined,
         })),
       });
     } else if (slideId === 'credentials') {
+      const issuerGroupRank = (issuer = '') => {
+        const s = issuer.toLowerCase();
+        if (s.includes('ibm')) return 1;
+        if (s.includes('claude')) return 2;
+        if (s.includes('kaggle')) return 3;
+        if (s.includes('mongodb')) return 4;
+        return 5;
+      };
+      const groupedCerts = [...certificates].sort(
+        (a, b) => issuerGroupRank(a.issuer) - issuerGroupRank(b.issuer) || a.sort_order - b.sort_order || a.id - b.id
+      );
       setRotaryTarget({
         title: customization.copy.credentialsEyebrow || 'Credentials',
         route: '/credentials',
-        items: certificates.map((c) => ({
+        innerRadius: customization.layout.dialRadiusCredentials ?? 152,
+        items: groupedCerts.map((c) => ({
           id: `cert-${c.id}`,
           tag: c.kind.toUpperCase(),
           subtitle: `${c.issuer} · ${c.issued_date}`,
@@ -1260,7 +1276,8 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           meta: c.credential_id ? `ID: ${c.credential_id}` : undefined,
           chips: c.skills.split(',').map((s) => s.trim()).filter(Boolean),
           linkUrl: c.credential_url || undefined,
-          linkLabel: 'Verify Credential',
+          linkLabel: 'Validation',
+          cardActionLabel: 'Validation',
           imageUrl: c.logo_name ? `/media/logos/${c.logo_name}` : undefined,
           pdfUrl: c.file_name ? `/media/certificates/${c.file_name}` : undefined,
         })),
@@ -1374,6 +1391,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       setRotaryTarget({
         title: 'Academics',
         route: '/academics',
+        innerRadius: customization.layout.dialRadiusAcademics ?? 128,
         items: academicItems,
       });
     } else if (slideId === 'resume') {
@@ -1417,22 +1435,50 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   ]);
 
   useEffect(() => {
-    if (isPreview) return;
+    if (isPreview || loading) return;
     let alive = true;
+    const colors = {
+      bg: customization.colors.bgColor,
+      ink: customization.colors.inkColor,
+      accent: customization.colors.accentColor,
+      surface: customization.colors.surfaceColor,
+    };
+    reportLoaderProgress({ pct: 38, label: 'PRELOADING STAGE & MEDIA', colors });
+
+    const preloadUrls: string[] = [
+      customization.assets.portraitUrl || '',
+      customization.assets.experienceImageUrl || '',
+      customization.assets.srmLogoUrl || '',
+      customization.assets.interLogoUrl || '',
+      customization.assets.schoolLogoUrl || '',
+      ...Object.values(customization.assets.semesterLogoUrls || {}),
+      ...(customization.assets.skillLogos || []),
+      ...projects.map((p) => (p.image_name ? `/media/projects/${p.image_name}` : '')),
+      ...certificates.map((c) => (c.logo_name ? `/media/logos/${c.logo_name}` : '')),
+    ];
+
     const waitFonts =
       typeof document !== 'undefined' && document.fonts?.ready
         ? document.fonts.ready
         : Promise.resolve();
-    void waitFonts.then(() => {
-      if (alive) setFontsReady(true);
+
+    void Promise.all([
+      waitFonts,
+      preloadImagesWithProgress(preloadUrls, (loaded, total) => {
+        if (!alive) return;
+        const pct = 40 + Math.round((loaded / Math.max(1, total)) * 56);
+        reportLoaderProgress({ pct, label: 'LOADING CERTIFICATES & PROJECTS' });
+      }),
+    ]).then(() => {
+      if (alive) {
+        reportLoaderProgress({ pct: 100, label: 'READY', colors, ready: true });
+      }
     });
+
     return () => {
       alive = false;
     };
-  }, [isPreview]);
-
-  const showFullscreenLoader = !isPreview && !loaderDone;
-  const loaderReady = !loading && fontsReady;
+  }, [isPreview, loading, data]);
 
   const renderSlideById = (slideId: SlideId, slotIndex: number) => {
     const rawMeta = customization.layout.slideMeta?.[slideId];
@@ -2171,6 +2217,10 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       data-cancel-animation={cancelAnimation}
       className="folio-root"
       onPointerDown={(e) => {
+        if (e.pointerType === 'touch') {
+          // Let native touch-action: pan-y drive mobile scroll cleanly without rubber-band snapback
+          return;
+        }
         if (introActive || rotaryTarget || bossFightOpen || hammerRuntime.dragging) return;
         const t = e.target as HTMLElement | null;
         if (t?.closest('a, input, nav, .folio-minimap-ticks, .secret-hammer-roamer, button:not(.folio-frame)')) return;
@@ -2190,19 +2240,6 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         };
       }}
     >
-      {showFullscreenLoader && (
-        <PortfolioLoaderScreen
-          ready={loaderReady}
-          colors={{
-            bg: customization.colors.bgColor,
-            ink: customization.colors.inkColor,
-            accent: customization.colors.accentColor,
-            surface: customization.colors.surfaceColor,
-          }}
-          label="PREPARING TURNTABLE STAGE"
-          onFadeComplete={() => setLoaderDone(true)}
-        />
-      )}
       {!isPreview && (
         <a href="#main-content" className="skip-link">
           Skip to main content
@@ -2460,6 +2497,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             sectionTitle={rotaryTarget.title}
             sectionRoute={rotaryTarget.route}
             items={rotaryTarget.items}
+            innerRadius={rotaryTarget.innerRadius ?? 128}
             adaptiveImageRatio={customization.layout.adaptiveImageRatio ?? true}
             displayMode={customization.layout.objectListMode ?? 'flat-circle'}
             onClose={() => setRotaryTarget(null)}
@@ -2559,17 +2597,20 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
               '#ffffff',
             ]}
             onVictory={() => {
+              window.clearTimeout(bossBlackoutTimerRef.current);
               setDefeatedOni(true);
               setBossFailedDark(false);
               setBossBlackout(false);
               if (darkVeilRef.current) darkVeilRef.current.style.opacity = '0';
             }}
             onDefeat={() => {
+              window.clearTimeout(bossBlackoutTimerRef.current);
               setBossFailedDark(true);
               setBossBlackout(false);
               if (darkVeilRef.current) darkVeilRef.current.style.opacity = '0';
             }}
             onExit={() => {
+              window.clearTimeout(bossBlackoutTimerRef.current);
               setBossFightOpen(false);
               setBossBlackout(false);
               // Keep hammer active if defeatedOni so user can spin & fling it away for the session

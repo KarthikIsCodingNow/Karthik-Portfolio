@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SiteCustomization } from '../types/portfolio';
+import { TactileEngine } from '../lib/tactile/TactileEngine';
 
 interface NavBarProps {
   currentPath: string;
@@ -45,6 +46,7 @@ export const NavBar: React.FC<NavBarProps> = ({
   const pathBottomLeftRef = useRef<SVGPathElement | null>(null);
   const pathBottomRightRef = useRef<SVGPathElement | null>(null);
   const scrubHitRef = useRef<HTMLDivElement | null>(null);
+  const lastScrollTickRef = useRef(-1);
 
   useEffect(() => {
     if (isAdmin || isResume) {
@@ -155,10 +157,13 @@ export const NavBar: React.FC<NavBarProps> = ({
           perimFrameRef.current.classList.toggle('is-complete', pct >= 0.992);
         }
         if (scrubHitRef.current) {
-          scrubHitRef.current.setAttribute(
-            'aria-valuenow',
-            String(Math.round(pct * 100))
-          );
+          const pctInt = Math.round(pct * 100);
+          scrubHitRef.current.setAttribute('aria-valuenow', String(pctInt));
+          const stepIdx = Math.floor(pctInt / 5);
+          if (stepIdx !== lastScrollTickRef.current && (scrubbingRef.current || pctInt > 0)) {
+            lastScrollTickRef.current = stepIdx;
+            TactileEngine.selection();
+          }
         }
 
         const markerY = window.innerHeight * 0.36;

@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { PublicPortfolioData } from '../types/portfolio';
 import { PortfolioSections } from '../components/PortfolioSections';
-import { PortfolioLoaderScreen } from '../components/PortfolioLoaderScreen';
+import {
+  preloadImagesWithProgress,
+  reportLoaderProgress,
+} from '../components/PortfolioLoaderScreen';
 
 interface HomePageProps {
   data: PublicPortfolioData | null;
@@ -14,22 +17,53 @@ export const HomePage: React.FC<HomePageProps> = ({
   error,
   onNavigate,
 }) => {
-  const [fontsReady, setFontsReady] = useState(false);
-  const [loaderDone, setLoaderDone] = useState(false);
-
   useEffect(() => {
+    if (error) {
+      reportLoaderProgress({ pct: 100, ready: true });
+      return;
+    }
+    if (!data) {
+      reportLoaderProgress({ pct: 32, label: 'FETCHING PORTFOLIO ARCHIVE' });
+      return;
+    }
     let alive = true;
+    const colors = {
+      bg: data.customization.primaryBg,
+      ink: data.customization.secondaryBg,
+      accent: data.customization.accentColor,
+    };
+    reportLoaderProgress({ pct: 45, label: 'WARMING MEDIA ASSETS', colors });
+
+    const assetUrls: string[] = [
+      data.customization.heroPortraitUrl || '',
+      data.customization.heroPortraitHaloUrl || '',
+      data.customization.heroBannerUrl || '',
+      ...data.projects.map((p) => (p.image_name ? `/media/projects/${p.image_name}` : '')),
+      ...data.certificates.map((c) => (c.logo_name ? `/media/logos/${c.logo_name}` : '')),
+    ];
+
     const waitFonts =
       typeof document !== 'undefined' && document.fonts?.ready
         ? document.fonts.ready
         : Promise.resolve();
-    void waitFonts.then(() => {
-      if (alive) setFontsReady(true);
+
+    void Promise.all([
+      waitFonts,
+      preloadImagesWithProgress(assetUrls, (loaded, total) => {
+        if (!alive) return;
+        const pct = 45 + Math.round((loaded / Math.max(1, total)) * 50);
+        reportLoaderProgress({ pct, label: 'LOADING CERTIFICATES & PROJECTS' });
+      }),
+    ]).then(() => {
+      if (alive) {
+        reportLoaderProgress({ pct: 100, label: 'READY', colors, ready: true });
+      }
     });
+
     return () => {
       alive = false;
     };
-  }, []);
+  }, [data, error]);
 
   if (error) {
     return (
@@ -41,26 +75,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   }
 
-  const ready = Boolean(data) && fontsReady;
-  const loaderColors = data?.customization
-    ? {
-        bg: data.customization.primaryBg,
-        ink: data.customization.secondaryBg,
-        accent: data.customization.accentColor,
-      }
-    : undefined;
+  if (!data) return null;
 
-  return (
-    <>
-      {!loaderDone && (
-        <PortfolioLoaderScreen
-          ready={ready}
-          colors={loaderColors}
-          label="LOADING PORTFOLIO DATA"
-          onFadeComplete={() => setLoaderDone(true)}
-        />
-      )}
-      {data && <PortfolioSections data={data} onNavigate={onNavigate} />}
-    </>
-  );
+  return <PortfolioSections data={data} onNavigate={onNavigate} />;
 };

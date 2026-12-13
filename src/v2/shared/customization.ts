@@ -17,7 +17,17 @@ export type ThemePresetId =
   | 'cyber-cobalt'
   | 'sunset-terracotta'
   | 'nordic-slate'
-  | 'obsidian-gold';
+  | 'obsidian-gold'
+  | 'kinetic-electric'
+  | 'velvet-oxblood'
+  | 'ink-and-coral'
+  | 'cobalt-grid'
+  | 'acid-lime-brutalist'
+  | 'midnight-neon'
+  | 'terracotta-clay'
+  | 'nordic-mist'
+  | 'botanical-sage'
+  | 'vault-navy-gold';
 
 export type WeatherModeId = 'fall' | 'snow' | 'rain' | 'cherry-blossom' | 'fireflies';
 
@@ -303,6 +313,9 @@ export interface SiteCustomizationConfig {
     portraitOutline?: PortraitOutlineStyle;
     portraitOutlineColor?: string;
     objectListMode?: ObjectListMode;
+    dialRadiusProjects?: number;
+    dialRadiusCredentials?: number;
+    dialRadiusAcademics?: number;
   };
   assets: {
     portraitUrl: string;
@@ -633,6 +646,166 @@ export const THEME_PRESETS: Record<
       tubColor: '#09090b',
     },
   },
+  'kinetic-electric': {
+    label: 'Kinetic Electric',
+    description: 'Pure #000000 pitch canvas, crisp #FFFFFF ink, and high-voltage #FF4D00 orange.',
+    colors: {
+      bgColor: '#000000',
+      surfaceColor: '#0d0d0d',
+      inkColor: '#ffffff',
+      mutedInkColor: '#a3a3a3',
+      borderColor: '#262626',
+      accentColor: '#ff4d00',
+      ballPrimaryColor: '#ff4d00',
+      ballSecondaryColor: '#ffffff',
+      ballAccentColor: '#ff8a00',
+      tubColor: '#050505',
+    },
+  },
+  'velvet-oxblood': {
+    label: 'Velvet Oxblood',
+    description: 'Deep #380B12 oxblood canvas, #F5EFEA warm alabaster ink, and #E2A9B1 soft rose.',
+    colors: {
+      bgColor: '#380b12',
+      surfaceColor: '#48101a',
+      inkColor: '#f5efea',
+      mutedInkColor: '#d4b8bc',
+      borderColor: '#5c1a24',
+      accentColor: '#e2a9b1',
+      ballPrimaryColor: '#d96b43',
+      ballSecondaryColor: '#e2a9b1',
+      ballAccentColor: '#f5efea',
+      tubColor: '#24050a',
+    },
+  },
+  'ink-and-coral': {
+    label: 'Ink & Coral',
+    description: 'Editorial #F8F7F4 off-white canvas, #111111 ink, #FF2A55 neon coral, and #FF7A00 tangerine.',
+    colors: {
+      bgColor: '#f8f7f4',
+      surfaceColor: '#ffffff',
+      inkColor: '#111111',
+      mutedInkColor: '#52525b',
+      borderColor: '#e4e2dd',
+      accentColor: '#ff2a55',
+      ballPrimaryColor: '#ff2a55',
+      ballSecondaryColor: '#ff7a00',
+      ballAccentColor: '#111111',
+      tubColor: '#111111',
+    },
+  },
+  'cobalt-grid': {
+    label: 'Cobalt Grid',
+    description: 'Deep #0A192F navy canvas, #F8FAFC crisp white ink, #1D4ED8 cobalt, and #00E5FF cyan.',
+    colors: {
+      bgColor: '#0a192f',
+      surfaceColor: '#112240',
+      inkColor: '#f8fafc',
+      mutedInkColor: '#94a3b8',
+      borderColor: '#233554',
+      accentColor: '#00e5ff',
+      ballPrimaryColor: '#1d4ed8',
+      ballSecondaryColor: '#00e5ff',
+      ballAccentColor: '#f8fafc',
+      tubColor: '#061021',
+    },
+  },
+  'acid-lime-brutalist': {
+    label: 'Acid Lime Brutalist',
+    description: 'Obsidian #09090B canvas, #FAFAFA chalk ink, and razor-sharp #C8FF00 acid lime.',
+    colors: {
+      bgColor: '#09090b',
+      surfaceColor: '#141417',
+      inkColor: '#fafafa',
+      mutedInkColor: '#a1a1aa',
+      borderColor: '#27272a',
+      accentColor: '#c8ff00',
+      ballPrimaryColor: '#c8ff00',
+      ballSecondaryColor: '#fafafa',
+      ballAccentColor: '#22c55e',
+      tubColor: '#040406',
+    },
+  },
+  'midnight-neon': {
+    label: 'Midnight Neon',
+    description: 'Deep slate #090D16 canvas, #F1F5F9 ink, #6366F1 indigo, and #22D3EE cyan.',
+    colors: {
+      bgColor: '#090d16',
+      surfaceColor: '#111827',
+      inkColor: '#f1f5f9',
+      mutedInkColor: '#94a3b8',
+      borderColor: '#1f2937',
+      accentColor: '#22d3ee',
+      ballPrimaryColor: '#6366f1',
+      ballSecondaryColor: '#22d3ee',
+      ballAccentColor: '#a855f7',
+      tubColor: '#05080f',
+    },
+  },
+  'terracotta-clay': {
+    label: 'Terracotta Clay',
+    description: 'Warm #FAF5F0 linen canvas, #2E3A2F olive pine ink, and #C85A32 terracotta.',
+    colors: {
+      bgColor: '#faf5f0',
+      surfaceColor: '#ffffff',
+      inkColor: '#2e3a2f',
+      mutedInkColor: '#6b705c',
+      borderColor: '#e6d8cc',
+      accentColor: '#c85a32',
+      ballPrimaryColor: '#c85a32',
+      ballSecondaryColor: '#2e3a2f',
+      ballAccentColor: '#e6c2a3',
+      tubColor: '#2e3a2f',
+    },
+  },
+  'nordic-mist': {
+    label: 'Nordic Mist',
+    description: 'Soft #F1F5F9 mist canvas, #FFFFFF sheets, #0F172A slate ink, and #0284C7 nordic blue.',
+    colors: {
+      bgColor: '#f1f5f9',
+      surfaceColor: '#ffffff',
+      inkColor: '#0f172a',
+      mutedInkColor: '#475569',
+      borderColor: '#cbd5e1',
+      accentColor: '#0284c7',
+      ballPrimaryColor: '#0284c7',
+      ballSecondaryColor: '#0f172a',
+      ballAccentColor: '#38bdf8',
+      tubColor: '#0f172a',
+    },
+  },
+  'botanical-sage': {
+    label: 'Botanical Sage',
+    description: 'Soft #F4F7F2 mist canvas, #1E2D24 forest ink, #4D7C5B sage green, and #A3B18A fern.',
+    colors: {
+      bgColor: '#f4f7f2',
+      surfaceColor: '#ffffff',
+      inkColor: '#1e2d24',
+      mutedInkColor: '#52665a',
+      borderColor: '#d5dfd2',
+      accentColor: '#4d7c5b',
+      ballPrimaryColor: '#4d7c5b',
+      ballSecondaryColor: '#a3b18a',
+      ballAccentColor: '#1e2d24',
+      tubColor: '#1e2d24',
+    },
+  },
+  'vault-navy-gold': {
+    label: 'Vault Navy & Gold',
+    description: 'Authoritative #0B1D3A vault navy, #F8FAFC ivory ink, and #C5A059 brushed gold.',
+    colors: {
+      bgColor: '#0b1d3a',
+      surfaceColor: '#132a4f',
+      inkColor: '#f8fafc',
+      mutedInkColor: '#9fb3c8',
+      borderColor: '#1e3a5f',
+      accentColor: '#c5a059',
+      ballPrimaryColor: '#c5a059',
+      ballSecondaryColor: '#1e3a5f',
+      ballAccentColor: '#f8fafc',
+      tubColor: '#071226',
+    },
+  },
 };
 
 export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
@@ -737,6 +910,9 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     portraitOutline: 'thin',
     portraitOutlineColor: '',
     objectListMode: 'flat-circle',
+    dialRadiusProjects: 128,
+    dialRadiusCredentials: 152,
+    dialRadiusAcademics: 128,
   },
   assets: {
     portraitUrl: '',
@@ -1346,6 +1522,48 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
       { value: 'list', label: 'Clean List View' },
     ],
     keywords: ['dial', 'carousel', 'cylinder', 'polygon', 'circle', 'list', 'modal', 'certificates', 'projects'],
+  },
+  {
+    id: 'dialRadiusProjects',
+    category: 'turntable',
+    label: 'Projects Dial / Cylinder Radius',
+    description: 'Controls how wide the Projects circular dial or standing cylinder spreads cards apart.',
+    path: 'layout.dialRadiusProjects',
+    control: 'range',
+    previewKind: 'turntable-size',
+    min: 100,
+    max: 260,
+    step: 4,
+    unit: 'px',
+    keywords: ['radius', 'projects', 'dial', 'spacing', 'circle', 'cylinder'],
+  },
+  {
+    id: 'dialRadiusCredentials',
+    category: 'turntable',
+    label: 'Credentials Dial / Cylinder Radius',
+    description: 'Controls how wide the Credentials circular dial or standing cylinder spreads cards apart.',
+    path: 'layout.dialRadiusCredentials',
+    control: 'range',
+    previewKind: 'turntable-size',
+    min: 100,
+    max: 260,
+    step: 4,
+    unit: 'px',
+    keywords: ['radius', 'credentials', 'certificates', 'dial', 'spacing', 'circle', 'cylinder'],
+  },
+  {
+    id: 'dialRadiusAcademics',
+    category: 'turntable',
+    label: 'Academics Dial / Cylinder Radius',
+    description: 'Controls how wide the Academics circular dial or standing cylinder spreads cards apart.',
+    path: 'layout.dialRadiusAcademics',
+    control: 'range',
+    previewKind: 'turntable-size',
+    min: 100,
+    max: 260,
+    step: 4,
+    unit: 'px',
+    keywords: ['radius', 'academics', 'education', 'dial', 'spacing', 'circle', 'cylinder'],
   },
   {
     id: 'portraitOutline',

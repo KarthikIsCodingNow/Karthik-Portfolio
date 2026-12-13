@@ -10,6 +10,7 @@ import {
 } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CircleDot, Cylinder, List } from 'lucide-react';
 import { applyMagneticDetent1D, applyRubberBand } from '../lib/physicalResistance';
 import type { ObjectListMode } from '../shared/customization';
 import { playUiClick, playUiPop, playUiTick } from '../../utils/soundHaptics';
@@ -24,6 +25,7 @@ export interface RotaryDialItem {
   chips?: string[];
   linkUrl?: string;
   linkLabel?: string;
+  cardActionLabel?: string;
   imageUrl?: string;
   imageStyle?: React.CSSProperties;
   pdfUrl?: string;
@@ -164,7 +166,7 @@ function DialHingedCard({
               className="playing-card-link"
               onClick={(e) => e.stopPropagation()}
             >
-              Repo ↗
+              {item.cardActionLabel || 'Repo'} ↗
             </a>
           ) : item.internalRoute ? (
             <Link
@@ -320,6 +322,10 @@ export function RotaryDialModal({
 
   const [activeIdx, setActiveIdx] = useState(0);
   const [expandedItem, setExpandedItem] = useState<RotaryDialItem | null>(null);
+  const [viewMode, setViewMode] = useState<ObjectListMode>(displayMode);
+  useEffect(() => {
+    setViewMode(displayMode);
+  }, [displayMode]);
   const [stageDims, setStageDims] = useState<{ width: number; height: number }>({
     width: 640,
     height: 520,
@@ -639,16 +645,16 @@ export function RotaryDialModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
       onClick={onClose}
     >
       <motion.div
         ref={shellRef}
         className="rotary-modal-shell"
-        initial={{ y: '100vh', opacity: 0.35 }}
+        initial={{ y: '100vh', opacity: 0.25 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: '100vh', opacity: 0 }}
-        transition={{ type: 'spring', stiffness: 270, damping: 32, mass: 0.65 }}
+        transition={{ type: 'spring', stiffness: 210, damping: 28, mass: 0.8 }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="rotary-modal-header">
@@ -660,6 +666,86 @@ export function RotaryDialModal({
           </h2>
 
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <div
+              role="group"
+              aria-label="Switch display mode"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '3px',
+                borderRadius: '9999px',
+                border: '1px solid var(--color-border)',
+                background: 'var(--color-surface)',
+              }}
+            >
+              <button
+                type="button"
+                data-tactile="selection"
+                onClick={() => setViewMode('flat-circle')}
+                title="Flat Circle Dial"
+                aria-label="Flat Circle Dial"
+                aria-pressed={viewMode === 'flat-circle'}
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '9999px',
+                  border: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  background: viewMode === 'flat-circle' ? 'var(--color-ink)' : 'transparent',
+                  color: viewMode === 'flat-circle' ? 'var(--color-surface)' : 'var(--color-ink)',
+                }}
+              >
+                <CircleDot size={14} />
+              </button>
+              <button
+                type="button"
+                data-tactile="selection"
+                onClick={() => setViewMode('cylinder')}
+                title="Standing Polygon Cylinder"
+                aria-label="Standing Polygon Cylinder"
+                aria-pressed={viewMode === 'cylinder'}
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '9999px',
+                  border: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  background: viewMode === 'cylinder' ? 'var(--color-ink)' : 'transparent',
+                  color: viewMode === 'cylinder' ? 'var(--color-surface)' : 'var(--color-ink)',
+                }}
+              >
+                <Cylinder size={14} />
+              </button>
+              <button
+                type="button"
+                data-tactile="selection"
+                onClick={() => setViewMode('list')}
+                title="Classic List View"
+                aria-label="Classic List View"
+                aria-pressed={viewMode === 'list'}
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '9999px',
+                  border: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  background: viewMode === 'list' ? 'var(--color-ink)' : 'transparent',
+                  color: viewMode === 'list' ? 'var(--color-surface)' : 'var(--color-ink)',
+                }}
+              >
+                <List size={14} />
+              </button>
+            </div>
             {sectionRoute && (
               <Link to={sectionRoute} className="mono-pill-btn">
                 Full Page ↗
@@ -677,7 +763,7 @@ export function RotaryDialModal({
         </div>
 
         {/* Closer Magnified Oblique 3D Stage / Standing Polygon Cylinder / List */}
-        {displayMode === 'list' ? (
+        {viewMode === 'list' ? (
           <div className="rotary-list-view">
             {safeItems.map((item, idx) => (
               <div
@@ -726,11 +812,11 @@ export function RotaryDialModal({
           onPointerUp={handleStagePointerUp}
           onPointerCancel={handleStagePointerUp}
         >
-          {displayMode === 'cylinder' ? (
+          {viewMode === 'cylinder' ? (
             <div
               className="rotary-cylinder-scene"
               style={{
-                transform: `scale(${Math.min(1, Math.max(0.62, stageDims.width / 620)).toFixed(3)})`,
+                transform: `scale(${Math.min(1, Math.max(0.58, stageDims.width / 620)).toFixed(3)})`,
               }}
             >
               <motion.div
@@ -743,7 +829,7 @@ export function RotaryDialModal({
                     item={item}
                     index={idx}
                     count={count}
-                    cylinderRadius={Math.max(210, Math.min(420, Math.round((count * 220) / (2 * Math.PI))))}
+                    cylinderRadius={Math.max(210, Math.min(540, Math.round((count * 220) / (2 * Math.PI)) + Math.max(0, innerRadius - 128) * 1.45))}
                     adaptiveImageRatio={adaptiveImageRatio}
                     dialRotation={dialRotation}
                     isActive={idx === activeIdx}
@@ -787,7 +873,7 @@ export function RotaryDialModal({
         )}
 
         {/* Tactile Physical Dial Control with Game-Like Mount Nudge Cue */}
-        {displayMode !== 'list' && (
+        {viewMode !== 'list' && (
         <div className="rotary-dial-controls">
           <button
             type="button"

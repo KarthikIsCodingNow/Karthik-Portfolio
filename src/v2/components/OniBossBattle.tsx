@@ -524,6 +524,14 @@ export function OniBossBattle({
               g.evapPrepared = false;
               g.bossSprite = 'death';
               setPhase('dying');
+              // Hard fail-safe timer so throttled RAF can never leave screen stuck black
+              window.setTimeout(() => {
+                if (!exitedRef.current) {
+                  exitedRef.current = true;
+                  onVictoryRef.current?.();
+                  onExitRef.current();
+                }
+              }, 3600);
             }
             continue;
           }
