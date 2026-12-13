@@ -153,9 +153,9 @@ function TurntableSlot({
   const opacity = useTransform(activeIndex, (curr) => {
     if (turntableRadius <= 0) {
       const absDelta = Math.abs(slotIndex - curr);
-      if (absDelta <= 1.15) return 1;
-      if (absDelta >= 1.85) return 0;
-      return 1 - (absDelta - 1.15) / 0.7;
+      if (absDelta <= 0.55) return 1;
+      if (absDelta >= 0.92) return 0;
+      return 1 - (absDelta - 0.55) / 0.37;
     }
     const absTheta = Math.abs((slotIndex - curr) * thetaStep);
     if (absTheta <= 1.25) return 1;
@@ -562,9 +562,24 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
   const stageScale = useSpring(0.7, { stiffness: 420, damping: 36, mass: 0.35 });
   const rawIndex = useMotionValue(0);
+  const scrollMode = customization.layout.scrollAnimationMode ?? 'normal';
+  const isNormalNoRubber = scrollMode === 'normal';
+
   const activeIndex = useSpring(rawIndex, {
-    stiffness: turntableStiffness,
-    damping: 32,
+    stiffness:
+      scrollMode === 'inertia-glide'
+        ? 140
+        : scrollMode === 'snap-detent'
+          ? 360
+          : isCompactMobile
+            ? 240
+            : turntableStiffness,
+    damping:
+      scrollMode === 'inertia-glide'
+        ? 24
+        : scrollMode === 'snap-detent'
+          ? 34
+          : 32,
     mass: 0.35,
   });
   const scrollProgress = useMotionValue(0);
@@ -699,7 +714,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       const atMinBound = curPos <= 1 && primaryDelta < 0;
       const atMaxBound = maxScroll > 0 && curPos >= maxScroll - 1 && primaryDelta > 0;
 
-      if (atMinBound || atMaxBound) {
+      if (!isNormalNoRubber && (atMinBound || atMaxBound)) {
         e.preventDefault();
         overscrollAccumRef.current += primaryDelta * 0.45;
         const damped = applyRubberBand(overscrollAccumRef.current, 115, 0.55);
@@ -750,13 +765,13 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
       const dragMultiplier = 1.45;
       const rawScrollTarget = st.startScroll + dragDelta * dragMultiplier;
-      if (rawScrollTarget < 0) {
+      if (!isNormalNoRubber && rawScrollTarget < 0) {
         window.scrollTo({ top: 0, behavior: 'auto' });
         const damped = applyRubberBand(rawScrollTarget * 0.35, 56, 0.45);
         overscrollAccumRef.current = rawScrollTarget * 0.35;
         overscrollValue.set(damped);
         rawIndex.set(damped / scrollPerStep);
-      } else if (rawScrollTarget > maxScroll) {
+      } else if (!isNormalNoRubber && rawScrollTarget > maxScroll) {
         window.scrollTo({ top: maxScroll, behavior: 'auto' });
         const excess = (rawScrollTarget - maxScroll) * 0.35;
         const damped = applyRubberBand(excess, 56, 0.45);
@@ -766,7 +781,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       } else {
         overscrollAccumRef.current = 0;
         overscrollValue.set(0);
-        window.scrollTo({ top: rawScrollTarget, behavior: 'auto' });
+        window.scrollTo({ top: Math.max(0, Math.min(maxScroll, rawScrollTarget)), behavior: 'auto' });
       }
     };
 
@@ -1013,7 +1028,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     const vh = previewProps?.viewportSize?.height ?? window.innerHeight;
     const fitScreenScale = Math.min(vw / cardWidth, vh / cardHeight);
     const coverScreenScale = isPortraitVertical
-      ? vw / cardWidth
+      ? Math.min(vw / cardWidth, vh / cardHeight) * 1.02
       : Math.max(vw / cardWidth, vh / cardHeight);
     const finaleBlend = clamp((curr - (totalFrames - 1.45)) / 0.45, [0, 1]);
     const smoothFinale = finaleBlend * finaleBlend * (3 - 2 * finaleBlend);
@@ -1686,7 +1701,10 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                 </motion.div>
               )}
 
-              <h1 className="folio-bio-lines">
+              <h1
+                className="folio-bio-lines"
+                style={{ textAlign: customization.layout.heroTextAlign ?? 'left' }}
+              >
                 {bioLines.map((line, i) => (
                   <ClipReveal
                     key={line}
@@ -2164,20 +2182,35 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                   {profile?.location || 'Vijayawada, Andhra Pradesh'} · {emailAddr}
                 </span>
                 {isFinaleSlide && (
-                  <span
-                    className="finale-easter-taunt"
-                    style={{
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: '13px',
-                      opacity: 0.72,
-                    }}
-                  >
-                    {defeatedOni
-                      ? 'Easter egg cleared · Oni vanquished.'
-                      : !foundHammer
-                      ? 'P.S. Seems like you missed an easter egg peeking around the edges.'
-                      : 'P.S. You found the hammer — finish shattering the spheres to awaken what sleeps below.'}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    {Boolean(customization.assets.backgroundWallpaperUrl) && (
+                      <button
+                        type="button"
+                        className="folio-inline-action"
+                        style={{ fontSize: '12px', opacity: 0.85 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPolicyOpen(true);
+                        }}
+                      >
+                        Fair-Use &amp; Background Image Policy ↗
+                      </button>
+                    )}
+                    <span
+                      className="finale-easter-taunt"
+                      style={{
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '13px',
+                        opacity: 0.72,
+                      }}
+                    >
+                      {defeatedOni
+                        ? 'Easter egg cleared · Oni vanquished.'
+                        : !foundHammer
+                        ? 'P.S. Seems like you missed an easter egg peeking around the edges.'
+                        : 'P.S. You found the hammer — finish shattering the spheres to awaken what sleeps below.'}
+                    </span>
+                  </div>
                 )}
                 <div style={{ display: 'flex', gap: '18px' }}>
                   <Link to="/skills" style={{ textDecoration: 'underline' }}>
@@ -2653,6 +2686,14 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                 ×
               </button>
             </div>
+            {Boolean(customization.assets.backgroundWallpaperUrl) && (
+              <p style={{ lineHeight: 1.6, marginBottom: '12px' }}>
+                <strong>Fair-Use &amp; Background Image Attribution:</strong> This background
+                wallpaper is displayed strictly for non-commercial personal showcase and visual
+                demonstration under Fair Use principles; all original artwork rights remain with
+                their respective copyright holders.
+              </p>
+            )}
             <p style={{ lineHeight: 1.6, marginBottom: '12px' }}>
               <strong>Privacy:</strong> This public portfolio serves read-only academic,
               engineering, and credential artifacts without third-party advertising trackers or

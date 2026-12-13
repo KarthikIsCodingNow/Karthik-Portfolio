@@ -316,6 +316,8 @@ export interface SiteCustomizationConfig {
     dialRadiusProjects?: number;
     dialRadiusCredentials?: number;
     dialRadiusAcademics?: number;
+    heroTextAlign?: 'left' | 'center' | 'right';
+    scrollAnimationMode?: 'normal' | 'rubber-band' | 'inertia-glide' | 'snap-detent';
   };
   assets: {
     portraitUrl: string;
@@ -913,6 +915,8 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     dialRadiusProjects: 128,
     dialRadiusCredentials: 152,
     dialRadiusAcademics: 128,
+    heroTextAlign: 'left',
+    scrollAnimationMode: 'normal',
   },
   assets: {
     portraitUrl: '',
@@ -1564,6 +1568,37 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     step: 4,
     unit: 'px',
     keywords: ['radius', 'academics', 'education', 'dial', 'spacing', 'circle', 'cylinder'],
+  },
+  {
+    id: 'heroTextAlign',
+    category: 'typography',
+    label: 'Hero Text Alignment',
+    description: 'Align hero headline and bio text left, center, or right.',
+    path: 'layout.heroTextAlign',
+    control: 'select',
+    previewKind: 'font-display',
+    options: [
+      { value: 'left', label: 'Left Align' },
+      { value: 'center', label: 'Center Align' },
+      { value: 'right', label: 'Right Align' },
+    ],
+    keywords: ['align', 'left', 'center', 'right', 'hero', 'text', 'typography'],
+  },
+  {
+    id: 'scrollAnimationMode',
+    category: 'turntable',
+    label: 'Scroll & Swipe Animation Style',
+    description: 'Default Normal mode disables mobile rubber-banding; pick Rubber Band, Inertia Glide, or Snap Detent for custom feel.',
+    path: 'layout.scrollAnimationMode',
+    control: 'select',
+    previewKind: 'turntable-order',
+    options: [
+      { value: 'normal', label: 'Normal (Crisp, No Mobile Rubber-Band)' },
+      { value: 'rubber-band', label: 'Elastic Rubber-Band' },
+      { value: 'inertia-glide', label: 'Smooth Inertia Glide' },
+      { value: 'snap-detent', label: 'Magnetic Snap Detent' },
+    ],
+    keywords: ['scroll', 'animation', 'rubber', 'band', 'inertia', 'detent', 'mobile', 'swipe'],
   },
   {
     id: 'portraitOutline',

@@ -42,7 +42,10 @@ import { clampWithRubberBand } from '../lib/physicalResistance';
 import { extractWallpaperPalette } from '../lib/wallpaperPalette';
 import { CustomizerPreview } from './CustomizerPreview';
 import { HomePage as V2LiveHomePage } from '../pages/HomePage';
-import { AdminFloatingSaveBar } from '../../components/AdminFloatingSaveBar';
+import {
+  AdminFloatingSaveBar,
+  type SavedVersionItem,
+} from '../../components/AdminFloatingSaveBar';
 import {
   AdminLivePreviewFrame,
   PreviewViewportMode,
@@ -159,6 +162,51 @@ export function CustomizerView({
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
   const [previewIntro, setPreviewIntro] = useState(false);
+  const [versions, setVersions] = useState<SavedVersionItem[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    apiRequest<{ versions: SavedVersionItem[] }>('/api/admin/snapshots')
+      .then((res) => {
+        if (alive && Array.isArray(res.versions)) setVersions(res.versions);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handleSaveVersion = async (tag: string) => {
+    setSaving(true);
+    try {
+      const res = await apiRequest<{ versions: SavedVersionItem[] }>('/api/admin/snapshots', {
+        method: 'POST',
+        body: JSON.stringify({ versionTag: tag }),
+      });
+      if (Array.isArray(res.versions)) setVersions(res.versions);
+      onFeedback(`Saved version snapshot v${tag}.`);
+    } catch (err) {
+      onFeedback(err instanceof Error ? err.message : 'Unable to save version', true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRestoreVersion = async (tag: string) => {
+    setSaving(true);
+    try {
+      await apiRequest('/api/admin/snapshots/restore', {
+        method: 'POST',
+        body: JSON.stringify({ versionTag: tag }),
+      });
+      await onRefresh();
+      onFeedback(`Restored portfolio state to v${tag}.`);
+    } catch (err) {
+      onFeedback(err instanceof Error ? err.message : 'Unable to restore version', true);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const isDirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(customization),
@@ -1928,6 +1976,11 @@ export function CustomizerView({
         onTogglePreview={() => setPreviewOpen((prev) => !prev)}
         onSave={handleSave}
         onReset={handleReset}
+        onUndo={handleUndo}
+        canUndo={undoStack.length > 0}
+        versions={versions}
+        onSaveVersion={handleSaveVersion}
+        onRestoreVersion={handleRestoreVersion}
         saveLabel="Save Changes"
       />
       </div>

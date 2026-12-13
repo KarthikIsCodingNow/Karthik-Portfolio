@@ -119,6 +119,7 @@ export interface SiteCustomization {
   heroKicker: string;
   heroTitleLine1: string;
   heroTitleLine2: string;
+  heroTextAlign?: 'left' | 'center' | 'right';
   heroRevealText?: string;
   heroLocationLabel: string;
   heroRightSub: string;

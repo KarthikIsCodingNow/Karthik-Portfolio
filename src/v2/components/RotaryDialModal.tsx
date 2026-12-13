@@ -225,14 +225,19 @@ function CylinderStandingCard({
 
   const opacity = useTransform(dialRotation, (rot) => {
     const dist = Math.abs(shortestAngularDelta(baseAngle, rot));
-    if (dist <= 32) return 1;
-    if (dist >= 120) return 0.25;
-    return 0.3 + 0.7 * (1 - (dist - 32) / 88);
+    if (dist <= 30) return 1;
+    if (dist >= 95) return 0;
+    return Math.max(0, 1 - (dist - 30) / 65);
   });
 
   const zIndex = useTransform(dialRotation, (rot) => {
     const dist = Math.abs(shortestAngularDelta(baseAngle, rot));
     return Math.round(180 - dist * 0.8);
+  });
+
+  const pointerEvents = useTransform(dialRotation, (rot) => {
+    const dist = Math.abs(shortestAngularDelta(baseAngle, rot));
+    return dist < 88 ? 'auto' : 'none';
   });
 
   return (
@@ -244,6 +249,7 @@ function CylinderStandingCard({
         transform: `rotateY(${baseAngle}deg) translateZ(${cylinderRadius}px)`,
         opacity,
         zIndex,
+        pointerEvents,
       }}
       onClick={(e) => {
         e.stopPropagation();
@@ -447,9 +453,9 @@ export function RotaryDialModal({
     if (!shell) return;
 
     const onWheelIsolated = (e: WheelEvent) => {
-      e.preventDefault();
       e.stopPropagation();
-      if (expandedItem) return;
+      if (expandedItem || viewMode === 'list') return;
+      e.preventDefault();
 
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       const next = targetRotRef.current - delta * 0.28;
@@ -466,7 +472,7 @@ export function RotaryDialModal({
     return () => {
       shell.removeEventListener('wheel', onWheelIsolated);
     };
-  }, [expandedItem, count, stepDeg]);
+  }, [expandedItem, count, stepDeg, viewMode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -812,38 +818,47 @@ export function RotaryDialModal({
           onPointerUp={handleStagePointerUp}
           onPointerCancel={handleStagePointerUp}
         >
-          {viewMode === 'cylinder' ? (
-            <div
-              className="rotary-cylinder-scene"
-              style={{
-                transform: `scale(${Math.min(1, Math.max(0.58, stageDims.width / 620)).toFixed(3)})`,
-              }}
-            >
-              <motion.div
-                className="rotary-cylinder-carousel"
-                style={{ rotateY: dialRotation }}
+          {viewMode === 'cylinder' ? (() => {
+            const cylRadius = Math.max(
+              220,
+              Math.min(
+                560,
+                Math.round((count * 255) / (2 * Math.PI)) + Math.max(0, innerRadius - 128) * 1.45
+              )
+            );
+            return (
+              <div
+                className="rotary-cylinder-scene"
+                style={{
+                  transform: `scale(${Math.min(1, Math.max(0.64, stageDims.width / 620)).toFixed(3)})`,
+                }}
               >
-                {safeItems.map((item, idx) => (
-                  <CylinderStandingCard
-                    key={item.id}
-                    item={item}
-                    index={idx}
-                    count={count}
-                    cylinderRadius={Math.max(210, Math.min(540, Math.round((count * 220) / (2 * Math.PI)) + Math.max(0, innerRadius - 128) * 1.45))}
-                    adaptiveImageRatio={adaptiveImageRatio}
-                    dialRotation={dialRotation}
-                    isActive={idx === activeIdx}
-                    onSelect={() => bringCardToPov(idx)}
-                    onReadMore={() => setExpandedItem(item)}
-                  />
-                ))}
-              </motion.div>
-            </div>
-          ) : (
+                <motion.div
+                  className="rotary-cylinder-carousel"
+                  style={{ z: -cylRadius, rotateY: dialRotation }}
+                >
+                  {safeItems.map((item, idx) => (
+                    <CylinderStandingCard
+                      key={item.id}
+                      item={item}
+                      index={idx}
+                      count={count}
+                      cylinderRadius={cylRadius}
+                      adaptiveImageRatio={adaptiveImageRatio}
+                      dialRotation={dialRotation}
+                      isActive={idx === activeIdx}
+                      onSelect={() => bringCardToPov(idx)}
+                      onReadMore={() => setExpandedItem(item)}
+                    />
+                  ))}
+                </motion.div>
+              </div>
+            );
+          })() : (
           <div
             className="rotary-plate-tilt"
             style={{
-              marginTop: plateMarginTop,
+              marginTop: plateMarginTop + Math.round(Math.max(0, effectiveInnerRadius - 128) * 0.72 * dialScale),
               transform: `translateZ(${Math.round(70 * dialScale)}px) scale(${dialScale.toFixed(3)}) rotateX(${tiltDeg}deg)`,
             }}
           >

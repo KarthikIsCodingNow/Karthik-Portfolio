@@ -1782,5 +1782,114 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     }
   );
 
+  // Versioned rollback snapshots (aesthetics + data)
+  router.get('/snapshots', async (_req, res) => {
+    try {
+      await db.execute(
+        `CREATE TABLE IF NOT EXISTS portfolio_rollback_snapshots (
+          version_tag TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          snapshot_json TEXT NOT NULL
+        )`,
+        []
+      );
+      const rows = await db.queryAll<{ version_tag: string; created_at: string }>(
+        'SELECT version_tag, created_at FROM portfolio_rollback_snapshots ORDER BY created_at DESC LIMIT 30',
+        []
+      );
+      res.json({ versions: rows });
+    } catch {
+      res.status(500).json({ error: 'Unable to list version snapshots.' });
+    }
+  });
+
+  router.post('/snapshots', async (req, res) => {
+    const rawTag = typeof req.body?.versionTag === 'string' ? req.body.versionTag.trim() : '';
+    if (!/^[a-zA-Z0-9._-]{1,32}$/.test(rawTag)) {
+      res.status(400).json({ error: 'Invalid version tag (use e.g. 1.0.2).' });
+      return;
+    }
+    try {
+      await db.execute(
+        `CREATE TABLE IF NOT EXISTS portfolio_rollback_snapshots (
+          version_tag TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          snapshot_json TEXT NOT NULL
+        )`,
+        []
+      );
+      const profile = await db.queryAll('SELECT * FROM portfolio_profile', []);
+      const cgpa = await db.queryAll('SELECT * FROM cgpa_history ORDER BY id', []);
+      const certs = await db.queryAll(
+        'SELECT id, owner_id, title, kind, issuer, issued_date, credential_id, credential_url, description, skills, file_name, file_mime, file_size, logo_name, logo_mime, logo_size, sort_order, created_at FROM certificates ORDER BY sort_order, id',
+        []
+      );
+      const projs = await db.queryAll(
+        'SELECT id, owner_id, title, period, category, summary, stack, metric, repo_url, sort_order, created_at, image_name, image_mime, image_size FROM projects ORDER BY sort_order, id',
+        []
+      );
+      const cust = await db.queryAll('SELECT * FROM site_customization ORDER BY id', []);
+      const settings = await db.queryAll('SELECT * FROM site_settings', []);
+      const now = new Date().toISOString();
+      const payload = JSON.stringify({ profile, cgpa, certs, projs, cust, settings });
+
+      const existing = await db.queryOne<{ version_tag: string }>(
+        'SELECT version_tag FROM portfolio_rollback_snapshots WHERE version_tag = ? LIMIT 1',
+        [rawTag]
+      );
+      if (existing) {
+        await db.execute(
+          'UPDATE portfolio_rollback_snapshots SET created_at = ?, snapshot_json = ? WHERE version_tag = ?',
+          [now, payload, rawTag]
+        );
+      } else {
+        await db.execute(
+          'INSERT INTO portfolio_rollback_snapshots (version_tag, created_at, snapshot_json) VALUES (?, ?, ?)',
+          [rawTag, now, payload]
+        );
+      }
+      const rows = await db.queryAll<{ version_tag: string; created_at: string }>(
+        'SELECT version_tag, created_at FROM portfolio_rollback_snapshots ORDER BY created_at DESC LIMIT 30',
+        []
+      );
+      res.json({ ok: true, versions: rows });
+    } catch {
+      res.status(500).json({ error: 'Unable to save version snapshot.' });
+    }
+  });
+
+  router.post('/snapshots/restore', async (req, res) => {
+    const rawTag = typeof req.body?.versionTag === 'string' ? req.body.versionTag.trim() : '';
+    if (!rawTag) {
+      res.status(400).json({ error: 'versionTag is required.' });
+      return;
+    }
+    try {
+      const row = await db.queryOne<{ snapshot_json: string }>(
+        'SELECT snapshot_json FROM portfolio_rollback_snapshots WHERE version_tag = ? LIMIT 1',
+        [rawTag]
+      );
+      if (!row) {
+        res.status(404).json({ error: `Snapshot ${rawTag} not found.` });
+        return;
+      }
+      const parsed = JSON.parse(row.snapshot_json) as {
+        cust?: Array<{ id: number; version: string; config_json: string }>;
+      };
+      const now = new Date().toISOString();
+      if (Array.isArray(parsed.cust)) {
+        for (const c of parsed.cust) {
+          await db.execute(
+            'UPDATE site_customization SET config_json = ?, updated_at = ? WHERE version = ?',
+            [c.config_json, now, c.version]
+          );
+        }
+      }
+      res.json({ ok: true, restored: rawTag });
+    } catch {
+      res.status(500).json({ error: 'Unable to restore version snapshot.' });
+    }
+  });
+
   return router;
 }

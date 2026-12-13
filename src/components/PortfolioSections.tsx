@@ -584,6 +584,7 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               className={`vm-hero-center ${
                 geniePhase === 'hero' ? '' : 'is-genie-hidden'
               }`}
+              style={{ textAlign: customization.heroTextAlign || 'left' }}
             >
               <span className="vm-hero-kicker">{heroKickerText}</span>
               <div className="vm-hero-title-wrap">

@@ -1,5 +1,10 @@
-import React from 'react';
-import { Eye, EyeOff, RotateCcw, Save } from 'lucide-react';
+import React, { useState } from 'react';
+import { BookmarkPlus, Eye, EyeOff, History, RotateCcw, Save, Undo2 } from 'lucide-react';
+
+export interface SavedVersionItem {
+  version_tag: string;
+  created_at: string;
+}
 
 interface AdminFloatingSaveBarProps {
   saving: boolean;
@@ -8,12 +13,17 @@ interface AdminFloatingSaveBarProps {
   onTogglePreview?: () => void;
   onSave: () => void | Promise<void>;
   onReset?: () => void | Promise<void>;
+  onUndo?: () => void;
+  canUndo?: boolean;
+  versions?: SavedVersionItem[];
+  onSaveVersion?: (tag: string) => void | Promise<void>;
+  onRestoreVersion?: (tag: string) => void | Promise<void>;
   saveLabel?: string;
 }
 
 /**
  * Persistent bottom-right floating action bar shared across V1 and V2 Admin studios
- * so customization edits can be previewed and published from any scroll position.
+ * with Undo, 1:1 Preview toggle, Version Snapshot selector/creator, Reset, and Save.
  */
 export const AdminFloatingSaveBar: React.FC<AdminFloatingSaveBarProps> = ({
   saving,
@@ -22,8 +32,19 @@ export const AdminFloatingSaveBar: React.FC<AdminFloatingSaveBarProps> = ({
   onTogglePreview,
   onSave,
   onReset,
+  onUndo,
+  canUndo = false,
+  versions,
+  onSaveVersion,
+  onRestoreVersion,
   saveLabel = 'Save Changes',
 }) => {
+  const [selectedVer, setSelectedVer] = useState<string>('');
+  const [newVerInputOpen, setNewVerInputOpen] = useState(false);
+  const [newVerTag, setNewVerTag] = useState('');
+
+  const activeVer = selectedVer || versions?.[0]?.version_tag || '';
+
   return (
     <div
       role="region"
@@ -70,7 +91,7 @@ export const AdminFloatingSaveBar: React.FC<AdminFloatingSaveBarProps> = ({
             background: dirty ? '#f59e0b' : '#10b981',
           }}
         />
-        {dirty ? 'UNSAVED CHANGES' : 'PUBLISHED'}
+        {dirty ? 'UNSAVED' : 'LIVE'}
       </span>
 
       {onTogglePreview && (
@@ -92,8 +113,152 @@ export const AdminFloatingSaveBar: React.FC<AdminFloatingSaveBarProps> = ({
           }}
         >
           {previewOpen ? <EyeOff size={14} /> : <Eye size={14} />}
-          <span>{previewOpen ? 'Hide 1:1 Preview' : '1:1 Preview'}</span>
+          <span>{previewOpen ? 'Hide Preview' : '1:1 Preview'}</span>
         </button>
+      )}
+
+      {onUndo && (
+        <button
+          type="button"
+          disabled={saving || !canUndo}
+          onClick={onUndo}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+            padding: '7px 11px',
+            borderRadius: '9999px',
+            border: '1px solid rgba(255, 255, 255, 0.22)',
+            background: 'transparent',
+            color: '#e2e8f0',
+            cursor: saving || !canUndo ? 'not-allowed' : 'pointer',
+            opacity: saving || !canUndo ? 0.45 : 1,
+            font: 'inherit',
+          }}
+          title="Undo last change"
+        >
+          <Undo2 size={13} />
+          <span>Undo</span>
+        </button>
+      )}
+
+      {versions && versions.length > 0 && onRestoreVersion && (
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          <select
+            aria-label="Select preset version"
+            value={activeVer}
+            onChange={(e) => setSelectedVer(e.target.value)}
+            style={{
+              padding: '6px 8px',
+              borderRadius: '9999px',
+              border: '1px solid rgba(255,255,255,0.22)',
+              background: '#1e1e26',
+              color: '#f8fafc',
+              font: 'inherit',
+              fontSize: '11px',
+            }}
+          >
+            {versions.map((v) => (
+              <option key={v.version_tag} value={v.version_tag}>
+                v{v.version_tag}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={saving || !activeVer}
+            onClick={() => activeVer && void onRestoreVersion(activeVer)}
+            title={`Restore v${activeVer}`}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '6px 10px',
+              borderRadius: '9999px',
+              border: '1px solid rgba(255,255,255,0.22)',
+              background: 'transparent',
+              color: '#e2e8f0',
+              cursor: 'pointer',
+              font: 'inherit',
+              fontSize: '11px',
+            }}
+          >
+            <History size={12} />
+            <span>Load</span>
+          </button>
+        </div>
+      )}
+
+      {onSaveVersion && (
+        newVerInputOpen ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newVerTag.trim()) return;
+              void onSaveVersion(newVerTag.trim());
+              setNewVerTag('');
+              setNewVerInputOpen(false);
+            }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+          >
+            <input
+              type="text"
+              value={newVerTag}
+              onChange={(e) => setNewVerTag(e.target.value)}
+              placeholder="1.0.2"
+              autoFocus
+              style={{
+                width: '72px',
+                padding: '5px 8px',
+                borderRadius: '9999px',
+                border: '1px solid rgba(255,255,255,0.3)',
+                background: '#1e1e26',
+                color: '#fff',
+                font: 'inherit',
+                fontSize: '11px',
+              }}
+            />
+            <button
+              type="submit"
+              style={{
+                padding: '6px 9px',
+                borderRadius: '9999px',
+                border: 'none',
+                background: '#38bdf8',
+                color: '#09090b',
+                fontWeight: 700,
+                cursor: 'pointer',
+                font: 'inherit',
+                fontSize: '11px',
+              }}
+            >
+              Save Ver
+            </button>
+          </form>
+        ) : (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => setNewVerInputOpen(true)}
+            title="Save current state as a version"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '7px 10px',
+              borderRadius: '9999px',
+              border: '1px solid rgba(255, 255, 255, 0.22)',
+              background: 'transparent',
+              color: '#e2e8f0',
+              cursor: 'pointer',
+              font: 'inherit',
+              fontSize: '11px',
+            }}
+          >
+            <BookmarkPlus size={13} />
+            <span>Save Ver</span>
+          </button>
+        )
       )}
 
       {onReset && (
@@ -128,8 +293,8 @@ export const AdminFloatingSaveBar: React.FC<AdminFloatingSaveBarProps> = ({
         style={{
           display: 'inline-flex',
           alignItems: 'center',
-          gap: '7px',
-          padding: '8px 16px',
+          gap: '6px',
+          padding: '8px 15px',
           borderRadius: '9999px',
           border: 'none',
           background: dirty ? '#f59e0b' : '#ffffff',
@@ -138,11 +303,10 @@ export const AdminFloatingSaveBar: React.FC<AdminFloatingSaveBarProps> = ({
           opacity: saving ? 0.65 : 1,
           font: 'inherit',
           fontWeight: 800,
-          letterSpacing: '0.03em',
         }}
       >
         <Save size={14} />
-        <span>{saving ? 'SAVING…' : saveLabel}</span>
+        <span>{saving ? 'Saving...' : saveLabel}</span>
       </button>
     </div>
   );

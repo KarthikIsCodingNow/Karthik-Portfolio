@@ -212,6 +212,8 @@ export interface SiteCustomizationConfigV2 {
     dialRadiusProjects?: number;
     dialRadiusCredentials?: number;
     dialRadiusAcademics?: number;
+    heroTextAlign?: 'left' | 'center' | 'right';
+    scrollAnimationMode?: 'normal' | 'rubber-band' | 'inertia-glide' | 'snap-detent';
   };
   assets: {
     portraitUrl: string;
@@ -350,6 +352,8 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     dialRadiusProjects: 128,
     dialRadiusCredentials: 152,
     dialRadiusAcademics: 128,
+    heroTextAlign: 'left',
+    scrollAnimationMode: 'normal',
   },
   assets: {
     portraitUrl: '',
@@ -612,6 +616,8 @@ export const customizationV2Schema = z.object({
     dialRadiusProjects: z.number().min(100).max(260).default(128),
     dialRadiusCredentials: z.number().min(100).max(260).default(152),
     dialRadiusAcademics: z.number().min(100).max(260).default(128),
+    heroTextAlign: z.enum(['left', 'center', 'right']).default('left'),
+    scrollAnimationMode: z.enum(['normal', 'rubber-band', 'inertia-glide', 'snap-detent']).default('normal'),
   }),
   assets: z.object({
     portraitUrl: safeAssetUrlSchema,

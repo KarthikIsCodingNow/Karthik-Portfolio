@@ -181,7 +181,7 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'baseline',
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontFamily: "var(--font-mono, 'JetBrains Mono', 'Space Mono', monospace)",
             fontSize: '11px',
             letterSpacing: '0.12em',
             textTransform: 'uppercase',

@@ -452,7 +452,7 @@ export function OniBossBattle({
             gravity: 0.01,
           });
         }
-        if (g.celebrationT >= 118) {
+        if (g.celebrationT >= 36) {
           if (!exitedRef.current) {
             exitedRef.current = true;
             onExitRef.current();
@@ -524,14 +524,14 @@ export function OniBossBattle({
               g.evapPrepared = false;
               g.bossSprite = 'death';
               setPhase('dying');
-              // Hard fail-safe timer so throttled RAF can never leave screen stuck black
+              // Hard 1.5s fail-safe timer so throttled RAF can never leave screen stuck black
               window.setTimeout(() => {
                 if (!exitedRef.current) {
                   exitedRef.current = true;
                   onVictoryRef.current?.();
                   onExitRef.current();
                 }
-              }, 3600);
+              }, 1500);
             }
             continue;
           }
@@ -665,7 +665,7 @@ export function OniBossBattle({
         }
       }
 
-      if (g.phase === 'dying' && g.dyingT >= 132) {
+      if (g.phase === 'dying' && g.dyingT >= 48) {
         g.phase = 'celebration';
         g.celebrationT = 0;
         setPhase('celebration');

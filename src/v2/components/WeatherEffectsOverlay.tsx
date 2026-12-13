@@ -85,14 +85,18 @@ export function WeatherEffectsOverlay({
     const mult = Math.max(0.3, Math.min(2.0, intensity));
     const glowMult = Math.max(0.2, Math.min(2.0, glowIntensity));
     const isPortraitOrCoarse = isCoarseMobile || height > width * 1.1;
-    const baseCount =
+    const desktopCount =
       mode === 'rain'
-        ? Math.round((isPortraitOrCoarse ? 96 : 110) * mult)
+        ? Math.round(110 * mult)
         : mode === 'snow'
-        ? Math.round((isPortraitOrCoarse ? 58 : 86) * mult)
+        ? Math.round(86 * mult)
         : mode === 'fireflies'
-        ? Math.round((isPortraitOrCoarse ? 32 : 40) * mult)
-        : Math.round((isPortraitOrCoarse ? 36 : 48) * mult);
+        ? Math.round(40 * mult)
+        : Math.round(48 * mult);
+    // 0.4x density on mobile/9:16 for silky 60fps performance
+    const baseCount = isPortraitOrCoarse
+      ? Math.max(8, Math.round(desktopCount * 0.4))
+      : desktopCount;
 
     const spawnParticle = (randomY: boolean): WeatherParticle => {
       const randX = Math.max(12, Math.min(width - 12, Math.random() * width));
