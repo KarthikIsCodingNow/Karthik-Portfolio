@@ -1457,6 +1457,13 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       ink: customization.colors.inkColor,
       accent: customization.colors.accentColor,
       surface: customization.colors.surfaceColor,
+      spherePalette: [
+        customization.colors.ballPrimaryColor,
+        customization.colors.ballSecondaryColor,
+        customization.colors.ballAccentColor,
+        customization.colors.accentColor,
+      ].filter(Boolean),
+      version: 'v2' as const,
     };
     reportLoaderProgress({ pct: 38, label: 'PRELOADING STAGE & MEDIA', colors });
 

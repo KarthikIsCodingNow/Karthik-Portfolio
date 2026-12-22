@@ -50,21 +50,41 @@ export const App: React.FC = () => {
         const json = (await res.json()) as {
           activeVersion?: string;
           customization?: { primaryBg?: string; secondaryBg?: string; accentColor?: string };
-          customizationV2?: { colors?: { bgColor?: string; inkColor?: string; accentColor?: string; surfaceColor?: string } };
+          customizationV2?: {
+            colors?: {
+              bgColor?: string;
+              inkColor?: string;
+              accentColor?: string;
+              surfaceColor?: string;
+              ballPrimaryColor?: string;
+              ballSecondaryColor?: string;
+              ballAccentColor?: string;
+            };
+          };
         };
         const nextVer: PortfolioVersion = json.activeVersion === 'v2' ? 'v2' : 'v1';
         if (nextVer === 'v2' && json.customizationV2?.colors?.bgColor) {
+          const c = json.customizationV2.colors;
+          const spherePalette = [
+            c.ballPrimaryColor,
+            c.ballSecondaryColor,
+            c.ballAccentColor,
+            c.accentColor,
+          ].filter((v): v is string => Boolean(v));
           saveLoaderThemeCache({
-            bg: json.customizationV2.colors.bgColor,
-            ink: json.customizationV2.colors.inkColor || '#ededed',
-            accent: json.customizationV2.colors.accentColor || '#ff6100',
-            surface: json.customizationV2.colors.surfaceColor,
+            bg: c.bgColor || '#161616',
+            ink: c.inkColor || '#ededed',
+            accent: c.accentColor || '#ff6100',
+            surface: c.surfaceColor,
+            spherePalette: spherePalette.length > 0 ? spherePalette : undefined,
+            version: 'v2',
           });
         } else if (json.customization?.primaryBg) {
           saveLoaderThemeCache({
             bg: json.customization.primaryBg,
             ink: json.customization.secondaryBg || '#F5EFEA',
             accent: json.customization.accentColor || '#D96B43',
+            version: 'v1',
           });
         }
         setActiveVersion(nextVer);
@@ -116,7 +136,10 @@ export const App: React.FC = () => {
 
   if (!activeVersion) {
     return !loaderDismissed ? (
-      <PortfolioLoaderScreen onFadeComplete={() => setLoaderDismissed(true)} />
+      <PortfolioLoaderScreen
+        variant={previewOverride === 'v2' ? 'ballpit' : undefined}
+        onFadeComplete={() => setLoaderDismissed(true)}
+      />
     ) : null;
   }
 
@@ -127,7 +150,10 @@ export const App: React.FC = () => {
   return (
     <>
       {!loaderDismissed && !onAdminRoute && (
-        <PortfolioLoaderScreen onFadeComplete={() => setLoaderDismissed(true)} />
+        <PortfolioLoaderScreen
+          variant={effectiveVersion === 'v2' ? 'ballpit' : 'bar'}
+          onFadeComplete={() => setLoaderDismissed(true)}
+        />
       )}
       <Suspense fallback={null}>
         {!onAdminRoute && <SoundToggleButton />}
