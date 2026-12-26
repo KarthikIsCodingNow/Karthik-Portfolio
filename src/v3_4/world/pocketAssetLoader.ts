@@ -373,12 +373,22 @@ export function preloadDeferredPocketAssets(portfolioData?: PortfolioDataRespons
         c.logo_name && c.logo_size > 0 ? `/media/logos/${encodeURIComponent(c.logo_name)}` : ''
       ),
     ].filter(Boolean);
-    for (const url of urls) {
-      if (prewarmedImages.has(url)) continue;
+    const pendingImgs = urls.filter((url) => {
+      if (prewarmedImages.has(url)) return false;
       prewarmedImages.add(url);
-      const im = new Image();
-      im.src = url;
-    }
+      return true;
+    });
+    void runConcurrentBatch(
+      pendingImgs,
+      3,
+      (url) =>
+        new Promise<void>((resolve) => {
+          const im = new Image();
+          im.onload = () => resolve();
+          im.onerror = () => resolve();
+          im.src = url;
+        })
+    );
   }
 }
 
