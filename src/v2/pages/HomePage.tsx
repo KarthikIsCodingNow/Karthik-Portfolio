@@ -11,6 +11,7 @@ import {
   type MotionValue,
 } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   BUILTIN_SLIDE_BITMAP_ICONS,
@@ -39,7 +40,11 @@ import {
   updateHeroStickerCollider,
 } from '../lib/ballCursorBridge';
 import { ensureIconContrast } from '../lib/contrastColor';
-import { applyCustomizationTokens, DEFAULT_SITE_CUSTOMIZATION } from '../lib/customization';
+import {
+  applyCustomizationTokens,
+  DEFAULT_SITE_CUSTOMIZATION,
+  getV2CustomizationCssVars,
+} from '../lib/customization';
 import { hammerRuntime } from '../lib/ballCursorBridge';
 import { applyMagneticDetent1D, applyRubberBand } from '../lib/physicalResistance';
 import type { PortfolioDataResponse } from '../lib/types';
@@ -423,10 +428,16 @@ export interface V2HomePreviewProps {
   slideIndex?: number;
   showIntro?: boolean;
   viewportSize?: { width: number; height: number };
+  embeddedBanner?: boolean;
+  resetSignal?: number;
+  useV3SlideOrder?: SlideId[];
+  registerDismissStep?: (fn: (() => boolean) | null) => void;
+  onCloseEmbedded?: () => void;
 }
 
 export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps } = {}) {
   const isPreview = Boolean(previewProps);
+  const isBannerEmbedded = Boolean(previewProps?.embeddedBanner);
   const [data, setData] = useState<PortfolioDataResponse | null>(() => previewProps?.data ?? null);
   const [loading, setLoading] = useState(!previewProps);
   const [cancelAnimation, setCancelAnimation] = useState(false);
@@ -456,6 +467,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const [hammerStartPos, setHammerStartPos] = useState<{ x: number; y: number } | null>(null);
   const [foundHammer, setFoundHammer] = useState(false);
   const [defeatedOni, setDefeatedOni] = useState(false);
+  const [skiesVictoryDismissed, setSkiesVictoryDismissed] = useState(false);
   const [bossFightOpen, setBossFightOpen] = useState(false);
   const [bossBlackout, setBossBlackout] = useState(false);
   const [bossFailedDark, setBossFailedDark] = useState(false);
@@ -474,6 +486,14 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       previewProps?.viewportSize?.height ??
       (typeof window !== 'undefined' ? window.innerHeight : 720),
   }));
+
+  useEffect(() => {
+    const pv = previewProps?.viewportSize;
+    if (!pv) return;
+    setViewportDims((prev) =>
+      prev.width === pv.width && prev.height === pv.height ? prev : { width: pv.width, height: pv.height }
+    );
+  }, [previewProps?.viewportSize?.width, previewProps?.viewportSize?.height]);
 
   const rootRef = useRef<HTMLElement | null>(null);
   const centerRattleRef = useRef<HTMLDivElement | null>(null);
@@ -514,9 +534,11 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const cgpaHistory = data?.cgpaHistory ?? [];
 
   const slideOrder: SlideId[] =
-    customization.layout.slideOrder?.length >= 2
-      ? customization.layout.slideOrder
-      : DEFAULT_SLIDE_ORDER;
+    previewProps?.useV3SlideOrder?.length && previewProps.useV3SlideOrder.length >= 2
+      ? previewProps.useV3SlideOrder
+      : customization.layout.slideOrder?.length >= 2
+        ? customization.layout.slideOrder
+        : DEFAULT_SLIDE_ORDER;
   const customSlidesMap = useMemo(() => {
     const m = new Map<string, CustomSlideItem>();
     for (const cs of customization.layout.customSlides ?? []) {
@@ -654,17 +676,99 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const maxTrackPx = Math.max(20, (tickCount - 1) * 10 - 12);
 
   const previewSlideIdx = previewProps?.slideIndex;
+  const resetSignal = previewProps?.resetSignal ?? 0;
   useEffect(() => {
     if (!isPreview) return;
     const clampedIdx = Math.max(0, Math.min(totalFrames - 1, previewSlideIdx ?? 0));
     const ratio = totalFrames > 1 ? clampedIdx / (totalFrames - 1) : 0;
-    rawIndex.set(clampedIdx);
+    rawIndex.jump(clampedIdx);
     activeIndex.jump(clampedIdx);
     scrollProgress.set(ratio);
     trackerX.set(ratio * maxTrackPx);
     const sid = slideOrder[clampedIdx];
     if (sid) setActiveSlideId(sid);
-  }, [isPreview, previewSlideIdx, totalFrames, maxTrackPx, slideOrder]);
+    setActiveSlideIdxState(clampedIdx);
+    if (isBannerEmbedded) {
+      setRotaryTarget(null);
+      setResumeModalOpen(false);
+      setPolicyOpen(false);
+      const vw = previewProps?.viewportSize?.width ?? viewportDims.width;
+      const vh = previewProps?.viewportSize?.height ?? viewportDims.height;
+      const embedFit = Math.min(vw / cardWidth, vh / cardHeight) * 0.94;
+      stageScale.jump(embedFit);
+    }
+  }, [
+    isPreview,
+    isBannerEmbedded,
+    previewSlideIdx,
+    resetSignal,
+    totalFrames,
+    maxTrackPx,
+    slideOrder,
+    previewProps?.viewportSize?.width,
+    previewProps?.viewportSize?.height,
+    viewportDims.width,
+    viewportDims.height,
+    cardWidth,
+    cardHeight,
+  ]);
+
+  useEffect(() => {
+    if (!previewProps?.registerDismissStep) return;
+    previewProps.registerDismissStep(() => {
+      if (rotaryTarget) {
+        setRotaryTarget(null);
+        return true;
+      }
+      if (resumeModalOpen) {
+        setResumeModalOpen(false);
+        return true;
+      }
+      if (policyOpen) {
+        setPolicyOpen(false);
+        return true;
+      }
+      return false;
+    });
+    return () => previewProps.registerDismissStep?.(null);
+  }, [previewProps?.registerDismissStep, rotaryTarget, resumeModalOpen, policyOpen]);
+
+  useEffect(() => {
+    if (!isBannerEmbedded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (rotaryTarget || resumeModalOpen || policyOpen) return;
+      if (e.key === 'ArrowRight') {
+        const next = Math.min(totalFrames - 1, activeSlideIdxState + 1);
+        const ratio = totalFrames > 1 ? next / (totalFrames - 1) : 0;
+        animate(rawIndex, next, { stiffness: 320, damping: 32 });
+        scrollProgress.set(ratio);
+        trackerX.set(ratio * maxTrackPx);
+        const sid = slideOrder[next];
+        if (sid) setActiveSlideId(sid);
+        setActiveSlideIdxState(next);
+      } else if (e.key === 'ArrowLeft') {
+        const prev = Math.max(0, activeSlideIdxState - 1);
+        const ratio = totalFrames > 1 ? prev / (totalFrames - 1) : 0;
+        animate(rawIndex, prev, { stiffness: 320, damping: 32 });
+        scrollProgress.set(ratio);
+        trackerX.set(ratio * maxTrackPx);
+        const sid = slideOrder[prev];
+        if (sid) setActiveSlideId(sid);
+        setActiveSlideIdxState(prev);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    isBannerEmbedded,
+    activeSlideIdxState,
+    totalFrames,
+    maxTrackPx,
+    slideOrder,
+    rotaryTarget,
+    resumeModalOpen,
+    policyOpen,
+  ]);
 
   // Sideways & vertical wheel support + boundary rubber-banding + pointer stage drag
   useEffect(() => {
@@ -1027,6 +1131,10 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     const vw = previewProps?.viewportSize?.width ?? window.innerWidth;
     const vh = previewProps?.viewportSize?.height ?? window.innerHeight;
     const fitScreenScale = Math.min(vw / cardWidth, vh / cardHeight);
+    if (isBannerEmbedded) {
+      stageScale.set(fitScreenScale * 0.94);
+      return;
+    }
     const coverScreenScale = isPortraitVertical
       ? Math.min(vw / cardWidth, vh / cardHeight) * 1.02
       : Math.max(vw / cardWidth, vh / cardHeight);
@@ -1194,6 +1302,20 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     if (introActive) triggerIntroExit();
     snapAnimRef.current?.stop();
     isProgrammaticSnapRef.current = false;
+    if (isPreview) {
+      const clampedIdx = Math.max(
+        0,
+        Math.min(totalFrames - 1, Math.round(ratio * Math.max(0, totalFrames - 1)))
+      );
+      animate(rawIndex, clampedIdx, { stiffness: 320, damping: 32 });
+      const actualRatio = totalFrames > 1 ? clampedIdx / (totalFrames - 1) : 0;
+      scrollProgress.set(actualRatio);
+      trackerX.set(actualRatio * maxTrackPx);
+      const sid = slideOrder[clampedIdx];
+      if (sid) setActiveSlideId(sid);
+      setActiveSlideIdxState(clampedIdx);
+      return;
+    }
     const target = ratio * maxScroll;
     window.scrollTo({ top: target, behavior: 'auto' });
   };
@@ -1464,13 +1586,20 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         customization.colors.accentColor,
       ].filter(Boolean),
       version: 'v2' as const,
+      v2LoaderMode:
+        customization.layout.v2LoaderMode ??
+        (customization.layout.spheresRenderStyle === '2d' ? ('balls-2d' as const) : ('liquid' as const)),
+      loaderNumberPosition: customization.layout.loaderNumberPosition ?? 'center',
+      loaderNumberFont: customization.layout.loaderNumberFont ?? 'helvetica',
     };
     reportLoaderProgress({ pct: 38, label: 'PRELOADING STAGE & MEDIA', colors });
 
-    const preloadUrls: string[] = [
+    const criticalUrls: string[] = [
       customization.assets.portraitUrl || '',
       customization.assets.experienceImageUrl || '',
       customization.assets.srmLogoUrl || '',
+    ];
+    const deferredUrls: string[] = [
       customization.assets.interLogoUrl || '',
       customization.assets.schoolLogoUrl || '',
       ...Object.values(customization.assets.semesterLogoUrls || {}),
@@ -1481,19 +1610,20 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
     const waitFonts =
       typeof document !== 'undefined' && document.fonts?.ready
-        ? document.fonts.ready
+        ? Promise.race([document.fonts.ready, new Promise((r) => window.setTimeout(r, 900))])
         : Promise.resolve();
 
     void Promise.all([
       waitFonts,
-      preloadImagesWithProgress(preloadUrls, (loaded, total) => {
+      preloadImagesWithProgress(criticalUrls, (loaded, total) => {
         if (!alive) return;
-        const pct = 40 + Math.round((loaded / Math.max(1, total)) * 56);
-        reportLoaderProgress({ pct, label: 'LOADING CERTIFICATES & PROJECTS' });
-      }),
+        const pct = 42 + Math.round((loaded / Math.max(1, total)) * 52);
+        reportLoaderProgress({ pct, label: 'LOADING STAGE & PORTRAIT' });
+      }, 1500),
     ]).then(() => {
       if (alive) {
         reportLoaderProgress({ pct: 100, label: 'READY', colors, ready: true });
+        void preloadImagesWithProgress(deferredUrls, () => {}, 4000);
       }
     });
 
@@ -1503,7 +1633,11 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   }, [isPreview, loading, data]);
 
   const renderSlideById = (slideId: SlideId, slotIndex: number) => {
-    const rawMeta = customization.layout.slideMeta?.[slideId];
+    const baseMeta = customization.layout.slideMeta?.[slideId];
+    const v3Override = isBannerEmbedded
+      ? (customization.layout as { v3SlideMeta?: Record<string, SlideMetaConfig> }).v3SlideMeta?.[slideId]
+      : undefined;
+    const rawMeta = v3Override ? { ...(baseMeta ?? {}), ...v3Override } : baseMeta;
     const builtinDefaults = resolveBuiltinSlideDefaults(customization, profile?.institution);
     const builtinDef = builtinDefaults[slideId as BuiltinSlideId];
     const meta: SlideMetaConfig | undefined = builtinDef
@@ -1722,6 +1856,49 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                   </ClipReveal>
                 ))}
               </h1>
+
+              {!isBannerEmbedded &&
+                !isCompactMobile &&
+                (typeof navigator === 'undefined' ||
+                  !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) && (
+                  <a
+                    href="/skies"
+                    onClick={(e) => {
+                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                        e.preventDefault();
+                        window.history.pushState({}, '', '/skies');
+                      }
+                    }}
+                    style={{
+                      position: 'absolute',
+                      left: 28,
+                      bottom: 24,
+                      zIndex: 8,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      color: 'var(--color-ink)',
+                      fontFamily: 'var(--font-body)',
+                      fontSize: '14px',
+                      fontWeight: 600,
+                      letterSpacing: '-0.01em',
+                      textDecoration: 'none',
+                      opacity: 0.82,
+                      transition: 'opacity 160ms ease, transform 160ms ease',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.opacity = '1';
+                      e.currentTarget.style.transform = 'translateX(2px)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.opacity = '0.82';
+                      e.currentTarget.style.transform = 'translateX(0)';
+                    }}
+                  >
+                    <span>Wanna Play?</span>
+                    <ArrowUpRight size={15} strokeWidth={2.1} aria-hidden="true" />
+                  </a>
+                )}
             </motion.div>
           </TurntableSlot>
         );
@@ -2203,20 +2380,50 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                         Fair-Use &amp; Background Image Policy ↗
                       </button>
                     )}
-                    <span
-                      className="finale-easter-taunt"
-                      style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '13px',
-                        opacity: 0.72,
-                      }}
-                    >
-                      {defeatedOni
-                        ? 'Easter egg cleared · Oni vanquished.'
-                        : !foundHammer
-                        ? 'P.S. Seems like you missed an easter egg peeking around the edges.'
-                        : 'P.S. You found the hammer — finish shattering the spheres to awaken what sleeps below.'}
-                    </span>
+                    {!isBannerEmbedded && (
+                      <span
+                        className="finale-easter-taunt"
+                        style={{
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: '13px',
+                          opacity: 0.85,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '10px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        {defeatedOni ? (
+                          <>
+                            <span>Seems like you like games too!</span>
+                            <a
+                              href="/skies"
+                              onClick={(e) => {
+                                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                                  e.preventDefault();
+                                  window.history.pushState({}, '', '/skies');
+                                }
+                              }}
+                              style={{
+                                padding: '4px 11px',
+                                borderRadius: '999px',
+                                background: 'var(--color-accent)',
+                                color: 'var(--color-ink)',
+                                border: '1px solid var(--color-ink)',
+                                fontWeight: 700,
+                                textDecoration: 'none',
+                              }}
+                            >
+                              Try the Interactive Version →
+                            </a>
+                          </>
+                        ) : !foundHammer ? (
+                          'P.S. Seems like you missed an easter egg peeking around the edges.'
+                        ) : (
+                          'P.S. You found the hammer — finish shattering the spheres to awaken what sleeps below.'
+                        )}
+                      </span>
+                    )}
                   </div>
                 )}
                 <div style={{ display: 'flex', gap: '18px' }}>
@@ -2249,13 +2456,31 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     }
   };
 
+  const embeddedScopeStyle = useMemo(
+    () =>
+      isBannerEmbedded
+        ? ({
+            ...(getV2CustomizationCssVars(customization) as Record<string, string>),
+            width: '100%',
+            height: '100%',
+            overflow: 'hidden',
+            position: 'relative',
+            background: 'var(--color-bg)',
+            color: 'var(--color-ink)',
+            fontFamily: 'var(--font-body)',
+          } as React.CSSProperties)
+        : undefined,
+    [isBannerEmbedded, customization]
+  );
+
   return (
     <main
-      id="main-content"
+      id={isBannerEmbedded ? undefined : 'main-content'}
       ref={rootRef}
       data-sheet="index"
       data-cancel-animation={cancelAnimation}
       className="folio-root"
+      style={embeddedScopeStyle}
       onPointerDown={(e) => {
         if (e.pointerType === 'touch') {
           // Let native touch-action: pan-y drive mobile scroll cleanly without rubber-band snapback
@@ -2286,7 +2511,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         </a>
       )}
       <HammerCursorOverlay
-        active={hammerActive && !hammerRetired && !bossBlackout}
+        active={!isBannerEmbedded && hammerActive && !hammerRetired && !bossBlackout}
         variant="16bit"
         outlineOuterColor={customization.colors.inkColor}
         outlineInnerColor={customization.colors.accentColor}
@@ -2329,7 +2554,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       />
 
       {/* Roaming Easter Egg Hammer creeping out periodically from viewport borders (disappears once grabbed or retired) */}
-      {(!enableLandingIntro || !introActive) &&
+      {!isBannerEmbedded && (!enableLandingIntro || !introActive) &&
         !hammerActive &&
         !hammerRetired &&
         !bossFightOpen &&
@@ -2357,7 +2582,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         )}
 
       <BackgroundSpheresCanvas
-        enabled={customization.layout.enableBackgroundSpheres ?? true}
+        enabled={!isBannerEmbedded && (customization.layout.enableBackgroundSpheres ?? true)}
         count={customization.layout.spheresCount ?? 16}
         opacity={customization.layout.spheresOpacity ?? 0.78}
         seed={customization.layout.spheresSeed ?? 2026}
@@ -2492,7 +2717,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         )}
       </AnimatePresence>
 
-      {customization.layout.showAvailabilityBadge && (!enableLandingIntro || !introActive) && (
+      {!isBannerEmbedded && customization.layout.showAvailabilityBadge && (!enableLandingIntro || !introActive) && (
         <Minimap
           mode="index"
           tickCount={tickCount}
@@ -2516,7 +2741,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         <motion.div
           className="folio-turntable-stage"
           animate={{
-            opacity: enableLandingIntro && introActive ? 0 : maxScroll > 0 ? 1 : 0,
+            opacity: enableLandingIntro && introActive ? 0 : isPreview || maxScroll > 0 ? 1 : 0,
             filter: enableLandingIntro && introActive ? 'brightness(0.32)' : 'brightness(1)',
           }}
           transition={{ duration: 1.4, ease: [0.22, 1, 0.36, 1] }}
@@ -2538,6 +2763,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             sectionRoute={rotaryTarget.route}
             items={rotaryTarget.items}
             innerRadius={rotaryTarget.innerRadius ?? 128}
+            cardForwardZ={customization.layout.dialCardForwardZ ?? 65}
             adaptiveImageRatio={customization.layout.adaptiveImageRatio ?? true}
             displayMode={customization.layout.objectListMode ?? 'flat-circle'}
             onClose={() => setRotaryTarget(null)}
@@ -2627,7 +2853,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
       {/* Easter Egg Oni Demon Boss Fight Overlay */}
       <AnimatePresence>
-        {bossFightOpen && (
+        {!isBannerEmbedded && bossFightOpen && (
           <OniBossBattle
             celebrationPalette={[
               customization.colors.accentColor,
@@ -2662,6 +2888,82 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           />
         )}
       </AnimatePresence>
+
+      {/* Boss-Fight Victory Floating Invite to /skies */}
+      {!isBannerEmbedded && defeatedOni && !bossFightOpen && !skiesVictoryDismissed && (
+        <motion.div
+          initial={{ opacity: 0, y: 18, scale: 0.94 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          style={{
+            position: 'fixed',
+            right: '24px',
+            bottom: '24px',
+            zIndex: 85,
+            maxWidth: '340px',
+            padding: '16px 18px',
+            borderRadius: '18px',
+            border: '2px solid var(--color-ink)',
+            background: 'var(--color-surface)',
+            color: 'var(--color-ink)',
+            boxShadow: '0 14px 36px rgba(0, 0, 0, 0.22)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+            <span className="mono" style={{ fontSize: '11px', opacity: 0.72 }}>
+              BOSS CLEARED · EASTER EGG
+            </span>
+            <button
+              type="button"
+              aria-label="Dismiss interactive portfolio prompt"
+              onClick={() => setSkiesVictoryDismissed(true)}
+              style={{
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                fontWeight: 800,
+                fontSize: '16px',
+                color: 'var(--color-ink)',
+                lineHeight: 1,
+              }}
+            >
+              ×
+            </button>
+          </div>
+          <div style={{ fontWeight: 700, fontSize: '1rem' }}>
+            Seems like you like games too!
+          </div>
+          <a
+            href="/skies"
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                window.history.pushState({}, '', '/skies');
+              }
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              padding: '9px 14px',
+              borderRadius: '999px',
+              border: '1.5px solid var(--color-ink)',
+              background: 'var(--color-accent)',
+              color: 'var(--color-ink)',
+              fontFamily: 'var(--font-mono)',
+              fontSize: '12px',
+              fontWeight: 800,
+              textDecoration: 'none',
+            }}
+          >
+            <span>Try the Interactive Version</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </motion.div>
+      )}
 
       {/* Privacy & Open-Source Repository Usage Policy Modal */}
       {policyOpen && (

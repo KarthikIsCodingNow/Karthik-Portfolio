@@ -88,6 +88,22 @@ export function ProjectsView({ projects, onRefresh, onFeedback }: ProjectsViewPr
     }
   };
 
+  const handleToggleStatus = async (
+    p: ProjectItem,
+    patch: { published?: number; featured?: number }
+  ) => {
+    try {
+      await apiRequest(`/api/admin/projects/${p.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      await onRefresh();
+      onFeedback('Project status updated.');
+    } catch (err) {
+      onFeedback(err instanceof Error ? err.message : 'Status update failed', true);
+    }
+  };
+
   const editingItem = editingId ? projects.find((p) => p.id === editingId) : null;
 
   return (
@@ -198,15 +214,57 @@ export function ProjectsView({ projects, onRefresh, onFeedback }: ProjectsViewPr
               }}
             >
               <div>
-                <span className="mono" style={{ color: 'var(--color-accent)' }}>
-                  {p.category || 'SYSTEM'} · {p.period}
-                </span>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '4px' }}>
+                  <span className="mono" style={{ color: 'var(--color-accent)' }}>
+                    {p.category || 'SYSTEM'} · {p.period}
+                  </span>
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: '0.65rem',
+                      padding: '2px 7px',
+                      borderRadius: '999px',
+                      background: (p.published ?? 1) === 1 ? 'rgba(34, 197, 94, 0.14)' : 'rgba(245, 158, 11, 0.18)',
+                      color: (p.published ?? 1) === 1 ? '#15803d' : '#b45309',
+                    }}
+                  >
+                    {(p.published ?? 1) === 1 ? 'PUBLISHED' : 'DRAFT'}
+                  </span>
+                  {(p.featured ?? 0) === 1 && (
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: '0.65rem',
+                        padding: '2px 7px',
+                        borderRadius: '999px',
+                        background: 'var(--color-accent)',
+                        color: 'var(--color-ink)',
+                      }}
+                    >
+                      FEATURED
+                    </span>
+                  )}
+                </div>
                 <div style={{ fontWeight: 600, fontSize: '1.05rem' }}>{p.title}</div>
                 <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--color-ink-muted)' }}>
                   {p.stack} {p.image_name ? `· Media: ${p.image_name}` : ''}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="mono-pill-btn"
+                  onClick={() => void handleToggleStatus(p, { published: (p.published ?? 1) === 1 ? 0 : 1 })}
+                >
+                  {(p.published ?? 1) === 1 ? 'Unpublish' : 'Publish'}
+                </button>
+                <button
+                  type="button"
+                  className="mono-pill-btn"
+                  onClick={() => void handleToggleStatus(p, { featured: (p.featured ?? 0) === 1 ? 0 : 1 })}
+                >
+                  {(p.featured ?? 0) === 1 ? 'Unfeature' : 'Feature'}
+                </button>
                 <button type="button" className="mono-pill-btn" onClick={() => startEdit(p)}>
                   Edit
                 </button>

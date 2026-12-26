@@ -657,6 +657,49 @@ export const PortfolioSections: React.FC<PortfolioSectionsProps> = ({
               <p className="vm-meta-sub">{customization.heroRightSub}</p>
             </div>
           </div>
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              marginTop: '14px',
+            }}
+          >
+            <a
+              href="/skies"
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  window.history.pushState({}, '', '/skies');
+                }
+              }}
+              className="vm-hero-skies-pill"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '9px 18px',
+                borderRadius: '999px',
+                background: 'var(--color-accent)',
+                color: '#171717',
+                fontWeight: 700,
+                fontSize: '0.84rem',
+                letterSpacing: '0.02em',
+                textDecoration: 'none',
+                boxShadow: '0 8px 22px rgba(0, 0, 0, 0.22)',
+                transition: 'transform 180ms ease, box-shadow 180ms ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-2px) scale(1.03)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0) scale(1)';
+              }}
+            >
+              <span>Interactive Version</span>
+              <ArrowRight size={15} />
+            </a>
+          </div>
         </div>
       </section>
 

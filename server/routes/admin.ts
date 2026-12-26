@@ -16,16 +16,22 @@ import {
   validateUploadedFile,
 } from '../utils/fileValidation.js';
 import {
+  achievementEntrySchema,
   certificateCreateSchema,
   certificateUpdateSchema,
   cgpaEntrySchema,
+  experienceEntrySchema,
   idParamSchema,
+  islandKeyParamSchema,
+  islandSectionUpdateSchema,
   profileUpdateSchema,
   projectCreateSchema,
   projectUpdateSchema,
   reorderIdsSchema,
   siteAssetKindSchema,
   siteVersionSchema,
+  skillEntrySchema,
+  statusFlagsSchema,
 } from '../utils/validation.js';
 import {
   DEFAULT_CUSTOMIZATION,
@@ -95,15 +101,55 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     const certificates = await db.queryAll(
       `SELECT id, title, kind, issuer, issued_date, credential_id, credential_url,
               description, skills, file_name, file_mime, file_size,
-              logo_name, logo_mime, logo_size, sort_order, created_at
+              logo_name, logo_mime, logo_size, sort_order, created_at,
+              COALESCE(published, 1) AS published,
+              COALESCE(featured, 0) AS featured
        FROM certificates WHERE owner_id = ? ORDER BY sort_order ASC, id DESC`,
       [ownerId]
     );
 
     const projects = await db.queryAll(
       `SELECT id, title, period, category, summary, stack, metric, repo_url,
-              image_name, image_mime, image_size, sort_order
+              image_name, image_mime, image_size, sort_order,
+              COALESCE(published, 1) AS published,
+              COALESCE(featured, 0) AS featured
        FROM projects WHERE owner_id = ? ORDER BY sort_order ASC, id DESC`,
+      [ownerId]
+    );
+
+    const experiences = await db.queryAll(
+      `SELECT id, role, organization, period, location, summary, tags,
+              COALESCE(published, 1) AS published,
+              COALESCE(featured, 0) AS featured,
+              sort_order, created_at
+       FROM experiences WHERE owner_id = ? ORDER BY sort_order ASC, id DESC`,
+      [ownerId]
+    );
+
+    const skills = await db.queryAll(
+      `SELECT id, name, category, proficiency, summary,
+              COALESCE(published, 1) AS published,
+              COALESCE(featured, 0) AS featured,
+              sort_order, created_at
+       FROM skills_entries WHERE owner_id = ? ORDER BY sort_order ASC, id ASC`,
+      [ownerId]
+    );
+
+    const achievements = await db.queryAll(
+      `SELECT id, title, issuer, achieved_date, summary, metric,
+              COALESCE(published, 1) AS published,
+              COALESCE(featured, 0) AS featured,
+              sort_order, created_at
+       FROM achievements WHERE owner_id = ? ORDER BY sort_order ASC, id DESC`,
+      [ownerId]
+    );
+
+    const islandSections = await db.queryAll(
+      `SELECT id, island_key, island_number, title, subtitle, overview_summary,
+              detail_notes, plate_label,
+              COALESCE(published, 1) AS published,
+              display_order, updated_at
+       FROM island_sections WHERE owner_id = ? ORDER BY display_order ASC, island_number ASC`,
       [ownerId]
     );
 
@@ -130,6 +176,10 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       cgpaHistory,
       certificates,
       projects,
+      experiences,
+      skills,
+      achievements,
+      islandSections,
       auditLogs,
       customization,
       customizationV2,
@@ -150,7 +200,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     async (req, res) => {
       const parsed = siteVersionSchema.safeParse(req.body);
       if (!parsed.success) {
-        res.status(400).json({ error: 'activeVersion must be "v1" or "v2".' });
+        res.status(400).json({ error: 'activeVersion must be "v1", "v2", or "v3".' });
         return;
       }
       const beforeVersion = await getActivePortfolioVersion(db);
@@ -388,6 +438,12 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       'UPDATE projects SET sort_order = ? WHERE id = ? AND owner_id = ?',
     cgpa_history:
       'UPDATE cgpa_history SET sort_order = ? WHERE id = ? AND owner_id = ?',
+    experiences:
+      'UPDATE experiences SET sort_order = ? WHERE id = ? AND owner_id = ?',
+    skills_entries:
+      'UPDATE skills_entries SET sort_order = ? WHERE id = ? AND owner_id = ?',
+    achievements:
+      'UPDATE achievements SET sort_order = ? WHERE id = ? AND owner_id = ?',
   } as const;
 
   async function applyReorder(
@@ -1176,6 +1232,547 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
     }
   );
 
+  router.patch(
+    '/certificates/:id/status',
+    requirePermission('certificates:write'),
+    async (req, res) => {
+      const parsedId = idParamSchema.safeParse(req.params);
+      if (!parsedId.success) {
+        res.status(400).json({ error: 'Invalid certificate identifier.' });
+        return;
+      }
+      const parsed = statusFlagsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid status flags.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const existing = await db.queryOne<{ id: number; published: number; featured: number }>(
+        'SELECT id, COALESCE(published, 1) AS published, COALESCE(featured, 0) AS featured FROM certificates WHERE id = ? AND owner_id = ? LIMIT 1',
+        [parsedId.data.id, ownerId]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Certificate not found.' });
+        return;
+      }
+      const nextPublished = parsed.data.published ?? existing.published;
+      const nextFeatured = parsed.data.featured ?? existing.featured;
+      await db.execute(
+        'UPDATE certificates SET published = ?, featured = ? WHERE id = ? AND owner_id = ?',
+        [nextPublished, nextFeatured, parsedId.data.id, ownerId]
+      );
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'certificate_status_updated',
+        resourceType: 'certificates',
+        resourceId: String(parsedId.data.id),
+        before: { published: existing.published, featured: existing.featured },
+        after: { published: nextPublished, featured: nextFeatured },
+      });
+      res.json({ id: parsedId.data.id, published: nextPublished, featured: nextFeatured });
+    }
+  );
+
+  router.patch(
+    '/projects/:id/status',
+    requirePermission('projects:write'),
+    async (req, res) => {
+      const parsedId = idParamSchema.safeParse(req.params);
+      if (!parsedId.success) {
+        res.status(400).json({ error: 'Invalid project identifier.' });
+        return;
+      }
+      const parsed = statusFlagsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid status flags.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const existing = await db.queryOne<{ id: number; published: number; featured: number }>(
+        'SELECT id, COALESCE(published, 1) AS published, COALESCE(featured, 0) AS featured FROM projects WHERE id = ? AND owner_id = ? LIMIT 1',
+        [parsedId.data.id, ownerId]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Project not found.' });
+        return;
+      }
+      const nextPublished = parsed.data.published ?? existing.published;
+      const nextFeatured = parsed.data.featured ?? existing.featured;
+      await db.execute(
+        'UPDATE projects SET published = ?, featured = ? WHERE id = ? AND owner_id = ?',
+        [nextPublished, nextFeatured, parsedId.data.id, ownerId]
+      );
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'project_status_updated',
+        resourceType: 'projects',
+        resourceId: String(parsedId.data.id),
+        before: { published: existing.published, featured: existing.featured },
+        after: { published: nextPublished, featured: nextFeatured },
+      });
+      res.json({ id: parsedId.data.id, published: nextPublished, featured: nextFeatured });
+    }
+  );
+
+  router.post(
+    '/experiences',
+    requirePermission('profile:write'),
+    async (req, res) => {
+      const parsed = experienceEntrySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid experience payload.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const createdId = await db.insertReturningId(
+        `INSERT INTO experiences (
+          owner_id, role, organization, period, location, summary, tags,
+          published, featured, sort_order, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        [
+          ownerId,
+          parsed.data.role,
+          parsed.data.organization,
+          parsed.data.period,
+          parsed.data.location,
+          parsed.data.summary,
+          parsed.data.tags,
+          parsed.data.published ?? 1,
+          parsed.data.featured ?? 0,
+          new Date().toISOString(),
+        ]
+      );
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'experience_added',
+        resourceType: 'experiences',
+        resourceId: String(createdId),
+        after: parsed.data,
+      });
+      res.status(201).json({ id: createdId });
+    }
+  );
+
+  router.patch(
+    '/experiences/:id',
+    requirePermission('profile:write'),
+    async (req, res) => {
+      const parsedId = idParamSchema.safeParse(req.params);
+      if (!parsedId.success) {
+        res.status(400).json({ error: 'Invalid experience identifier.' });
+        return;
+      }
+      const parsed = experienceEntrySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid experience payload.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const existing = await db.queryOne<{ id: number; published: number; featured: number }>(
+        'SELECT id, COALESCE(published, 1) AS published, COALESCE(featured, 0) AS featured FROM experiences WHERE id = ? AND owner_id = ? LIMIT 1',
+        [parsedId.data.id, ownerId]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Experience not found.' });
+        return;
+      }
+      await db.execute(
+        `UPDATE experiences
+         SET role = ?, organization = ?, period = ?, location = ?, summary = ?, tags = ?,
+             published = ?, featured = ?
+         WHERE id = ? AND owner_id = ?`,
+        [
+          parsed.data.role,
+          parsed.data.organization,
+          parsed.data.period,
+          parsed.data.location,
+          parsed.data.summary,
+          parsed.data.tags,
+          parsed.data.published ?? existing.published,
+          parsed.data.featured ?? existing.featured,
+          parsedId.data.id,
+          ownerId,
+        ]
+      );
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'experience_updated',
+        resourceType: 'experiences',
+        resourceId: String(parsedId.data.id),
+        after: parsed.data,
+      });
+      res.json({ id: parsedId.data.id });
+    }
+  );
+
+  router.delete(
+    '/experiences/:id',
+    requirePermission('profile:write'),
+    async (req, res) => {
+      const parsedId = idParamSchema.safeParse(req.params);
+      if (!parsedId.success) {
+        res.status(400).json({ error: 'Invalid experience identifier.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const result = await db.execute(
+        'DELETE FROM experiences WHERE id = ? AND owner_id = ?',
+        [parsedId.data.id, ownerId]
+      );
+      if (result.changes === 0) {
+        res.status(404).json({ error: 'Experience not found.' });
+        return;
+      }
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'experience_deleted',
+        resourceType: 'experiences',
+        resourceId: String(parsedId.data.id),
+      });
+      res.json({ deleted: true });
+    }
+  );
+
+  router.patch(
+    '/experiences/reorder',
+    requirePermission('profile:write'),
+    async (req, res) => {
+      const parsed = reorderIdsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid reorder list.' });
+        return;
+      }
+      await applyReorder('experiences', req.user!.id, parsed.data.orderedIds);
+      res.json({ reordered: true });
+    }
+  );
+
+  router.post(
+    '/skills',
+    requirePermission('customization:write'),
+    async (req, res) => {
+      const parsed = skillEntrySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid skill payload.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const createdId = await db.insertReturningId(
+        `INSERT INTO skills_entries (
+          owner_id, name, category, proficiency, summary,
+          published, featured, sort_order, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        [
+          ownerId,
+          parsed.data.name,
+          parsed.data.category,
+          parsed.data.proficiency,
+          parsed.data.summary,
+          parsed.data.published ?? 1,
+          parsed.data.featured ?? 0,
+          new Date().toISOString(),
+        ]
+      );
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'skill_added',
+        resourceType: 'skills_entries',
+        resourceId: String(createdId),
+        after: parsed.data,
+      });
+      res.status(201).json({ id: createdId });
+    }
+  );
+
+  router.patch(
+    '/skills/:id',
+    requirePermission('customization:write'),
+    async (req, res) => {
+      const parsedId = idParamSchema.safeParse(req.params);
+      if (!parsedId.success) {
+        res.status(400).json({ error: 'Invalid skill identifier.' });
+        return;
+      }
+      const parsed = skillEntrySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid skill payload.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const existing = await db.queryOne<{ id: number; published: number; featured: number }>(
+        'SELECT id, COALESCE(published, 1) AS published, COALESCE(featured, 0) AS featured FROM skills_entries WHERE id = ? AND owner_id = ? LIMIT 1',
+        [parsedId.data.id, ownerId]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Skill not found.' });
+        return;
+      }
+      await db.execute(
+        `UPDATE skills_entries
+         SET name = ?, category = ?, proficiency = ?, summary = ?,
+             published = ?, featured = ?
+         WHERE id = ? AND owner_id = ?`,
+        [
+          parsed.data.name,
+          parsed.data.category,
+          parsed.data.proficiency,
+          parsed.data.summary,
+          parsed.data.published ?? existing.published,
+          parsed.data.featured ?? existing.featured,
+          parsedId.data.id,
+          ownerId,
+        ]
+      );
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'skill_updated',
+        resourceType: 'skills_entries',
+        resourceId: String(parsedId.data.id),
+        after: parsed.data,
+      });
+      res.json({ id: parsedId.data.id });
+    }
+  );
+
+  router.delete(
+    '/skills/:id',
+    requirePermission('customization:write'),
+    async (req, res) => {
+      const parsedId = idParamSchema.safeParse(req.params);
+      if (!parsedId.success) {
+        res.status(400).json({ error: 'Invalid skill identifier.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const result = await db.execute(
+        'DELETE FROM skills_entries WHERE id = ? AND owner_id = ?',
+        [parsedId.data.id, ownerId]
+      );
+      if (result.changes === 0) {
+        res.status(404).json({ error: 'Skill not found.' });
+        return;
+      }
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'skill_deleted',
+        resourceType: 'skills_entries',
+        resourceId: String(parsedId.data.id),
+      });
+      res.json({ deleted: true });
+    }
+  );
+
+  router.patch(
+    '/skills/reorder',
+    requirePermission('customization:write'),
+    async (req, res) => {
+      const parsed = reorderIdsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid reorder list.' });
+        return;
+      }
+      await applyReorder('skills_entries', req.user!.id, parsed.data.orderedIds);
+      res.json({ reordered: true });
+    }
+  );
+
+  router.post(
+    '/achievements',
+    requirePermission('profile:write'),
+    async (req, res) => {
+      const rawBody = (req.body || {}) as Record<string, unknown>;
+      const parsed = achievementEntrySchema.safeParse({
+        ...rawBody,
+        achievedDate: rawBody.achievedDate ?? rawBody.achieved_date ?? '',
+      });
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid achievement payload.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const createdId = await db.insertReturningId(
+        `INSERT INTO achievements (
+          owner_id, title, issuer, achieved_date, summary, metric,
+          published, featured, sort_order, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        [
+          ownerId,
+          parsed.data.title,
+          parsed.data.issuer,
+          parsed.data.achievedDate,
+          parsed.data.summary,
+          parsed.data.metric,
+          parsed.data.published ?? 1,
+          parsed.data.featured ?? 0,
+          new Date().toISOString(),
+        ]
+      );
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'achievement_added',
+        resourceType: 'achievements',
+        resourceId: String(createdId),
+        after: parsed.data,
+      });
+      res.status(201).json({ id: createdId });
+    }
+  );
+
+  router.patch(
+    '/achievements/:id',
+    requirePermission('profile:write'),
+    async (req, res) => {
+      const parsedId = idParamSchema.safeParse(req.params);
+      if (!parsedId.success) {
+        res.status(400).json({ error: 'Invalid achievement identifier.' });
+        return;
+      }
+      const rawBody = (req.body || {}) as Record<string, unknown>;
+      const parsed = achievementEntrySchema.safeParse({
+        ...rawBody,
+        achievedDate: rawBody.achievedDate ?? rawBody.achieved_date ?? '',
+      });
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid achievement payload.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const existing = await db.queryOne<{ id: number; published: number; featured: number }>(
+        'SELECT id, COALESCE(published, 1) AS published, COALESCE(featured, 0) AS featured FROM achievements WHERE id = ? AND owner_id = ? LIMIT 1',
+        [parsedId.data.id, ownerId]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Achievement not found.' });
+        return;
+      }
+      await db.execute(
+        `UPDATE achievements
+         SET title = ?, issuer = ?, achieved_date = ?, summary = ?, metric = ?,
+             published = ?, featured = ?
+         WHERE id = ? AND owner_id = ?`,
+        [
+          parsed.data.title,
+          parsed.data.issuer,
+          parsed.data.achievedDate,
+          parsed.data.summary,
+          parsed.data.metric,
+          parsed.data.published ?? existing.published,
+          parsed.data.featured ?? existing.featured,
+          parsedId.data.id,
+          ownerId,
+        ]
+      );
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'achievement_updated',
+        resourceType: 'achievements',
+        resourceId: String(parsedId.data.id),
+        after: parsed.data,
+      });
+      res.json({ id: parsedId.data.id });
+    }
+  );
+
+  router.delete(
+    '/achievements/:id',
+    requirePermission('profile:write'),
+    async (req, res) => {
+      const parsedId = idParamSchema.safeParse(req.params);
+      if (!parsedId.success) {
+        res.status(400).json({ error: 'Invalid achievement identifier.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const result = await db.execute(
+        'DELETE FROM achievements WHERE id = ? AND owner_id = ?',
+        [parsedId.data.id, ownerId]
+      );
+      if (result.changes === 0) {
+        res.status(404).json({ error: 'Achievement not found.' });
+        return;
+      }
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'achievement_deleted',
+        resourceType: 'achievements',
+        resourceId: String(parsedId.data.id),
+      });
+      res.json({ deleted: true });
+    }
+  );
+
+  router.patch(
+    '/achievements/reorder',
+    requirePermission('profile:write'),
+    async (req, res) => {
+      const parsed = reorderIdsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid reorder list.' });
+        return;
+      }
+      await applyReorder('achievements', req.user!.id, parsed.data.orderedIds);
+      res.json({ reordered: true });
+    }
+  );
+
+  router.patch(
+    '/islands/:key',
+    requirePermission('customization:write'),
+    async (req, res) => {
+      const parsedKey = islandKeyParamSchema.safeParse(req.params);
+      if (!parsedKey.success) {
+        res.status(400).json({ error: 'Invalid island key.' });
+        return;
+      }
+      const rawBody = (req.body || {}) as Record<string, unknown>;
+      const parsed = islandSectionUpdateSchema.safeParse({
+        ...rawBody,
+        overviewSummary: rawBody.overviewSummary ?? rawBody.overview_summary,
+        detailNotes: rawBody.detailNotes ?? rawBody.detail_notes ?? '',
+        plateLabel: rawBody.plateLabel ?? rawBody.plate_label,
+      });
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid island section payload.' });
+        return;
+      }
+      const ownerId = req.user!.id;
+      const existing = await db.queryOne<{ id: number; published: number }>(
+        'SELECT id, COALESCE(published, 1) AS published FROM island_sections WHERE island_key = ? AND owner_id = ? LIMIT 1',
+        [parsedKey.data.key, ownerId]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Island section not found.' });
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      await db.execute(
+        `UPDATE island_sections
+         SET title = ?, subtitle = ?, overview_summary = ?, detail_notes = ?, plate_label = ?,
+             published = ?, updated_at = ?
+         WHERE island_key = ? AND owner_id = ?`,
+        [
+          parsed.data.title,
+          parsed.data.subtitle,
+          parsed.data.overviewSummary,
+          parsed.data.detailNotes,
+          parsed.data.plateLabel,
+          parsed.data.published ?? existing.published,
+          nowIso,
+          parsedKey.data.key,
+          ownerId,
+        ]
+      );
+      await recordAuditEvent(db, {
+        userId: ownerId,
+        action: 'island_section_updated',
+        resourceType: 'island_sections',
+        resourceId: parsedKey.data.key,
+        after: parsed.data,
+      });
+      res.json({ islandKey: parsedKey.data.key });
+    }
+  );
+
   router.post(
     '/site-asset',
     requirePermission('customization:write'),
@@ -1454,6 +2051,61 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         return;
       }
 
+      const bgKindMap: Record<string, 'spring' | 'rainy' | 'fall' | 'snow' | 'summer' | 'night'> = {
+        v3BgSpring: 'spring',
+        v3BgRainy: 'rainy',
+        v3BgFall: 'fall',
+        v3BgSnow: 'snow',
+        v3BgSummer: 'summer',
+        v3BgNight: 'night',
+      };
+      const bgSeason = bgKindMap[kind];
+      if (bgSeason) {
+        if (!req.file) {
+          res.status(400).json({ error: 'File upload is required.' });
+          return;
+        }
+        try {
+          const stored = await storeUploadedAsset(
+            'site',
+            req.file,
+            new Date().toISOString(),
+            IMAGE_FORMATS
+          );
+          const url = `/media/site/${encodeURIComponent(stored.safeFileName)}`;
+          const currentConfig = await getSiteCustomizationV2(db, ownerId);
+          const oldUrl = currentConfig.assets.v3Backgrounds?.[bgSeason];
+          const oldFile = oldUrl ? extractManagedSiteFileName(oldUrl) : null;
+          const nextConfig: SiteCustomizationConfigV2 = {
+            ...currentConfig,
+            assets: {
+              ...currentConfig.assets,
+              v3Backgrounds: {
+                ...(currentConfig.assets.v3Backgrounds ?? {}),
+                [bgSeason]: url,
+              },
+            },
+          };
+          await saveSiteCustomizationV2(db, ownerId, nextConfig);
+          if (oldFile && oldFile !== stored.safeFileName) {
+            await removeStoredAsset('site', oldFile);
+          }
+          await recordAuditEvent(db, {
+            userId: ownerId,
+            action: 'site_asset_v2_uploaded',
+            resourceType: 'site_customization',
+            resourceId: kind,
+            after: { kind, bgSeason, url },
+          });
+          res.status(201).json({ url, kind, customization: nextConfig });
+        } catch (err) {
+          res.status(400).json({
+            error: err instanceof Error ? err.message : 'Backdrop upload failed.',
+          });
+        }
+        return;
+      }
+
       const kindFieldMap: Record<
         string,
         {
@@ -1462,7 +2114,8 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
             | 'bannerUrl'
             | 'resumePdfUrl'
             | 'tubLogoUrl'
-            | 'backgroundWallpaperUrl';
+            | 'backgroundWallpaperUrl'
+            | 'v3SkinUrl';
           allowed: ReadonlyArray<'pdf' | 'png' | 'jpg' | 'webp'>;
         }
       > = {
@@ -1470,6 +2123,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         banner: { assetKey: 'bannerUrl', allowed: IMAGE_FORMATS },
         tubLogo: { assetKey: 'tubLogoUrl', allowed: IMAGE_FORMATS },
         backgroundWallpaper: { assetKey: 'backgroundWallpaperUrl', allowed: IMAGE_FORMATS },
+        v3Skin: { assetKey: 'v3SkinUrl', allowed: ['png'] },
         resumePdf: { assetKey: 'resumePdfUrl', allowed: ['pdf'] },
       };
 
@@ -1830,8 +2484,9 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
       );
       const cust = await db.queryAll('SELECT * FROM site_customization ORDER BY id', []);
       const settings = await db.queryAll('SELECT * FROM site_settings', []);
+      const islandSections = await db.queryAll('SELECT * FROM island_sections ORDER BY island_number', []);
       const now = new Date().toISOString();
-      const payload = JSON.stringify({ profile, cgpa, certs, projs, cust, settings });
+      const payload = JSON.stringify({ profile, cgpa, certs, projs, cust, settings, islandSections });
 
       const existing = await db.queryOne<{ version_tag: string }>(
         'SELECT version_tag FROM portfolio_rollback_snapshots WHERE version_tag = ? LIMIT 1',
@@ -1873,10 +2528,29 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         res.status(404).json({ error: `Snapshot ${rawTag} not found.` });
         return;
       }
+      const now = new Date().toISOString();
+      // Preserve safety backup of current live state before applying any rollback
+      const curCust = await db.queryAll('SELECT * FROM site_customization ORDER BY id', []);
+      const curIslands = await db.queryAll('SELECT * FROM island_sections ORDER BY island_number', []);
+      const curProfile = await db.queryAll('SELECT * FROM portfolio_profile', []);
+      const backupTag = `auto-backup-${now.replace(/[^0-9]/g, '').slice(0, 14)}`;
+      await db.execute(
+        'INSERT INTO portfolio_rollback_snapshots (version_tag, created_at, snapshot_json) VALUES (?, ?, ?)',
+        [backupTag, now, JSON.stringify({ cust: curCust, islandSections: curIslands, profile: curProfile })]
+      );
+
       const parsed = JSON.parse(row.snapshot_json) as {
         cust?: Array<{ id: number; version: string; config_json: string }>;
+        islandSections?: Array<{
+          island_key: string;
+          title: string;
+          subtitle: string;
+          overview_summary: string;
+          detail_notes: string;
+          plate_label: string;
+          published?: number;
+        }>;
       };
-      const now = new Date().toISOString();
       if (Array.isArray(parsed.cust)) {
         for (const c of parsed.cust) {
           await db.execute(
@@ -1885,7 +2559,26 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
           );
         }
       }
-      res.json({ ok: true, restored: rawTag });
+      if (Array.isArray(parsed.islandSections)) {
+        for (const isl of parsed.islandSections) {
+          await db.execute(
+            `UPDATE island_sections
+             SET title = ?, subtitle = ?, overview_summary = ?, detail_notes = ?, plate_label = ?, published = ?, updated_at = ?
+             WHERE island_key = ?`,
+            [
+              isl.title,
+              isl.subtitle,
+              isl.overview_summary,
+              isl.detail_notes ?? '',
+              isl.plate_label,
+              isl.published ?? 1,
+              now,
+              isl.island_key,
+            ]
+          );
+        }
+      }
+      res.json({ ok: true, restored: rawTag, safetyBackup: backupTag });
     } catch {
       res.status(500).json({ error: 'Unable to restore version snapshot.' });
     }

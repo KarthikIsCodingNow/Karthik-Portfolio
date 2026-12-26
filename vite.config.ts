@@ -8,6 +8,18 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     cssTarget: ['chrome120', 'safari18', 'firefox120'],
+    chunkSizeWarningLimit: 900,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-three', test: /node_modules[\\/]three[\\/]/ },
+            { name: 'vendor-rapier', test: /node_modules[\\/]@dimforge[\\/]rapier3d-compat[\\/]/ },
+            { name: 'vendor-motion', test: /node_modules[\\/]framer-motion[\\/]/ },
+          ],
+        },
+      },
+    },
   },
   server: {
     port: 5173,

@@ -75,21 +75,69 @@ export function createApp(db: DbClient, config: AppConfig) {
     );
 
     const cgpaHistory = await db.queryAll(
-      `SELECT id, semester_label, sgpa, cgpa, credits, recorded_date, notes
-       FROM cgpa_history ORDER BY sort_order ASC, id DESC`
+      `SELECT id, semester_label, sgpa, cgpa, credits, recorded_date, notes,
+              COALESCE(published, 1) AS published
+       FROM cgpa_history
+       WHERE COALESCE(published, 1) = 1
+       ORDER BY sort_order ASC, id DESC`
     );
 
     const certificates = await db.queryAll(
       `SELECT id, title, kind, issuer, issued_date, credential_id, credential_url,
               description, skills, file_name, file_mime, file_size,
-              logo_name, logo_mime, logo_size
-       FROM certificates ORDER BY sort_order ASC, id DESC`
+              logo_name, logo_mime, logo_size,
+              COALESCE(published, 1) AS published,
+              COALESCE(featured, 0) AS featured
+       FROM certificates
+       WHERE COALESCE(published, 1) = 1
+       ORDER BY sort_order ASC, id DESC`
     );
 
     const projects = await db.queryAll(
       `SELECT id, title, period, category, summary, stack, metric, repo_url,
-              image_name, image_mime, image_size
-       FROM projects ORDER BY sort_order ASC, id DESC`
+              image_name, image_mime, image_size,
+              COALESCE(published, 1) AS published,
+              COALESCE(featured, 0) AS featured
+       FROM projects
+       WHERE COALESCE(published, 1) = 1
+       ORDER BY sort_order ASC, id DESC`
+    );
+
+    const experiences = await db.queryAll(
+      `SELECT id, role, organization, period, location, summary, tags,
+              COALESCE(published, 1) AS published,
+              COALESCE(featured, 0) AS featured
+       FROM experiences
+       WHERE COALESCE(published, 1) = 1
+       ORDER BY sort_order ASC, id DESC`
+    );
+
+    const skills = await db.queryAll(
+      `SELECT id, name, category, proficiency, summary,
+              COALESCE(published, 1) AS published,
+              COALESCE(featured, 0) AS featured
+       FROM skills_entries
+       WHERE COALESCE(published, 1) = 1
+       ORDER BY sort_order ASC, id ASC`
+    );
+
+    const achievements = await db.queryAll(
+      `SELECT id, title, issuer, achieved_date, summary, metric,
+              COALESCE(published, 1) AS published,
+              COALESCE(featured, 0) AS featured
+       FROM achievements
+       WHERE COALESCE(published, 1) = 1
+       ORDER BY sort_order ASC, id DESC`
+    );
+
+    const islandSections = await db.queryAll(
+      `SELECT id, island_key, island_number, title, subtitle, overview_summary,
+              detail_notes, plate_label,
+              COALESCE(published, 1) AS published,
+              display_order
+       FROM island_sections
+       WHERE COALESCE(published, 1) = 1
+       ORDER BY display_order ASC, island_number ASC`
     );
 
     const activeVersion = await getActivePortfolioVersion(db);
@@ -111,6 +159,10 @@ export function createApp(db: DbClient, config: AppConfig) {
       cgpaHistory,
       certificates,
       projects,
+      experiences,
+      skills,
+      achievements,
+      islandSections,
       customization,
       customizationV2,
       publicResume: publicResume || null,
@@ -154,12 +206,28 @@ export function createApp(db: DbClient, config: AppConfig) {
     app.use(
       express.static(distDir, {
         index: false,
-        maxAge: '1h',
+        etag: true,
+        maxAge: '7d',
+        setHeaders: (res, filePath) => {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (
+            filePath.endsWith('.glb') ||
+            filePath.endsWith('.mp3') ||
+            filePath.endsWith('.m4a') ||
+            filePath.endsWith('.wasm') ||
+            filePath.endsWith('.png') ||
+            filePath.endsWith('.jpg') ||
+            filePath.endsWith('.webp')
+          ) {
+            res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=2592000');
+          }
+        },
       })
     );
 
     app.get(
-      ['/', '/projects', '/academics', '/credentials', '/skills', '/resume', '/admin', '/admin/*splat'],
+      ['/', '/projects', '/academics', '/credentials', '/skills', '/resume', '/skies', '/skies/*splat', '/admin', '/admin/*splat'],
       (_req, res) => {
         res.sendFile(path.join(distDir, 'index.html'));
       }

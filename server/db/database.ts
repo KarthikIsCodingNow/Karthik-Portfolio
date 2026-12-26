@@ -217,7 +217,7 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS site_settings (
       id INTEGER PRIMARY KEY CHECK(id = 1),
-      active_version TEXT NOT NULL DEFAULT 'v1' CHECK(active_version IN ('v1', 'v2')),
+      active_version TEXT NOT NULL DEFAULT 'v1' CHECK(active_version IN ('v1', 'v2', 'v3')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -232,6 +232,67 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
       summary_json TEXT NOT NULL,
       is_public INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS experiences (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL DEFAULT 1,
+      role TEXT NOT NULL,
+      organization TEXT NOT NULL,
+      period TEXT NOT NULL,
+      location TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL,
+      tags TEXT NOT NULL DEFAULT '',
+      published INTEGER NOT NULL DEFAULT 1,
+      featured INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      metadata_json TEXT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS skills_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL DEFAULT 1,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'systems',
+      proficiency TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '',
+      published INTEGER NOT NULL DEFAULT 1,
+      featured INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      metadata_json TEXT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS achievements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL DEFAULT 1,
+      title TEXT NOT NULL,
+      issuer TEXT NOT NULL DEFAULT '',
+      achieved_date TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL,
+      metric TEXT NOT NULL DEFAULT '',
+      published INTEGER NOT NULL DEFAULT 1,
+      featured INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      metadata_json TEXT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS island_sections (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL DEFAULT 1,
+      island_key TEXT NOT NULL UNIQUE,
+      island_number INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      subtitle TEXT NOT NULL DEFAULT '',
+      overview_summary TEXT NOT NULL DEFAULT '',
+      detail_notes TEXT NOT NULL DEFAULT '',
+      plate_label TEXT NOT NULL DEFAULT '',
+      published INTEGER NOT NULL DEFAULT 1,
+      display_order INTEGER NOT NULL DEFAULT 0,
+      metadata_json TEXT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
 
@@ -261,6 +322,17 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
     { table: 'projects', col: 'image_size', sql: 'ALTER TABLE projects ADD COLUMN image_size INTEGER NULL' },
     { table: 'resume_snapshots', col: 'is_public', sql: 'ALTER TABLE resume_snapshots ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0' },
     { table: 'site_customization', col: 'version', sql: "ALTER TABLE site_customization ADD COLUMN version TEXT NOT NULL DEFAULT 'v1'" },
+    { table: 'certificates', col: 'published', sql: 'ALTER TABLE certificates ADD COLUMN published INTEGER NOT NULL DEFAULT 1' },
+    { table: 'certificates', col: 'featured', sql: 'ALTER TABLE certificates ADD COLUMN featured INTEGER NOT NULL DEFAULT 0' },
+    { table: 'certificates', col: 'metadata_json', sql: 'ALTER TABLE certificates ADD COLUMN metadata_json TEXT NULL' },
+    { table: 'projects', col: 'published', sql: 'ALTER TABLE projects ADD COLUMN published INTEGER NOT NULL DEFAULT 1' },
+    { table: 'projects', col: 'featured', sql: 'ALTER TABLE projects ADD COLUMN featured INTEGER NOT NULL DEFAULT 0' },
+    { table: 'projects', col: 'metadata_json', sql: 'ALTER TABLE projects ADD COLUMN metadata_json TEXT NULL' },
+    { table: 'cgpa_history', col: 'published', sql: 'ALTER TABLE cgpa_history ADD COLUMN published INTEGER NOT NULL DEFAULT 1' },
+    { table: 'cgpa_history', col: 'metadata_json', sql: 'ALTER TABLE cgpa_history ADD COLUMN metadata_json TEXT NULL' },
+    { table: 'experiences', col: 'featured', sql: 'ALTER TABLE experiences ADD COLUMN featured INTEGER NOT NULL DEFAULT 0' },
+    { table: 'skills_entries', col: 'featured', sql: 'ALTER TABLE skills_entries ADD COLUMN featured INTEGER NOT NULL DEFAULT 0' },
+    { table: 'achievements', col: 'featured', sql: 'ALTER TABLE achievements ADD COLUMN featured INTEGER NOT NULL DEFAULT 0' },
   ];
 
   const PRAGMA_BY_TABLE: Record<string, string> = {
@@ -272,6 +344,9 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
     projects: 'PRAGMA table_info(projects)',
     resume_snapshots: 'PRAGMA table_info(resume_snapshots)',
     site_customization: 'PRAGMA table_info(site_customization)',
+    experiences: 'PRAGMA table_info(experiences)',
+    skills_entries: 'PRAGMA table_info(skills_entries)',
+    achievements: 'PRAGMA table_info(achievements)',
   };
 
   const tableColsCache = new Map<string, Set<string>>();
@@ -286,6 +361,23 @@ async function initSqliteSchema(db: DbClient): Promise<void> {
     if (!cols.has(m.col)) {
       await db.execRaw(m.sql);
     }
+  }
+
+  const settingsTableMeta = await db.queryOne<{ sql: string }>(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'site_settings' LIMIT 1"
+  );
+  if (settingsTableMeta?.sql && !settingsTableMeta.sql.includes("'v3'")) {
+    await db.execRaw(`
+      CREATE TABLE IF NOT EXISTS site_settings_next (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        active_version TEXT NOT NULL DEFAULT 'v1' CHECK(active_version IN ('v1', 'v2', 'v3')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT OR REPLACE INTO site_settings_next (id, active_version, updated_at)
+      SELECT id, active_version, updated_at FROM site_settings;
+      DROP TABLE site_settings;
+      ALTER TABLE site_settings_next RENAME TO site_settings;
+    `);
   }
 }
 
@@ -440,7 +532,7 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
 
     CREATE TABLE IF NOT EXISTS site_settings (
       id INTEGER PRIMARY KEY CHECK(id = 1),
-      active_version TEXT NOT NULL DEFAULT 'v1' CHECK(active_version IN ('v1', 'v2')),
+      active_version TEXT NOT NULL DEFAULT 'v1' CHECK(active_version IN ('v1', 'v2', 'v3')),
       updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
     );
 
@@ -457,6 +549,67 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
       summary_json TEXT NOT NULL,
       is_public INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
+    );
+
+    CREATE TABLE IF NOT EXISTS experiences (
+      id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+      owner_id INTEGER NOT NULL DEFAULT 1,
+      role TEXT NOT NULL,
+      organization TEXT NOT NULL,
+      period TEXT NOT NULL,
+      location TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL,
+      tags TEXT NOT NULL DEFAULT '',
+      published INTEGER NOT NULL DEFAULT 1,
+      featured INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      metadata_json TEXT NULL,
+      created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
+    );
+
+    CREATE TABLE IF NOT EXISTS skills_entries (
+      id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+      owner_id INTEGER NOT NULL DEFAULT 1,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'systems',
+      proficiency TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '',
+      published INTEGER NOT NULL DEFAULT 1,
+      featured INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      metadata_json TEXT NULL,
+      created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
+    );
+
+    CREATE TABLE IF NOT EXISTS achievements (
+      id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+      owner_id INTEGER NOT NULL DEFAULT 1,
+      title TEXT NOT NULL,
+      issuer TEXT NOT NULL DEFAULT '',
+      achieved_date TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL,
+      metric TEXT NOT NULL DEFAULT '',
+      published INTEGER NOT NULL DEFAULT 1,
+      featured INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      metadata_json TEXT NULL,
+      created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
+    );
+
+    CREATE TABLE IF NOT EXISTS island_sections (
+      id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+      owner_id INTEGER NOT NULL DEFAULT 1,
+      island_key TEXT NOT NULL UNIQUE,
+      island_number INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      subtitle TEXT NOT NULL DEFAULT '',
+      overview_summary TEXT NOT NULL DEFAULT '',
+      detail_notes TEXT NOT NULL DEFAULT '',
+      plate_label TEXT NOT NULL DEFAULT '',
+      published INTEGER NOT NULL DEFAULT 1,
+      display_order INTEGER NOT NULL DEFAULT 0,
+      metadata_json TEXT NULL,
+      updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::TEXT)
     );
 
     ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret TEXT NULL;
@@ -484,5 +637,18 @@ async function initPostgresSchema(db: DbClient): Promise<void> {
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_size INTEGER NULL;
     ALTER TABLE resume_snapshots ADD COLUMN IF NOT EXISTS is_public INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE site_customization ADD COLUMN IF NOT EXISTS version TEXT NOT NULL DEFAULT 'v1';
+    ALTER TABLE certificates ADD COLUMN IF NOT EXISTS published INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE certificates ADD COLUMN IF NOT EXISTS featured INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE certificates ADD COLUMN IF NOT EXISTS metadata_json TEXT NULL;
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS published INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS featured INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS metadata_json TEXT NULL;
+    ALTER TABLE cgpa_history ADD COLUMN IF NOT EXISTS published INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE cgpa_history ADD COLUMN IF NOT EXISTS metadata_json TEXT NULL;
+    ALTER TABLE experiences ADD COLUMN IF NOT EXISTS featured INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE skills_entries ADD COLUMN IF NOT EXISTS featured INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE achievements ADD COLUMN IF NOT EXISTS featured INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE site_settings DROP CONSTRAINT IF EXISTS site_settings_active_version_check;
+    ALTER TABLE site_settings ADD CONSTRAINT site_settings_active_version_check CHECK(active_version IN ('v1', 'v2', 'v3'));
   `);
 }

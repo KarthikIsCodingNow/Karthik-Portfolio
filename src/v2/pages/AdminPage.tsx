@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { AdminAuthGate } from '../admin/AdminAuthGate';
 import { searchAdminIndex } from '../admin/adminSearchIndex';
@@ -19,8 +19,8 @@ import { applyCustomizationTokens } from '../lib/customization';
 import type { AdminOverviewResponse } from '../lib/types';
 
 interface V2AdminPageProps {
-  activeVersion?: 'v1' | 'v2';
-  onVersionSaved?: (nextVersion: 'v1' | 'v2') => Promise<void>;
+  activeVersion?: 'v1' | 'v2' | 'v3';
+  onVersionSaved?: (nextVersion: 'v1' | 'v2' | 'v3') => Promise<void>;
   onSwitchAdminUi?: (ui: 'v1' | 'v2') => void;
 }
 
@@ -32,7 +32,7 @@ export function AdminPage({
   const [authChecked, setAuthChecked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
-  const [liveVersion, setLiveVersion] = useState<'v1' | 'v2'>(activeVersion);
+  const [liveVersion, setLiveVersion] = useState<'v1' | 'v2' | 'v3'>(activeVersion);
   const [versionBusy, setVersionBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ msg: string; isError: boolean } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -63,16 +63,16 @@ export function AdminPage({
       customization: resolvedV2,
     };
     setOverview(normalized);
-    if (data.activeVersion === 'v1' || data.activeVersion === 'v2') {
+    if (data.activeVersion === 'v1' || data.activeVersion === 'v2' || data.activeVersion === 'v3') {
       setLiveVersion(data.activeVersion);
     }
     applyCustomizationTokens(resolvedV2);
   }, []);
 
-  const handleSaveVersion = async (nextVersion: 'v1' | 'v2') => {
+  const handleSaveVersion = async (nextVersion: 'v1' | 'v2' | 'v3') => {
     setVersionBusy(true);
     try {
-      await apiRequest<{ activeVersion: 'v1' | 'v2' }>('/api/admin/version', {
+      await apiRequest<{ activeVersion: 'v1' | 'v2' | 'v3' }>('/api/admin/version', {
         method: 'PATCH',
         body: JSON.stringify({ activeVersion: nextVersion }),
       });
@@ -80,9 +80,13 @@ export function AdminPage({
       if (onVersionSaved) {
         await onVersionSaved(nextVersion);
       }
-      showFeedback(
-        `Live public portfolio switched to ${nextVersion.toUpperCase()} (${nextVersion === 'v1' ? 'Classic Velvet' : 'Studio Vault'}).`
-      );
+      const label =
+        nextVersion === 'v1'
+          ? 'Classic Velvet'
+          : nextVersion === 'v2'
+          ? 'Studio Vault'
+          : 'Skies (V3.4.1 Interactive 3D)';
+      showFeedback(`Live public portfolio switched to ${nextVersion.toUpperCase()} (${label}).`);
     } catch (err) {
       showFeedback(err instanceof Error ? err.message : 'Failed to switch version', true);
     } finally {
@@ -443,6 +447,10 @@ export function AdminPage({
             }
           />
           <Route
+            path="islands"
+            element={<Navigate to="/admin/customizer?category=game" replace />}
+          />
+          <Route
             path="version"
             element={
               <div className="admin-card">
@@ -493,6 +501,29 @@ export function AdminPage({
                       </button>
                       <a href="/?preview=v2" target="_blank" rel="noreferrer" className="mono-pill-btn">
                         Preview V2
+                      </a>
+                    </div>
+                  </div>
+                  <div className="academic-cell">
+                    <span className="mono">GAMIFIED 3D WORLD</span>
+                    <h3 className="project-card-title">V3 — Skies (V3.4.1)</h3>
+                    <p style={{ color: 'var(--color-ink-muted)', marginBottom: '14px' }}>
+                      Cozy Six-Islands jetpack diorama with physics flight, Kraken rescue, wildlife, and world-space V2 banner UI.
+                    </p>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        disabled={versionBusy || liveVersion === 'v3'}
+                        className={`mono-pill-btn ${liveVersion === 'v3' ? 'primary' : ''}`}
+                        onClick={() => void handleSaveVersion('v3')}
+                      >
+                        {liveVersion === 'v3' ? 'Active Live' : 'Activate V3'}
+                      </button>
+                      <a href="/skies" target="_blank" rel="noreferrer" className="mono-pill-btn">
+                        Open /skies
+                      </a>
+                      <a href="/?preview=v3" target="_blank" rel="noreferrer" className="mono-pill-btn">
+                        Preview V3
                       </a>
                     </div>
                   </div>

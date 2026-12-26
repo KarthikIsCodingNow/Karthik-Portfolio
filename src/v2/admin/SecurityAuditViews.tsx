@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { apiRequest } from '../lib/api';
 import type { AuditChainStatus, AuditLogEntry } from '../lib/types';
+import { PasswordInput } from '../../components/PasswordInput';
 
 interface SecurityViewProps {
   mfaEnabled: boolean;
@@ -135,8 +136,7 @@ export function SecurityView({ mfaEnabled, onRefresh, onFeedback }: SecurityView
           <form onSubmit={handleDisableMfa} className="admin-form-grid" style={{ marginTop: '16px' }}>
             <div className="admin-field">
               <label>Current Password</label>
-              <input
-                type="password"
+              <PasswordInput
                 className="admin-input"
                 value={disablePassword}
                 onChange={(e) => setDisablePassword(e.target.value)}
@@ -169,8 +169,7 @@ export function SecurityView({ mfaEnabled, onRefresh, onFeedback }: SecurityView
         <div className="admin-form-grid">
           <div className="admin-field">
             <label>Current Password</label>
-            <input
-              type="password"
+            <PasswordInput
               className="admin-input"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
@@ -179,8 +178,7 @@ export function SecurityView({ mfaEnabled, onRefresh, onFeedback }: SecurityView
           </div>
           <div className="admin-field">
             <label>New Password (12+ chars, upper/lower/digit/symbol)</label>
-            <input
-              type="password"
+            <PasswordInput
               className="admin-input"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}

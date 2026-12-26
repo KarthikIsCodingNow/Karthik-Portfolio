@@ -63,6 +63,13 @@ export function loadConfig(): AppConfig {
       corsSet.add(trimmed);
     }
   }
+  if (!isProd && !isTest) {
+    // Allow local Vite & direct Express dev origins cleanly during development
+    corsSet.add(`http://localhost:${port}`);
+    corsSet.add(`http://127.0.0.1:${port}`);
+    corsSet.add('http://localhost:5173');
+    corsSet.add('http://127.0.0.1:5173');
+  }
   if (process.env.VERCEL_URL) {
     corsSet.add(`https://${process.env.VERCEL_URL}`);
   }

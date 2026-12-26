@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../lib/api';
 import { TactileEngine } from '../../lib/tactile/TactileEngine';
+import { PasswordInput } from '../../components/PasswordInput';
 
 interface AdminAuthGateProps {
   onAuthenticated: () => void;
@@ -141,9 +142,8 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
             </div>
             <div className="admin-field">
               <label htmlFor="login-password">Password</label>
-              <input
+              <PasswordInput
                 id="login-password"
-                type="password"
                 className="admin-input"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -245,9 +245,8 @@ export function AdminAuthGate({ onAuthenticated }: AdminAuthGateProps) {
             </div>
             <div className="admin-field">
               <label htmlFor="reset-new-password">New Password (12+ chars, mixed case, digit &amp; symbol)</label>
-              <input
+              <PasswordInput
                 id="reset-new-password"
-                type="password"
                 className="admin-input"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}

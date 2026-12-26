@@ -1622,8 +1622,8 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
 .rotary-stage {
   position: relative;
   height: min(650px, 76vh);
-  perspective: 920px;
-  perspective-origin: 50% 42%;
+  perspective: 980px;
+  perspective-origin: 50% 54%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2185,6 +2185,148 @@ html.has-viscous-cursor * {
 .admin-preview-canvas-scope .awakening-dark-veil {
   width: 100%;
   height: 100%;
+}
+
+/* Scoped V2 Banner Embedding inside V3.4 3D Exhibition Frame */
+.v34-embedded-v2-scope {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+.v34-embedded-v2-scope *,
+.v34-embedded-v2-scope *::before,
+.v34-embedded-v2-scope *::after {
+  box-sizing: border-box;
+}
+.v34-embedded-v2-scope .folio-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible !important;
+}
+.v34-embedded-v2-scope .folio-ghost {
+  display: none !important;
+}
+.v34-embedded-v2-scope .folio-center,
+.v34-embedded-v2-scope .folio-wallpaper-layer,
+.v34-embedded-v2-scope .weather-effects-canvas,
+.v34-embedded-v2-scope .modal-backdrop,
+.v34-embedded-v2-scope .rotary-modal-backdrop,
+.v34-embedded-v2-scope .card-16x9-backdrop,
+.v34-embedded-v2-scope .rotary-backdrop {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+.v34-embedded-v2-scope .folio-center {
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.v34-embedded-v2-scope .folio-turntable-stage {
+  flex-shrink: 0 !important;
+  margin: 0 !important;
+  transform-origin: center center !important;
+}
+.v34-embedded-v2-scope {
+  position: relative !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 10px !important;
+  overflow: visible !important;
+}
+.v34-embedded-v2-scope .folio-center {
+  border-radius: 10px !important;
+  overflow: hidden !important;
+}
+.v34-embedded-v2-scope .rotary-modal-backdrop,
+.v34-embedded-v2-scope .rotary-modal-shell {
+  max-width: 100% !important;
+  max-height: 100% !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 10px !important;
+  padding: 12px 14px 10px !important;
+  gap: 8px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: visible !important;
+}
+.v34-embedded-v2-scope .resume-popup-shell,
+.v34-embedded-v2-scope .card-16x9-panel {
+  max-width: 100% !important;
+  max-height: 100% !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 10px !important;
+  padding: 12px 14px 8px !important;
+  gap: 8px !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+.v34-embedded-v2-scope .rotary-stage {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  border-radius: 10px !important;
+  overflow: hidden !important;
+  perspective: 980px !important;
+  perspective-origin: 50% 56% !important;
+}
+.v34-embedded-v2-scope .rotary-list-view,
+.v34-embedded-v2-scope .rotary-list-grid {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  overflow-y: auto !important;
+  padding-bottom: 10px !important;
+}
+/* Dock the rotary knob + prev/next arrows cleanly ON the bottom wooden/brass 3D banner frame */
+.v34-embedded-v2-scope .rotary-dial-controls {
+  position: absolute !important;
+  left: 50% !important;
+  bottom: -44px !important;
+  transform: translateX(-50%) !important;
+  z-index: 240 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  pointer-events: auto !important;
+}
+.v34-embedded-v2-scope .rotary-dial-controls .mono-pill-btn {
+  background: rgba(251, 248, 242, 0.92) !important;
+  color: #1c1917 !important;
+  border: 1.5px solid #451a03 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28) !important;
+}
+.v34-embedded-v2-scope .rotary-dial-controls .rotary-physical-knob {
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), inset 0 2px 6px rgba(0, 0, 0, 0.16) !important;
+  border: 2px solid #451a03 !important;
+  background: #f5efe4 !important;
+}
+.v34-embedded-v2-scope .folio-minimap-wrap {
+  position: absolute !important;
+  top: 10px !important;
+}
+.v34-embedded-subpage-scroll {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-body);
 }
 
 .admin-preview-canvas-scope[data-preview-viewport='mobile'] .folio-minimap-wrap {

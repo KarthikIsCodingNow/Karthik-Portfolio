@@ -34,29 +34,32 @@ export const HomePage: React.FC<HomePageProps> = ({
     };
     reportLoaderProgress({ pct: 45, label: 'WARMING MEDIA ASSETS', colors });
 
-    const assetUrls: string[] = [
+    const criticalAssets: string[] = [
       data.customization.heroPortraitUrl || '',
       data.customization.heroPortraitHaloUrl || '',
       data.customization.heroBannerUrl || '',
+    ];
+    const deferredAssets: string[] = [
       ...data.projects.map((p) => (p.image_name ? `/media/projects/${p.image_name}` : '')),
       ...data.certificates.map((c) => (c.logo_name ? `/media/logos/${c.logo_name}` : '')),
     ];
 
     const waitFonts =
       typeof document !== 'undefined' && document.fonts?.ready
-        ? document.fonts.ready
+        ? Promise.race([document.fonts.ready, new Promise((r) => window.setTimeout(r, 900))])
         : Promise.resolve();
 
     void Promise.all([
       waitFonts,
-      preloadImagesWithProgress(assetUrls, (loaded, total) => {
+      preloadImagesWithProgress(criticalAssets, (loaded, total) => {
         if (!alive) return;
-        const pct = 45 + Math.round((loaded / Math.max(1, total)) * 50);
-        reportLoaderProgress({ pct, label: 'LOADING CERTIFICATES & PROJECTS' });
-      }),
+        const pct = 48 + Math.round((loaded / Math.max(1, total)) * 46);
+        reportLoaderProgress({ pct, label: 'PREPARING VIEW' });
+      }, 1600),
     ]).then(() => {
       if (alive) {
         reportLoaderProgress({ pct: 100, label: 'READY', colors, ready: true });
+        void preloadImagesWithProgress(deferredAssets, () => {}, 4000);
       }
     });
 

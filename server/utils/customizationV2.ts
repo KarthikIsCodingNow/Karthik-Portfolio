@@ -55,6 +55,21 @@ export type TubLogoFontId =
   | 'ibm-plex-mono';
 export type SpheresPhysicsMode = 'magnet' | 'ballpit' | 'pogo';
 export type SpheresRenderStyle = '3d' | '2d';
+export type V2LoaderMode = 'liquid' | 'balls-3d' | 'balls-2d';
+export type LoaderNumberPosition =
+  | 'center'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'bottom-center';
+export type LoaderNumberFont =
+  | 'helvetica'
+  | 'space-mono'
+  | 'jetbrains-mono'
+  | 'archivo-black'
+  | 'instrument-serif'
+  | 'plus-jakarta';
 export type ObjectListMode = 'flat-circle' | 'cylinder' | 'list';
 export type PortraitOutlineStyle = 'none' | 'thin' | 'bold' | 'glow';
 export type SlideVisualElement = 'none' | 'circle' | 'spheres' | 'lines' | 'ring' | 'pixel';
@@ -191,6 +206,18 @@ export interface SiteCustomizationConfigV2 {
     enableBallLogos: boolean;
     spheresPhysicsMode: SpheresPhysicsMode;
     spheresRenderStyle: SpheresRenderStyle;
+    v2LoaderMode?: V2LoaderMode;
+    loaderNumberPosition?: LoaderNumberPosition;
+    loaderNumberFont?: LoaderNumberFont;
+    v3SkinOverlay?: {
+      hat: boolean;
+      jacket: boolean;
+      sleeves: boolean;
+      pants: boolean;
+    };
+    v3SlideOrder?: string[];
+    v3SlideMeta?: Record<string, SlideMetaConfig>;
+    v3IslandSlideMap?: Record<string, string>;
     enableSandClockProgress: boolean;
     spheresCount: number;
     spheresOpacity: number;
@@ -212,6 +239,7 @@ export interface SiteCustomizationConfigV2 {
     dialRadiusProjects?: number;
     dialRadiusCredentials?: number;
     dialRadiusAcademics?: number;
+    dialCardForwardZ?: number;
     heroTextAlign?: 'left' | 'center' | 'right';
     scrollAnimationMode?: 'normal' | 'rubber-band' | 'inertia-glide' | 'snap-detent';
   };
@@ -225,6 +253,15 @@ export interface SiteCustomizationConfigV2 {
     backgroundWallpaperUrl: string;
     resumePdfUrl: string;
     tubLogoUrl: string;
+    v3SkinUrl?: string;
+    v3Backgrounds?: {
+      spring?: string;
+      rainy?: string;
+      fall?: string;
+      snow?: string;
+      summer?: string;
+      night?: string;
+    };
     skillLogos: string[];
     bakedSkillLogos?: Record<string, string>;
     experienceImageUrl?: string;
@@ -331,6 +368,7 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     enableBallLogos: true,
     spheresPhysicsMode: 'magnet',
     spheresRenderStyle: '3d',
+    v2LoaderMode: 'liquid',
     enableSandClockProgress: true,
     spheresCount: 16,
     spheresOpacity: 0.78,
@@ -352,10 +390,33 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     dialRadiusProjects: 128,
     dialRadiusCredentials: 152,
     dialRadiusAcademics: 128,
+    dialCardForwardZ: 130,
     heroTextAlign: 'left',
     scrollAnimationMode: 'normal',
+    loaderNumberPosition: 'center',
+    loaderNumberFont: 'helvetica',
+    v3SkinOverlay: { hat: true, jacket: true, sleeves: true, pants: true },
+    v3SlideOrder: [...DEFAULT_SLIDE_ORDER_V2],
+    v3SlideMeta: {},
+    v3IslandSlideMap: {
+      profile: 'bio',
+      projects: 'projects',
+      certifications: 'credentials',
+      education: 'academics',
+      skills: 'experience',
+      resume: 'resume',
+    },
   },
   assets: {
+    v3SkinUrl: '',
+    v3Backgrounds: {
+      spring: '/textures/v3_4/backgrounds/spring.jpg',
+      rainy: '/textures/v3_4/backgrounds/rainy.jpg',
+      fall: '/textures/v3_4/backgrounds/fall.jpg',
+      snow: '/textures/v3_4/backgrounds/snow.jpg',
+      summer: '/textures/v3_4/backgrounds/summer.jpg',
+      night: '/textures/v3_4/backgrounds/night.jpg',
+    },
     portraitUrl: '',
     portraitOffsetX: 0,
     portraitOffsetY: 0,
@@ -401,6 +462,9 @@ const safeAssetUrlSchema = z
   .refine((val) => {
     if (val === '') return true;
     if (/^\/media\/(certificates|projects|logos|site)\/[a-f0-9-]{36}\.(pdf|png|jpg|webp)$/.test(val)) {
+      return true;
+    }
+    if (/^\/textures\/v3_4\/(backgrounds|clouds)\/[a-z0-9_-]+\.(png|jpg|webp)$/.test(val)) {
       return true;
     }
     try {
@@ -593,6 +657,33 @@ export const customizationV2Schema = z.object({
     enableBallLogos: z.boolean().default(true),
     spheresPhysicsMode: z.enum(['magnet', 'ballpit', 'pogo']).default('magnet'),
     spheresRenderStyle: z.enum(['3d', '2d']).default('3d'),
+    v2LoaderMode: z.enum(['liquid', 'balls-3d', 'balls-2d']).default('liquid'),
+    loaderNumberPosition: z
+      .enum(['center', 'top-left', 'top-right', 'bottom-left', 'bottom-right', 'bottom-center'])
+      .default('center'),
+    loaderNumberFont: z
+      .enum(['helvetica', 'space-mono', 'jetbrains-mono', 'archivo-black', 'instrument-serif', 'plus-jakarta'])
+      .default('helvetica'),
+    v3SkinOverlay: z
+      .object({
+        hat: z.boolean().default(true),
+        jacket: z.boolean().default(true),
+        sleeves: z.boolean().default(true),
+        pants: z.boolean().default(true),
+      })
+      .default({ hat: true, jacket: true, sleeves: true, pants: true }),
+    v3SlideOrder: z.array(z.string().trim().max(48)).min(2).max(16).default([...DEFAULT_SLIDE_ORDER_V2]),
+    v3SlideMeta: z.record(z.string(), slideMetaItemSchema).optional().default({}),
+    v3IslandSlideMap: z
+      .record(z.string().trim().max(32), z.string().trim().max(48))
+      .default({
+        profile: 'bio',
+        projects: 'projects',
+        certifications: 'credentials',
+        education: 'academics',
+        skills: 'experience',
+        resume: 'resume',
+      }),
     enableSandClockProgress: z.boolean().default(true),
     spheresCount: z.number().int().min(4).max(32).default(16),
     spheresOpacity: z.number().min(0.15).max(1).default(0.78),
@@ -613,14 +704,33 @@ export const customizationV2Schema = z.object({
     portraitOutline: z.enum(['none', 'thin', 'bold', 'glow']).default('thin'),
     portraitOutlineColor: hexColorSchema.or(z.literal('')).default(''),
     objectListMode: z.enum(['flat-circle', 'cylinder', 'list']).default('flat-circle'),
-    dialRadiusProjects: z.number().min(100).max(260).default(128),
-    dialRadiusCredentials: z.number().min(100).max(260).default(152),
-    dialRadiusAcademics: z.number().min(100).max(260).default(128),
+    dialRadiusProjects: z.number().min(100).max(620).default(240),
+    dialRadiusCredentials: z.number().min(100).max(620).default(280),
+    dialRadiusAcademics: z.number().min(100).max(620).default(220),
+    dialCardForwardZ: z.number().min(0).max(260).default(130),
     heroTextAlign: z.enum(['left', 'center', 'right']).default('left'),
     scrollAnimationMode: z.enum(['normal', 'rubber-band', 'inertia-glide', 'snap-detent']).default('normal'),
   }),
   assets: z.object({
     portraitUrl: safeAssetUrlSchema,
+    v3SkinUrl: safeAssetUrlSchema.default(''),
+    v3Backgrounds: z
+      .object({
+        spring: safeAssetUrlSchema.default('/textures/v3_4/backgrounds/spring.jpg'),
+        rainy: safeAssetUrlSchema.default('/textures/v3_4/backgrounds/rainy.jpg'),
+        fall: safeAssetUrlSchema.default('/textures/v3_4/backgrounds/fall.jpg'),
+        snow: safeAssetUrlSchema.default('/textures/v3_4/backgrounds/snow.jpg'),
+        summer: safeAssetUrlSchema.default('/textures/v3_4/backgrounds/summer.jpg'),
+        night: safeAssetUrlSchema.default('/textures/v3_4/backgrounds/night.jpg'),
+      })
+      .default({
+        spring: '/textures/v3_4/backgrounds/spring.jpg',
+        rainy: '/textures/v3_4/backgrounds/rainy.jpg',
+        fall: '/textures/v3_4/backgrounds/fall.jpg',
+        snow: '/textures/v3_4/backgrounds/snow.jpg',
+        summer: '/textures/v3_4/backgrounds/summer.jpg',
+        night: '/textures/v3_4/backgrounds/night.jpg',
+      }),
     portraitOffsetX: z.number().min(-60).max(60).default(0),
     portraitOffsetY: z.number().min(-60).max(60).default(0),
     portraitScale: z.number().min(0.4).max(2.2).default(1),

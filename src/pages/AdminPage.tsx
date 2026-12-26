@@ -22,19 +22,20 @@ import {
 import { ReorderModal, ReorderableItem } from '../components/ReorderModal';
 import { ResumeSheetPreview } from '../components/ResumeSheetPreview';
 import { ClipboardFileZone } from '../components/ClipboardFileZone';
+import { PasswordInput } from '../components/PasswordInput';
 
 interface AdminPageProps {
   currentRoute: string;
   onNavigate: (path: string) => void;
   onPortfolioUpdated: () => Promise<void>;
   onPreviewCustomization: (next: SiteCustomization) => void;
-  activeVersion?: 'v1' | 'v2';
-  onVersionSaved?: (nextVersion: 'v1' | 'v2') => Promise<void>;
+  activeVersion?: 'v1' | 'v2' | 'v3';
+  onVersionSaved?: (nextVersion: 'v1' | 'v2' | 'v3') => Promise<void>;
   onSwitchAdminUi?: (ui: 'v1' | 'v2') => void;
 }
 
 interface AdminOverview {
-  activeVersion?: 'v1' | 'v2';
+  activeVersion?: 'v1' | 'v2' | 'v3';
   profile: PortfolioProfile;
   cgpaHistory: CgpaEntry[];
   certificates: CertificateItem[];
@@ -83,7 +84,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [authenticated, setAuthenticated] = useState(false);
   const [adminEmail, setAdminEmail] = useState('');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
-  const [liveVersion, setLiveVersion] = useState<'v1' | 'v2'>(activeVersion);
+  const [liveVersion, setLiveVersion] = useState<'v1' | 'v2' | 'v3'>(activeVersion);
   const [versionSaving, setVersionSaving] = useState(false);
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -275,7 +276,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
     const data = (await res.json()) as AdminOverview;
     setOverview(data);
-    if (data.activeVersion === 'v1' || data.activeVersion === 'v2') {
+    if (data.activeVersion === 'v1' || data.activeVersion === 'v2' || data.activeVersion === 'v3') {
       setLiveVersion(data.activeVersion);
     }
     setCurrentCgpa(
@@ -1511,10 +1512,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 <label htmlFor="login-password" className="vm-field-label">
                   PASSWORD
                 </label>
-                <input
+                <PasswordInput
                   id="login-password"
-                  type="password"
                   required
+                  toggleColor="var(--maroon)"
                   className="vm-input-light"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
@@ -1607,11 +1608,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <label htmlFor="reset-new-pass" className="vm-field-label">
                     NEW PASSWORD (12+ CHARS, UPPER, LOWER, DIGIT, SYMBOL)
                   </label>
-                  <input
+                  <PasswordInput
                     id="reset-new-pass"
-                    type="password"
                     required
                     minLength={12}
+                    toggleColor="var(--maroon)"
                     className="vm-input-light"
                     value={resetNewPassword}
                     onChange={(e) => setResetNewPassword(e.target.value)}
@@ -1662,7 +1663,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     breadcrumbs.push({ label: 'PORTFOLIO VERSION', route: '/admin/version' });
   }
 
-  const handleSaveVersion = async (nextVersion: 'v1' | 'v2') => {
+  const handleSaveVersion = async (nextVersion: 'v1' | 'v2' | 'v3') => {
     clearFeedback();
     setVersionSaving(true);
     try {
@@ -1686,8 +1687,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         await onVersionSaved(nextVersion);
       }
       await onPortfolioUpdated();
+      const label =
+        nextVersion === 'v1'
+          ? 'Classic Velvet'
+          : nextVersion === 'v2'
+          ? 'Studio Vault'
+          : 'Skies (V3.4.1 Interactive 3D)';
       setStatusMsg(
-        `Live portfolio switched to ${nextVersion.toUpperCase()} (${nextVersion === 'v1' ? 'Classic Velvet' : 'Studio Vault'}).`
+        `Live portfolio switched to ${nextVersion.toUpperCase()} (${label}).`
       );
     } catch {
       setErrorMsg('Failed to update portfolio version.');
@@ -3538,10 +3545,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 <label htmlFor="curr-pass" className="vm-field-label">
                   CURRENT PASSWORD
                 </label>
-                <input
+                <PasswordInput
                   id="curr-pass"
-                  type="password"
                   required
+                  toggleColor="var(--maroon)"
                   className="vm-input-light"
                   value={currPass}
                   onChange={(e) => setCurrPass(e.target.value)}
@@ -3551,11 +3558,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 <label htmlFor="next-pass" className="vm-field-label">
                   NEW PASSWORD (12+ CHARS, UPPER, LOWER, DIGIT, SYMBOL)
                 </label>
-                <input
+                <PasswordInput
                   id="next-pass"
-                  type="password"
                   required
                   minLength={12}
+                  toggleColor="var(--maroon)"
                   className="vm-input-light"
                   value={nextPass}
                   onChange={(e) => setNextPass(e.target.value)}
@@ -3643,10 +3650,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <label htmlFor="mfa-dis-pass" className="vm-field-label">
                       PASSWORD TO DISABLE MFA
                     </label>
-                    <input
+                    <PasswordInput
                       id="mfa-dis-pass"
-                      type="password"
                       required
+                      toggleColor="var(--alabaster)"
                       className="vm-input-dark"
                       value={mfaDisablePass}
                       onChange={(e) => setMfaDisablePass(e.target.value)}
@@ -4011,6 +4018,64 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     }
                   >
                     PREVIEW V2
+                  </a>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  border: '2px solid var(--maroon)',
+                  padding: '20px',
+                  background:
+                    liveVersion === 'v3' ? 'var(--maroon)' : 'transparent',
+                  color:
+                    liveVersion === 'v3' ? 'var(--alabaster)' : 'var(--maroon)',
+                }}
+              >
+                <div className="font-mono-meta" style={{ fontSize: '11px', opacity: 0.8 }}>
+                  GAMIFIED 3D WORLD
+                </div>
+                <h3 style={{ margin: '6px 0 8px', fontSize: '20px' }}>
+                  V3 — SKIES (V3.4.1)
+                </h3>
+                <p style={{ margin: '0 0 16px', fontSize: '13px', opacity: 0.88 }}>
+                  Cozy Six-Islands jetpack diorama with physics flight, Kraken rescue,
+                  wildlife, and world-space V2 banner UI.
+                </p>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    disabled={versionSaving || liveVersion === 'v3'}
+                    className={
+                      liveVersion === 'v3' ? 'vm-btn-pill-light' : 'vm-btn-pill-dark'
+                    }
+                    onClick={() => void handleSaveVersion('v3')}
+                  >
+                    {liveVersion === 'v3' ? 'ACTIVE LIVE' : 'ACTIVATE V3'}
+                  </button>
+                  <a
+                    href="/skies"
+                    target="_blank"
+                    rel="noreferrer"
+                    className={
+                      liveVersion === 'v3'
+                        ? 'vm-btn-pill-light vm-btn-pill-outline-light'
+                        : 'vm-btn-pill-dark'
+                    }
+                  >
+                    OPEN /SKIES
+                  </a>
+                  <a
+                    href="/?preview=v3"
+                    target="_blank"
+                    rel="noreferrer"
+                    className={
+                      liveVersion === 'v3'
+                        ? 'vm-btn-pill-light vm-btn-pill-outline-light'
+                        : 'vm-btn-pill-dark'
+                    }
+                  >
+                    PREVIEW V3
                   </a>
                 </div>
               </div>

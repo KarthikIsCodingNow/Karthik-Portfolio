@@ -34,8 +34,8 @@ import { ResumePage } from './pages/ResumePage';
 import { SkillsPage } from './pages/SkillsPage';
 
 export interface V2AppProps {
-  activeVersion: 'v1' | 'v2';
-  onVersionSaved: (nextVersion: 'v1' | 'v2') => Promise<void>;
+  activeVersion: 'v1' | 'v2' | 'v3';
+  onVersionSaved: (nextVersion: 'v1' | 'v2' | 'v3') => Promise<void>;
   onSwitchAdminUi: (ui: 'v1' | 'v2') => void;
 }
 

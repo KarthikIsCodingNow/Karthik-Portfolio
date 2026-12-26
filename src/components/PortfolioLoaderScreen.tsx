@@ -1,12 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react';
 
+export type V2LoaderMode = 'liquid' | 'balls-3d' | 'balls-2d';
+export type LoaderNumberPosition =
+  | 'center'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'bottom-center';
+export type LoaderNumberFont =
+  | 'helvetica'
+  | 'space-mono'
+  | 'jetbrains-mono'
+  | 'archivo-black'
+  | 'instrument-serif'
+  | 'plus-jakarta';
+
 export interface LoaderThemeColors {
   bg: string;
   ink: string;
   accent: string;
   surface?: string;
   spherePalette?: string[];
-  version?: 'v1' | 'v2';
+  version?: 'v1' | 'v2' | 'v3';
+  v2LoaderMode?: V2LoaderMode;
+  loaderNumberPosition?: LoaderNumberPosition;
+  loaderNumberFont?: LoaderNumberFont;
 }
 
 export type LoaderVariant = 'bar' | 'ballpit';
@@ -33,7 +52,18 @@ export function readLoaderThemeCache(): LoaderThemeColors {
           accent: parsed.accent,
           surface: parsed.surface,
           spherePalette: Array.isArray(parsed.spherePalette) ? parsed.spherePalette : undefined,
-          version: parsed.version === 'v2' || parsed.version === 'v1' ? parsed.version : undefined,
+          version:
+            parsed.version === 'v3' || parsed.version === 'v2' || parsed.version === 'v1'
+              ? parsed.version
+              : undefined,
+          v2LoaderMode:
+            parsed.v2LoaderMode === 'liquid' ||
+            parsed.v2LoaderMode === 'balls-2d' ||
+            parsed.v2LoaderMode === 'balls-3d'
+              ? parsed.v2LoaderMode
+              : undefined,
+          loaderNumberPosition: parsed.loaderNumberPosition,
+          loaderNumberFont: parsed.loaderNumberFont,
         };
       }
     }
@@ -45,6 +75,7 @@ export function readLoaderThemeCache(): LoaderThemeColors {
     ink: '#ededed',
     accent: '#ff6100',
     surface: '#1c1c1c',
+    v2LoaderMode: 'liquid',
   };
 }
 
@@ -130,6 +161,68 @@ function hexToRgb(hex: string): [number, number, number] {
   return [255, 97, 0];
 }
 
+function rgbToHex(r: number, g: number, b: number): string {
+  const clampByte = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return (
+    '#' +
+    [clampByte(r), clampByte(g), clampByte(b)]
+      .map((n) => n.toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+function mixHex(hexA: string, hexB: string, t: number): string {
+  const [ar, ag, ab] = hexToRgb(hexA);
+  const [br, bg, bb] = hexToRgb(hexB);
+  const ratio = Math.max(0, Math.min(1, t));
+  return rgbToHex(
+    ar + (br - ar) * ratio,
+    ag + (bg - ag) * ratio,
+    ab + (bb - ab) * ratio
+  );
+}
+
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * Computes a lighter secondary tint from any theme color so the filling
+ * animation (`theme color` over `secondary lighter theme color`) works on all themes.
+ */
+function deriveLighterSecondaryThemeColor(bgHex: string, inkHex?: string): string {
+  const lum = relativeLuminance(bgHex);
+  if (lum < 0.22) {
+    return mixHex(bgHex, inkHex && relativeLuminance(inkHex) > 0.6 ? inkHex : '#ffffff', 0.22);
+  }
+  if (lum < 0.65) {
+    return mixHex(bgHex, '#ffffff', 0.34);
+  }
+  return mixHex(bgHex, '#ffffff', 0.56);
+}
+
+function readableInkFor(bgHex: string, preferredA?: string, preferredB?: string): string {
+  const bgLum = relativeLuminance(bgHex);
+  const candidates = [preferredA, preferredB, '#ffffff', '#111113'].filter(
+    (c): c is string => Boolean(c)
+  );
+  let best = candidates[0] || '#111113';
+  let bestRatio = 0;
+  for (const cand of candidates) {
+    const lum = relativeLuminance(cand);
+    const ratio = (Math.max(bgLum, lum) + 0.05) / (Math.min(bgLum, lum) + 0.05);
+    if (ratio > bestRatio) {
+      bestRatio = ratio;
+      best = cand;
+    }
+  }
+  return best;
+}
+
 function tintRgb(rgb: [number, number, number], amt: number): string {
   const r = Math.round(rgb[0] + (255 - rgb[0]) * amt);
   const g = Math.round(rgb[1] + (255 - rgb[1]) * amt);
@@ -149,15 +242,57 @@ function rgbaFromHex(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-const BallpitLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors }> = ({
-  pct,
-  palette,
-}) => {
+export function resolveLoaderFontFamily(font?: LoaderNumberFont): string {
+  switch (font) {
+    case 'space-mono':
+      return "'Space Mono', 'JetBrains Mono', monospace";
+    case 'jetbrains-mono':
+      return "'JetBrains Mono', monospace";
+    case 'archivo-black':
+      return "'Archivo Black', 'Helvetica Neue', sans-serif";
+    case 'instrument-serif':
+      return "'Instrument Serif', Georgia, serif";
+    case 'plus-jakarta':
+      return "'Plus Jakarta Sans', 'Helvetica Neue', sans-serif";
+    case 'helvetica':
+    default:
+      return "'Helvetica Neue', Helvetica, Arial, sans-serif";
+  }
+}
+
+export function resolveLoaderFlexAlignment(pos?: LoaderNumberPosition): {
+  alignItems: 'center' | 'flex-start' | 'flex-end';
+  justifyContent: 'center' | 'flex-start' | 'flex-end';
+} {
+  switch (pos) {
+    case 'top-left':
+      return { alignItems: 'flex-start', justifyContent: 'flex-start' };
+    case 'top-right':
+      return { alignItems: 'flex-start', justifyContent: 'flex-end' };
+    case 'bottom-left':
+      return { alignItems: 'flex-end', justifyContent: 'flex-start' };
+    case 'bottom-right':
+      return { alignItems: 'flex-end', justifyContent: 'flex-end' };
+    case 'bottom-center':
+      return { alignItems: 'flex-end', justifyContent: 'center' };
+    case 'center':
+    default:
+      return { alignItems: 'center', justifyContent: 'center' };
+  }
+}
+
+const BallpitLoaderCanvas: React.FC<{
+  pct: number;
+  palette: LoaderThemeColors;
+  render2d: boolean;
+}> = ({ pct, palette, render2d }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pctRef = useRef(pct);
   const paletteRef = useRef(palette);
+  const render2dRef = useRef(render2d);
   pctRef.current = pct;
   paletteRef.current = palette;
+  render2dRef.current = render2d;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -218,7 +353,6 @@ const BallpitLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors }>
       const maxR = isCompact ? 30 : Math.min(44, base * 0.044);
       const r = minR + Math.random() * (maxR - minR);
 
-      // Golden-ratio horizontal distribution so balls fill evenly across the width
       const phi = 0.618033988749895;
       const lane = (spawnIndex * phi + (Math.random() - 0.5) * 0.08 + 1) % 1;
       spawnIndex += 1;
@@ -246,7 +380,6 @@ const BallpitLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors }>
       const dt60 = dt * 60;
       lastTs = now;
 
-      // Smoothly ease visual progress toward reported pct so spawning is progressive & fluid
       const targetPct = Math.max(0, Math.min(100, pctRef.current));
       const easeAlpha = 1 - Math.exp(-6.5 * dt);
       smoothPct += (targetPct - smoothPct) * easeAlpha;
@@ -263,7 +396,6 @@ const BallpitLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors }>
 
       const deficit = targetCount - balls.length;
       if (deficit > 0) {
-        // Fluid emission rate proportional to deficit so balls cascade smoothly without bursts
         const rate = Math.max(14, deficit * 3.4);
         spawnBudget += rate * dt;
         const maxPerFrame = targetPct >= 98 ? 4 : 2;
@@ -318,7 +450,6 @@ const BallpitLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors }>
           b.y += b.vy * dt60;
         }
 
-        // Calm, mass-weighted multi-pass solver (prevents jitter in the settled pile)
         const floorY = height - 2;
         for (let iter = 0; iter < 5; iter++) {
           for (let i = 0; i < balls.length; i++) {
@@ -388,7 +519,6 @@ const BallpitLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors }>
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
-      // Subtle rising atmospheric wash behind the spheres
       const p = paletteRef.current;
       const fillTop = height * (1 - smoothPct / 100);
       const washGrad = ctx.createLinearGradient(0, Math.max(0, fillTop - 80), 0, height);
@@ -398,6 +528,7 @@ const BallpitLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors }>
       ctx.fillRect(0, 0, width, height);
 
       const colors = getColors();
+      const flatMode = render2dRef.current;
 
       for (let i = 0; i < balls.length; i++) {
         const b = balls[i]!;
@@ -408,24 +539,32 @@ const BallpitLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors }>
         const drawR = b.r * (0.72 + 0.28 * easedEntry);
 
         const baseHex = colors[b.colorIdx % colors.length] || p.accent;
-        const rgb = hexToRgb(baseHex);
-        const grad = ctx.createRadialGradient(
-          b.x - drawR * 0.3,
-          b.y - drawR * 0.34,
-          drawR * 0.08,
-          b.x,
-          b.y,
-          drawR
-        );
-        grad.addColorStop(0, tintRgb(rgb, 0.56));
-        grad.addColorStop(0.45, baseHex);
-        grad.addColorStop(1, shadeRgb(rgb, 0.62));
-
         ctx.globalAlpha = 0.94 * easedEntry;
         ctx.beginPath();
         ctx.arc(b.x, b.y, drawR, 0, Math.PI * 2);
-        ctx.fillStyle = grad;
-        ctx.fill();
+
+        if (flatMode) {
+          ctx.fillStyle = baseHex;
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = rgbaFromHex(p.ink, 0.16);
+          ctx.stroke();
+        } else {
+          const rgb = hexToRgb(baseHex);
+          const grad = ctx.createRadialGradient(
+            b.x - drawR * 0.3,
+            b.y - drawR * 0.34,
+            drawR * 0.08,
+            b.x,
+            b.y,
+            drawR
+          );
+          grad.addColorStop(0, tintRgb(rgb, 0.56));
+          grad.addColorStop(0.45, baseHex);
+          grad.addColorStop(1, shadeRgb(rgb, 0.62));
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
       }
 
       ctx.restore();
@@ -456,6 +595,216 @@ const BallpitLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors }>
   );
 };
 
+/**
+ * Bottle / tank liquid-fill fluid simulation for V2 loader (no bubbles):
+ * 96 coupled 1D shallow-water spring columns with pointer slosh ripples.
+ */
+const LiquidTankLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors }> = ({
+  pct,
+  palette,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pctRef = useRef(pct);
+  const paletteRef = useRef(palette);
+  pctRef.current = pct;
+  paletteRef.current = palette;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resize = () => {
+      width = Math.max(320, window.innerWidth);
+      height = Math.max(320, window.innerHeight);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const cols = 96;
+    const disp = new Float32Array(cols);
+    const vel = new Float32Array(cols);
+    const leftD = new Float32Array(cols);
+    const rightD = new Float32Array(cols);
+
+    const splashAt = (clientX: number, strength: number) => {
+      const idx = Math.max(1, Math.min(cols - 2, Math.round((clientX / Math.max(1, width)) * (cols - 1))));
+      vel[idx] += strength;
+      vel[idx - 1] += strength * 0.55;
+      vel[idx + 1] += strength * 0.55;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const surfaceY = height * (1 - pctRef.current / 100);
+      if (Math.abs(e.clientY - surfaceY) < 90) {
+        splashAt(e.clientX, 180);
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      splashAt(e.clientX, 520);
+    };
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+
+    let smoothPct = Math.max(0, pctRef.current);
+    let clock = 0;
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const step = (now: number) => {
+      const dt = Math.min(0.032, Math.max(0.004, (now - lastTs) / 1000));
+      lastTs = now;
+      clock += dt;
+
+      const prevPct = smoothPct;
+      const targetPct = Math.max(0, Math.min(100, pctRef.current));
+      smoothPct += (targetPct - smoothPct) * (1 - Math.exp(-5.4 * dt));
+      if (targetPct >= 100 && smoothPct > 99.4) smoothPct = 100;
+
+      const fillRate = Math.max(0, smoothPct - prevPct);
+      const baseLineY = height * (1 - smoothPct / 100);
+
+      if (!reducedMotion) {
+        // Slosh agitation proportional to active filling speed
+        if (fillRate > 0.02) {
+          const edgeIdx = Math.floor(((Math.sin(clock * 4.3) * 0.4 + 0.5) * (cols - 4)) + 2);
+          vel[edgeIdx] += Math.min(260, fillRate * 380);
+        }
+
+        const k = 28.0;
+        const damping = 1.9;
+        const spread = 0.24;
+        for (let i = 0; i < cols; i++) {
+          const targetSlosh =
+            Math.sin(clock * 2.4 + i * 0.19) * (3.6 + fillRate * 24) +
+            Math.cos(clock * 3.7 - i * 0.31) * 1.8;
+          const force = -k * (disp[i]! - targetSlosh) - damping * vel[i]!;
+          vel[i]! += force * dt;
+          disp[i]! += vel[i]! * dt;
+        }
+        for (let pass = 0; pass < 3; pass++) {
+          for (let i = 0; i < cols; i++) {
+            if (i > 0) {
+              leftD[i] = spread * (disp[i]! - disp[i - 1]!);
+              vel[i - 1]! += leftD[i]! * 18 * dt;
+            }
+            if (i < cols - 1) {
+              rightD[i] = spread * (disp[i]! - disp[i + 1]!);
+              vel[i + 1]! += rightD[i]! * 18 * dt;
+            }
+          }
+          for (let i = 0; i < cols; i++) {
+            if (i > 0) disp[i - 1]! += leftD[i]!;
+            if (i < cols - 1) disp[i + 1]! += rightD[i]!;
+          }
+        }
+      }
+
+      const p = paletteRef.current;
+      const liquidHex =
+        (p.spherePalette && p.spherePalette[0]) || p.accent || '#056ff7';
+      const secondaryLiquidHex =
+        (p.spherePalette && p.spherePalette[1]) || p.accent || '#ff6100';
+      const [lr, lg, lb] = hexToRgb(liquidHex);
+
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      // Subtle bottle glass inner rim lighting
+      const bottleRim = ctx.createLinearGradient(0, 0, width, 0);
+      bottleRim.addColorStop(0, rgbaFromHex(p.ink, 0.08));
+      bottleRim.addColorStop(0.06, 'rgba(255,255,255,0)');
+      bottleRim.addColorStop(0.94, 'rgba(255,255,255,0)');
+      bottleRim.addColorStop(1, rgbaFromHex(p.ink, 0.08));
+      ctx.fillStyle = bottleRim;
+      ctx.fillRect(0, 0, width, height);
+
+      // Back secondary depth wave
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      for (let i = 0; i < cols; i++) {
+        const x = (i / (cols - 1)) * width;
+        const backOffset = reducedMotion ? 0 : Math.sin(clock * 1.9 + i * 0.22 + 1.4) * 6;
+        const y = Math.min(height, Math.max(-8, baseLineY - disp[i]! * 0.45 + backOffset));
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      ctx.fillStyle = rgbaFromHex(secondaryLiquidHex, 0.34);
+      ctx.fill();
+
+      // Main liquid volume
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      for (let i = 0; i < cols; i++) {
+        const x = (i / (cols - 1)) * width;
+        const y = Math.min(height, Math.max(-10, baseLineY + disp[i]!));
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      const liqGrad = ctx.createLinearGradient(0, Math.max(0, baseLineY - 24), 0, height);
+      liqGrad.addColorStop(0, tintRgb([lr, lg, lb], 0.22));
+      liqGrad.addColorStop(0.35, `rgba(${lr}, ${lg}, ${lb}, 0.92)`);
+      liqGrad.addColorStop(1, shadeRgb([lr, lg, lb], 0.28));
+      ctx.fillStyle = liqGrad;
+      ctx.fill();
+
+      // Meniscus surface highlight stroke
+      ctx.beginPath();
+      for (let i = 0; i < cols; i++) {
+        const x = (i / (cols - 1)) * width;
+        const y = Math.min(height, Math.max(-10, baseLineY + disp[i]!));
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = rgbaFromHex('#ffffff', 0.42);
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      ctx.restore();
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        pointerEvents: 'none',
+      }}
+    />
+  );
+};
+
 interface PortfolioLoaderScreenProps {
   variant?: LoaderVariant;
   onFadeComplete?: () => void;
@@ -466,11 +815,12 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   onFadeComplete,
 }) => {
   const [palette, setPalette] = useState<LoaderThemeColors>(() => readLoaderThemeCache());
-  const [pct, setPct] = useState(8);
-  const [displayPct, setDisplayPct] = useState(8);
+  const [pct, setPct] = useState(0);
+  const [displayPct, setDisplayPct] = useState(0);
   const [ready, setReady] = useState(false);
-  const [label, setLabel] = useState('INITIALIZING PORTFOLIO ARCHIVE');
   const [fadingOut, setFadingOut] = useState(false);
+  const buoySpanRefA = useRef<HTMLSpanElement | null>(null);
+  const buoySpanRefB = useRef<HTMLSpanElement | null>(null);
 
   const activeVariant: LoaderVariant =
     variant ?? (palette.version === 'v2' ? 'ballpit' : 'bar');
@@ -493,9 +843,7 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
           return merged;
         });
       }
-      if (detail.label) setLabel(detail.label);
       if (typeof detail.pct === 'number') {
-        // Monotonic: never go backwards to 0
         setPct((prev) => Math.max(prev, Math.min(100, detail.pct!)));
       }
       if (detail.ready) {
@@ -510,13 +858,16 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   useEffect(() => {
     if (ready) return;
     const id = window.setInterval(() => {
-      setPct((prev) => (prev < 24 ? Math.min(24, prev + 2) : prev));
-    }, 90);
+      setPct((prev) => {
+        if (prev >= 95) return prev;
+        const step = prev < 45 ? 1.85 : prev < 75 ? 0.72 : 0.24;
+        return Math.min(95, Number((prev + step).toFixed(2)));
+      });
+    }, 120);
     return () => window.clearInterval(id);
   }, [ready]);
 
-  // Smoothly interpolate displayed percentage so the counter & ball stream progress fluidly
-  const displayPctRef = useRef(8);
+  const displayPctRef = useRef(0);
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
@@ -541,17 +892,179 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
 
   useEffect(() => {
     if (!ready || displayPct < 99.5) return;
-    const settleDelay = activeVariant === 'ballpit' ? 380 : 120;
+    const settleDelay = activeVariant === 'ballpit' ? 160 : 120;
     const t1 = window.setTimeout(() => setFadingOut(true), settleDelay);
-    const t2 = window.setTimeout(() => onFadeComplete?.(), settleDelay + 460);
+    const t2 = window.setTimeout(() => onFadeComplete?.(), settleDelay + 360);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
   }, [ready, displayPct, activeVariant, onFadeComplete]);
 
-  const roundedPct = Math.round(activeVariant === 'ballpit' ? displayPct : pct);
+  // Gravity + Archimedes Buoyancy + Fluid Wave Drag solver for the bold loading numeral:
+  // `[0]` drops onto dry floor under gravity, then floats buoyantly upward as the liquid rises toward 100.
+  const latestFillRef = useRef(0);
+  latestFillRef.current = Math.max(0, Math.min(100, displayPct));
 
+  useEffect(() => {
+    const isFluidNumeral =
+      activeVariant === 'bar' ||
+      (activeVariant === 'ballpit' && (palette.v2LoaderMode ?? 'liquid') === 'liquid');
+    if (!isFluidNumeral) return;
+
+    const vhInit = typeof window !== 'undefined' ? window.innerHeight || 800 : 800;
+    const estH = Math.min(190, Math.max(76, vhInit * 0.18));
+    // Start above bottom so `[0]` visibly falls under gravity to the floor before liquid lifts it
+    let yTop = Math.max(24, vhInit - estH * 2.35);
+    let vy = 0;
+    let rotDeg = -2.5;
+    let vRot = 0;
+    let simTime = 0;
+    let lastTs = performance.now();
+    let raf = 0;
+
+    const stepBuoyancy = (now: number) => {
+      const dt = Math.min(0.033, Math.max(0.004, (now - lastTs) / 1000));
+      lastTs = now;
+      simTime += dt;
+
+      const elA = buoySpanRefA.current;
+      const elB = buoySpanRefB.current;
+      const vh = typeof window !== 'undefined' ? window.innerHeight || 800 : 800;
+      const numH = Math.max(56, elA?.offsetHeight || elB?.offsetHeight || estH);
+      const fillFrac = Math.max(0, Math.min(1, latestFillRef.current / 100));
+      const surfaceY = vh * (1 - fillFrac);
+
+      const floorTop = vh - numH - 22;
+      const ceilingTop = 18;
+      const numBottom = yTop + numH * 0.92;
+
+      // Submerged depth below rising meniscus drives upward Archimedes buoyancy force
+      const submergedPx = Math.max(0, numBottom - surfaceY);
+      const submergedFrac = Math.min(1.32, submergedPx / Math.max(24, numH * 0.68));
+
+      const gravity = 2350;
+      const buoyancy = submergedFrac * 3950;
+      const waveRipple = Math.sin(simTime * 2.7) * 145 * Math.min(1, submergedFrac);
+      const netAccY = gravity - buoyancy + waveRipple;
+
+      vy += netAccY * dt;
+      // Viscous hydrodynamic fluid drag + subtle air drag
+      const fluidDrag = Math.exp(-(0.85 + Math.min(1.1, submergedFrac) * 7.4) * dt);
+      vy *= fluidDrag;
+      yTop += vy * dt;
+
+      if (yTop >= floorTop) {
+        yTop = floorTop;
+        if (vy > 0) vy = -vy * 0.24;
+        if (Math.abs(vy) < 18) vy = 0;
+      } else if (yTop < ceilingTop) {
+        yTop = ceilingTop;
+        if (vy < 0) vy = -vy * 0.18;
+      }
+
+      // Hydrodynamic pitch/tilt from fluid wave slope & impact vs settling flat on dry ground
+      const onDryGround = yTop >= floorTop - 2 && submergedFrac < 0.08;
+      const targetRot = onDryGround
+        ? 0
+        : Math.cos(simTime * 2.25) * 3.8 * Math.min(1, submergedFrac) - vy * 0.0085;
+      const rotAcc = (targetRot - rotDeg) * 42 - vRot * 6.5;
+      vRot += rotAcc * dt;
+      rotDeg = Math.max(-12, Math.min(12, rotDeg + vRot * dt));
+
+      const tx = `translate3d(0, ${yTop.toFixed(1)}px, 0) rotate(${rotDeg.toFixed(2)}deg)`;
+      if (elA) elA.style.transform = tx;
+      if (elB) elB.style.transform = tx;
+
+      raf = window.requestAnimationFrame(stepBuoyancy);
+    };
+
+    raf = window.requestAnimationFrame(stepBuoyancy);
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeVariant, palette.v2LoaderMode]);
+
+  const clampedFillPct = Math.max(0, Math.min(100, displayPct));
+  const twoDigitV1 = String(Math.min(99, Math.round(clampedFillPct))).padStart(2, '0');
+  const v2BigNum = String(Math.max(0, Math.min(100, Math.round(clampedFillPct))));
+
+  const v1LighterBase = deriveLighterSecondaryThemeColor(palette.bg, palette.ink);
+  const v1BaseInk = readableInkFor(v1LighterBase, palette.bg, palette.ink);
+  const v1FillInk = readableInkFor(palette.bg, palette.ink, '#ffffff');
+
+  const loaderFontCss = resolveLoaderFontFamily(palette.loaderNumberFont);
+  const loaderFlex = resolveLoaderFlexAlignment(palette.loaderNumberPosition);
+  const v2Mode: V2LoaderMode = palette.v2LoaderMode ?? 'liquid';
+  const v2TextInk = readableInkFor(
+    v2Mode === 'liquid' && clampedFillPct > 48
+      ? (palette.spherePalette?.[0] || palette.accent)
+      : palette.bg,
+    palette.ink,
+    '#ffffff'
+  );
+
+  if (activeVariant === 'ballpit') {
+    const isFluidBuoyant = v2Mode === 'liquid';
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 99999,
+          display: 'flex',
+          padding: isFluidBuoyant ? '0 clamp(24px, 5vw, 56px)' : 'clamp(24px, 5vw, 56px)',
+          alignItems: isFluidBuoyant ? 'flex-start' : loaderFlex.alignItems,
+          justifyContent: loaderFlex.justifyContent,
+          background: palette.bg,
+          color: v2TextInk,
+          overflow: 'hidden',
+          opacity: fadingOut ? 0 : 1,
+          pointerEvents: fadingOut ? 'none' : 'auto',
+          transition: 'opacity 460ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms ease',
+        }}
+      >
+        {isFluidBuoyant ? (
+          <LiquidTankLoaderCanvas pct={pct} palette={palette} />
+        ) : (
+          <BallpitLoaderCanvas pct={pct} palette={palette} render2d={v2Mode === 'balls-2d'} />
+        )}
+        <span
+          ref={buoySpanRefA}
+          style={{
+            position: 'relative',
+            zIndex: 2,
+            display: 'inline-block',
+            transformOrigin: '50% 60%',
+            willChange: 'transform',
+            fontFamily: loaderFontCss,
+            fontSize: 'clamp(72px, 16vw, 180px)',
+            fontWeight: 700,
+            lineHeight: 0.9,
+            letterSpacing: '-0.05em',
+            fontVariantNumeric: 'tabular-nums',
+            userSelect: 'none',
+            color: v2TextInk,
+            transition: 'color 220ms ease',
+          }}
+        >
+          {v2BigNum}
+        </span>
+      </div>
+    );
+  }
+
+  // V1 Loader: Primary theme color filling cleanly from bottom up + gravity/buoyancy floating two-digit numeral
+  const bottomClipPct = 100 - clampedFillPct;
+  const v1TextAlignStyle: React.CSSProperties = {
+    position: 'fixed',
+    inset: 0,
+    display: 'flex',
+    padding: '0 clamp(24px, 5vw, 56px)',
+    alignItems: 'flex-start',
+    justifyContent: loaderFlex.justifyContent,
+    pointerEvents: 'none',
+  };
   return (
     <div
       role="status"
@@ -560,104 +1073,76 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
         position: 'fixed',
         inset: 0,
         zIndex: 99999,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '24px',
-        background: palette.bg,
-        color: palette.ink,
+        background: v1LighterBase,
         overflow: 'hidden',
         opacity: fadingOut ? 0 : 1,
         pointerEvents: fadingOut ? 'none' : 'auto',
-        transition: 'opacity 460ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms ease',
+        transition: 'opacity 460ms cubic-bezier(0.22, 1, 0.36, 1), background-color 240ms ease',
       }}
     >
-      {activeVariant === 'ballpit' ? (
-        <>
-          <BallpitLoaderCanvas pct={pct} palette={palette} />
-          <div
-            style={{
-              position: 'relative',
-              zIndex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '20px 32px',
-              borderRadius: '22px',
-              background: rgbaFromHex(palette.surface || palette.bg, 0.72),
-              backdropFilter: 'blur(16px)',
-              WebkitBackdropFilter: 'blur(16px)',
-              border: `1px solid ${rgbaFromHex(palette.ink, 0.14)}`,
-              boxShadow: '0 18px 48px rgba(0, 0, 0, 0.2)',
-              fontFamily: "var(--font-mono, 'JetBrains Mono', 'Space Mono', monospace)",
-              textAlign: 'center',
-              color: palette.ink,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 'clamp(30px, 5vw, 44px)',
-                fontWeight: 700,
-                lineHeight: 1,
-                letterSpacing: '-0.03em',
-                fontVariantNumeric: 'tabular-nums',
-                color: palette.accent,
-              }}
-            >
-              {roundedPct}%
-            </span>
-            <span
-              style={{
-                fontSize: '11px',
-                letterSpacing: '0.14em',
-                textTransform: 'uppercase',
-                opacity: 0.82,
-              }}
-            >
-              {roundedPct >= 100 ? 'READY' : label}
-            </span>
-          </div>
-        </>
-      ) : (
-        <div style={{ width: 'min(360px, 86vw)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'baseline',
-              fontFamily: "var(--font-mono, 'JetBrains Mono', 'Space Mono', monospace)",
-              fontSize: '11px',
-              letterSpacing: '0.12em',
-              textTransform: 'uppercase',
-            }}
-          >
-            <span style={{ opacity: 0.78 }}>{roundedPct >= 100 ? 'READY' : label}</span>
-            <span style={{ fontWeight: 700, color: palette.accent }}>{roundedPct}%</span>
-          </div>
+      {/* Rising theme fill */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: `${clampedFillPct}%`,
+          background: palette.bg,
+        }}
+      />
 
-          <div
-            style={{
-              width: '100%',
-              height: '6px',
-              borderRadius: '9999px',
-              background: 'rgba(128, 128, 128, 0.22)',
-              overflow: 'hidden',
-            }}
-          >
-            <div
-              style={{
-                width: `${roundedPct}%`,
-                height: '100%',
-                borderRadius: '9999px',
-                background: palette.accent,
-                transition: 'width 140ms ease-out',
-              }}
-            />
-          </div>
-        </div>
-      )}
+      {/* Top unfilled half of buoyant floating two-digit numeral */}
+      <div style={{ ...v1TextAlignStyle, zIndex: 2 }}>
+        <span
+          ref={buoySpanRefA}
+          style={{
+            display: 'inline-block',
+            transformOrigin: '50% 60%',
+            willChange: 'transform',
+            fontFamily: loaderFontCss,
+            fontSize: 'clamp(80px, 18vw, 200px)',
+            fontWeight: 700,
+            lineHeight: 0.9,
+            letterSpacing: '-0.05em',
+            fontVariantNumeric: 'tabular-nums',
+            userSelect: 'none',
+            color: v1BaseInk,
+          }}
+        >
+          {twoDigitV1}
+        </span>
+      </div>
+
+      {/* Filled half clipped seamlessly across full viewport */}
+      <div
+        aria-hidden="true"
+        style={{
+          ...v1TextAlignStyle,
+          zIndex: 3,
+          clipPath: `inset(${bottomClipPct}% 0 0 0)`,
+        }}
+      >
+        <span
+          ref={buoySpanRefB}
+          style={{
+            display: 'inline-block',
+            transformOrigin: '50% 60%',
+            willChange: 'transform',
+            fontFamily: loaderFontCss,
+            fontSize: 'clamp(80px, 18vw, 200px)',
+            fontWeight: 700,
+            lineHeight: 0.9,
+            letterSpacing: '-0.05em',
+            fontVariantNumeric: 'tabular-nums',
+            userSelect: 'none',
+            color: v1FillInk,
+          }}
+        >
+          {twoDigitV1}
+        </span>
+      </div>
     </div>
   );
 };

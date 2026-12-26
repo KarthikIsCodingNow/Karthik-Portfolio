@@ -216,7 +216,7 @@ export const DEFAULT_CUSTOMIZATION: SiteCustomization = {
   bottomBarHeightPx: 10,
 };
 
-export type PortfolioVersion = 'v1' | 'v2';
+export type PortfolioVersion = 'v1' | 'v2' | 'v3';
 
 export async function getActivePortfolioVersion(
   db: DbClient
@@ -224,6 +224,7 @@ export async function getActivePortfolioVersion(
   const row = await db.queryOne<{ active_version: string }>(
     'SELECT active_version FROM site_settings WHERE id = 1 LIMIT 1'
   );
+  if (row?.active_version === 'v3') return 'v3';
   return row?.active_version === 'v2' ? 'v2' : 'v1';
 }
 

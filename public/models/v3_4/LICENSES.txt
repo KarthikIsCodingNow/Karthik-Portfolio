@@ -1,0 +1,25 @@
+Portfolio V3.4.1 — Third-Party Asset Attribution & License Ledger
+
+1. American Robin (`LookToTheBirds_FreeSample_AmericanRobin_v1.0`)
+   License: Low Poly Birds Asset License (Copyright (c) 2026 Soltorch Games Inc.) — permitted in personal & commercial games without royalty.
+
+2. Low Poly Farm Animals Free Sample (`chicken.glb`)
+   By EH98 — permitted in commercial & personal games.
+
+3. Low Poly Underwater Pack v1.0 (`underwater/*.glb`)
+   Copyright (c) 2026 reodesuxz — permitted in unlimited personal and commercial games (no AI training / no standalone redistribution).
+
+4. Saltwind Harbor (`ocean/sailboat.glb`, `fishing_boat.glb`, `rowboat.glb`, `buoy.glb`, `seagull_flying.glb`, `vegetation/reeds_shore.glb`)
+   License: Creative Commons Zero v1.0 Universal (CC0 1.0 Public Domain).
+
+5. Plant Sampler (`plant_*.glb`)
+   License: CC0 1.0 Public Domain.
+
+6. Universal Animation Library [Standard] by Quaternius (`ocean_swimmer.glb` animations)
+   License: CC0 1.0 Public Domain (https://creativecommons.org/publicdomain/zero/1.0/).
+
+7. Wasteland Trader Base Rig (`wasteland-trader_euslw7.glb` adapted into `six_islands_player.glb`)
+   Customized into Karthikeya suit/jetpack character with Mixamo Humanoid armature.
+
+8. Ocean Waves Ambience (`ocean_waves.m4a`)
+   CC0 Free SFX. Additional ambient & water SFX tracks from `3.4.1-references` (`alex_jauk`, `dragon-studio`, `shut_up_ghost`, `soundsforyou`).

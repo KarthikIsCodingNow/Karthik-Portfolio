@@ -39,6 +39,7 @@ interface RotaryDialModalProps {
   adaptiveImageRatio?: boolean;
   displayMode?: ObjectListMode;
   innerRadius?: number;
+  cardForwardZ?: number;
   tiltDeg?: number;
   activeZoneDeg?: number;
   stiffness?: number;
@@ -135,11 +136,11 @@ function DialHingedCard({
           onClick={(e) => {
             if (isActive && item.pdfUrl) {
               e.stopPropagation();
-              window.open(item.pdfUrl, '_blank', 'noopener,noreferrer');
+              onReadMore();
             }
           }}
           style={isActive && item.pdfUrl ? { cursor: 'pointer' } : undefined}
-          title={isActive && item.pdfUrl ? 'Open PDF' : undefined}
+          title={isActive && item.pdfUrl ? 'Inspect Certificate' : undefined}
         >
           {item.imageUrl ? (
             <img src={item.imageUrl} alt={item.title} draggable={false} style={item.imageStyle} />
@@ -317,8 +318,9 @@ export function RotaryDialModal({
   adaptiveImageRatio = true,
   displayMode = 'flat-circle',
   innerRadius = 128,
-  tiltDeg = 63.4,
-  activeZoneDeg = 40,
+  cardForwardZ = 130,
+  tiltDeg = 67,
+  activeZoneDeg = 42,
   stiffness = 280,
   onClose,
 }: RotaryDialModalProps) {
@@ -403,18 +405,21 @@ export function RotaryDialModal({
     }
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, []);
+  }, [viewMode]);
 
   const isNarrowStage = stageDims.width <= 540;
   const effectiveInnerRadius = isNarrowStage
     ? Math.min(innerRadius, 114)
     : innerRadius;
+  // Fit the standing front card cleanly inside the stage without clipping top headers or overflowing the bottom edge
   const dialScale = Math.min(
-    1,
-    Math.max(0.54, (stageDims.width - 28) / 480),
-    Math.max(0.54, (stageDims.height - 28) / 450)
+    0.94,
+    Math.max(0.46, (stageDims.width - 36) / 540),
+    Math.max(0.46, (stageDims.height - 28) / 425)
   );
-  const plateMarginTop = Math.round((isNarrowStage ? 140 : 178) * dialScale);
+  const plateMarginTop = Math.round(
+    stageDims.height * 0.34 + (isNarrowStage ? 124 : 146) * dialScale
+  );
 
   const snapToIndex = (idx: number, releaseVelocity = 0) => {
     const snappedRot = -idx * stepDeg;
@@ -822,20 +827,24 @@ export function RotaryDialModal({
             const cylRadius = Math.max(
               220,
               Math.min(
-                560,
-                Math.round((count * 255) / (2 * Math.PI)) + Math.max(0, innerRadius - 128) * 1.45
+                1400,
+                Math.round((count * 310) / (2 * Math.PI)) + Math.max(0, innerRadius - 128) * 2.2
               )
+            );
+            const cylScale = Math.min(
+              1,
+              Math.max(0.56, Math.min(stageDims.width / 640, (stageDims.height - 28) / 410))
             );
             return (
               <div
                 className="rotary-cylinder-scene"
                 style={{
-                  transform: `scale(${Math.min(1, Math.max(0.64, stageDims.width / 620)).toFixed(3)})`,
+                  transform: `scale(${cylScale.toFixed(3)})`,
                 }}
               >
                 <motion.div
                   className="rotary-cylinder-carousel"
-                  style={{ z: -cylRadius, rotateY: dialRotation }}
+                  style={{ z: -cylRadius + Math.round(cardForwardZ * 1.1), rotateY: dialRotation }}
                 >
                   {safeItems.map((item, idx) => (
                     <CylinderStandingCard
@@ -858,8 +867,8 @@ export function RotaryDialModal({
           <div
             className="rotary-plate-tilt"
             style={{
-              marginTop: plateMarginTop + Math.round(Math.max(0, effectiveInnerRadius - 128) * 0.72 * dialScale),
-              transform: `translateZ(${Math.round(70 * dialScale)}px) scale(${dialScale.toFixed(3)}) rotateX(${tiltDeg}deg)`,
+              marginTop: plateMarginTop + Math.round(Math.max(0, effectiveInnerRadius - 128) * 0.52 * dialScale),
+              transform: `translateZ(${Math.round((28 + cardForwardZ) * dialScale)}px) scale(${dialScale.toFixed(3)}) rotateX(${tiltDeg}deg)`,
             }}
           >
             <motion.div

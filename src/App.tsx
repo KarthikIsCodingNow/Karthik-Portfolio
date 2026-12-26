@@ -2,18 +2,41 @@ import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   PortfolioLoaderScreen,
   saveLoaderThemeCache,
+  type LoaderNumberFont,
+  type LoaderNumberPosition,
+  type V2LoaderMode,
 } from './components/PortfolioLoaderScreen';
 import { SoundToggleButton } from './components/SoundToggleButton';
 import { useGlobalTactileDelegation } from './hooks/useTactile';
 
 const V1App = lazy(() => import('./V1App'));
 const V2App = lazy(() => import('./v2/V2App'));
+const V3App = lazy(() => import('./V3App'));
 
-type PortfolioVersion = 'v1' | 'v2';
+type PortfolioVersion = 'v1' | 'v2' | 'v3';
+type AdminUiVersion = 'v1' | 'v2';
+type V3Iteration = 'v3.1' | 'v3.2' | 'v3.3' | 'v3.4';
 
 function readQueryOverride(param: string): PortfolioVersion | null {
   const val = new URLSearchParams(window.location.search).get(param);
+  return val === 'v1' || val === 'v2' || val === 'v3' ? val : null;
+}
+
+function readAdminQueryOverride(): AdminUiVersion | null {
+  const val = new URLSearchParams(window.location.search).get('admin');
   return val === 'v1' || val === 'v2' ? val : null;
+}
+
+function readV3QueryOverride(): V3Iteration | null {
+  const val = new URLSearchParams(window.location.search).get('preview');
+  return val === 'v3.1' || val === 'v3.2' || val === 'v3.3' || val === 'v3.4'
+    ? val
+    : null;
+}
+
+function isSkiesPath(): boolean {
+  const p = window.location.pathname;
+  return p === '/skies' || p.startsWith('/skies/');
 }
 
 function isAdminPath(): boolean {
@@ -24,22 +47,42 @@ function isAdminPath(): boolean {
 export const App: React.FC = () => {
   const [activeVersion, setActiveVersion] = useState<PortfolioVersion | null>(() => {
     const preview = readQueryOverride('preview');
-    const adminUi = isAdminPath() ? readQueryOverride('admin') : null;
+    const adminUi = isAdminPath() ? readAdminQueryOverride() : null;
     return adminUi || preview || null;
   });
-  const [adminUiOverride, setAdminUiOverride] = useState<PortfolioVersion | null>(() =>
-    readQueryOverride('admin')
+  const [adminUiOverride, setAdminUiOverride] = useState<AdminUiVersion | null>(() =>
+    readAdminQueryOverride()
   );
   const [previewOverride, setPreviewOverride] = useState<PortfolioVersion | null>(() =>
     readQueryOverride('preview')
   );
+  const [v3PreviewOverride, setV3PreviewOverride] = useState<V3Iteration | null>(() =>
+    readV3QueryOverride()
+  );
   const [onAdminRoute, setOnAdminRoute] = useState<boolean>(() => isAdminPath());
-  const [loaderDismissed, setLoaderDismissed] = useState<boolean>(() => isAdminPath() || window.location.pathname === '/resume');
+  const [onSkiesRoute, setOnSkiesRoute] = useState<boolean>(() => isSkiesPath());
+  const [loaderDismissed, setLoaderDismissed] = useState<boolean>(
+    () =>
+      isAdminPath() ||
+      window.location.pathname === '/resume' ||
+      isSkiesPath() ||
+      readQueryOverride('preview') === 'v3' ||
+      readV3QueryOverride() !== null
+  );
 
   const syncLocationState = useCallback(() => {
-    setOnAdminRoute(isAdminPath());
-    setPreviewOverride(readQueryOverride('preview'));
-    const adminParam = readQueryOverride('admin');
+    const admin = isAdminPath();
+    const skies = isSkiesPath();
+    const v3Preview = readV3QueryOverride();
+    const preview = readQueryOverride('preview');
+    setOnAdminRoute(admin);
+    setOnSkiesRoute(skies);
+    setPreviewOverride(preview);
+    setV3PreviewOverride(v3Preview);
+    if (skies || preview === 'v3' || v3Preview !== null) {
+      setLoaderDismissed(true);
+    }
+    const adminParam = readAdminQueryOverride();
     if (adminParam) setAdminUiOverride(adminParam);
   }, []);
 
@@ -60,11 +103,23 @@ export const App: React.FC = () => {
               ballSecondaryColor?: string;
               ballAccentColor?: string;
             };
+            layout?: {
+              v2LoaderMode?: V2LoaderMode;
+              loaderNumberPosition?: LoaderNumberPosition;
+              loaderNumberFont?: LoaderNumberFont;
+              spheresRenderStyle?: '2d' | '3d';
+            };
           };
         };
-        const nextVer: PortfolioVersion = json.activeVersion === 'v2' ? 'v2' : 'v1';
+        const nextVer: PortfolioVersion =
+          json.activeVersion === 'v3' ? 'v3' : json.activeVersion === 'v2' ? 'v2' : 'v1';
+        const commonLoaderPos = json.customizationV2?.layout?.loaderNumberPosition ?? 'center';
+        const commonLoaderFont = json.customizationV2?.layout?.loaderNumberFont ?? 'helvetica';
         if (nextVer === 'v2' && json.customizationV2?.colors?.bgColor) {
           const c = json.customizationV2.colors;
+          const l = json.customizationV2.layout;
+          const v2LoaderMode: V2LoaderMode =
+            l?.v2LoaderMode ?? (l?.spheresRenderStyle === '2d' ? 'balls-2d' : 'liquid');
           const spherePalette = [
             c.ballPrimaryColor,
             c.ballSecondaryColor,
@@ -78,14 +133,29 @@ export const App: React.FC = () => {
             surface: c.surfaceColor,
             spherePalette: spherePalette.length > 0 ? spherePalette : undefined,
             version: 'v2',
+            v2LoaderMode,
+            loaderNumberPosition: commonLoaderPos,
+            loaderNumberFont: commonLoaderFont,
           });
-        } else if (json.customization?.primaryBg) {
+        } else if (nextVer === 'v1' && json.customization?.primaryBg) {
           saveLoaderThemeCache({
             bg: json.customization.primaryBg,
             ink: json.customization.secondaryBg || '#F5EFEA',
             accent: json.customization.accentColor || '#D96B43',
             version: 'v1',
+            loaderNumberPosition: commonLoaderPos,
+            loaderNumberFont: commonLoaderFont,
           });
+        } else if (nextVer === 'v3') {
+          saveLoaderThemeCache({
+            bg: '#a2e7ec',
+            ink: '#16333d',
+            accent: '#f6d438',
+            version: 'v3',
+            loaderNumberPosition: commonLoaderPos,
+            loaderNumberFont: commonLoaderFont,
+          });
+          setLoaderDismissed(true);
         }
         setActiveVersion(nextVer);
         return;
@@ -127,12 +197,20 @@ export const App: React.FC = () => {
     setActiveVersion(nextVersion);
   }, []);
 
-  const handleSwitchAdminUi = useCallback((ui: PortfolioVersion) => {
+  const handleSwitchAdminUi = useCallback((ui: AdminUiVersion) => {
     setAdminUiOverride(ui);
     const url = new URL(window.location.href);
     url.searchParams.set('admin', ui);
     window.history.replaceState({}, '', `${url.pathname}${url.search}`);
   }, []);
+
+  if (!onAdminRoute && (onSkiesRoute || v3PreviewOverride !== null || previewOverride === 'v3')) {
+    return (
+      <Suspense fallback={null}>
+        <V3App iteration={v3PreviewOverride ?? 'v3.4'} />
+      </Suspense>
+    );
+  }
 
   if (!activeVersion) {
     return !loaderDismissed ? (
@@ -143,9 +221,25 @@ export const App: React.FC = () => {
     ) : null;
   }
 
-  const effectiveVersion: PortfolioVersion = onAdminRoute
-    ? adminUiOverride ?? activeVersion
-    : previewOverride ?? activeVersion;
+  if (!onAdminRoute && !previewOverride && activeVersion === 'v3') {
+    return (
+      <Suspense fallback={null}>
+        <V3App iteration="v3.4" />
+      </Suspense>
+    );
+  }
+
+  const effectiveAdminUi: AdminUiVersion =
+    adminUiOverride ?? (activeVersion === 'v1' ? 'v1' : 'v2');
+  const effectiveVersion: AdminUiVersion = onAdminRoute
+    ? effectiveAdminUi
+    : previewOverride === 'v2'
+    ? 'v2'
+    : previewOverride === 'v1'
+    ? 'v1'
+    : activeVersion === 'v2'
+    ? 'v2'
+    : 'v1';
 
   return (
     <>
@@ -156,7 +250,15 @@ export const App: React.FC = () => {
         />
       )}
       <Suspense fallback={null}>
-        {!onAdminRoute && <SoundToggleButton />}
+        {!onAdminRoute && (
+          <SoundToggleButton
+            style={
+              effectiveVersion === 'v1'
+                ? { top: 'auto', bottom: '18px', right: '18px' }
+                : undefined
+            }
+          />
+        )}
         {effectiveVersion === 'v2' ? (
           <V2App
             activeVersion={activeVersion}

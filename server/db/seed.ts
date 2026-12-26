@@ -3,6 +3,7 @@ import { hashPassword } from '../utils/crypto.js';
 import { strongPasswordSchema } from '../utils/validation.js';
 import { DEFAULT_CUSTOMIZATION } from '../utils/customization.js';
 import { DEFAULT_SITE_CUSTOMIZATION_V2 } from '../utils/customizationV2.js';
+import { ensureBackfillV341 } from './backfillV341.js';
 import { logInfo } from '../logger.js';
 
 export async function ensureInitialAdminFromEnv(db: DbClient): Promise<number> {
@@ -258,4 +259,6 @@ export async function seedPortfolioIfEmpty(
       "INSERT INTO site_settings (id, active_version) VALUES (1, 'v1')"
     );
   }
+
+  await ensureBackfillV341(db, ownerId);
 }

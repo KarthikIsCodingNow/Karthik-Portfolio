@@ -1,0 +1,16 @@
+# Portfolio V3.4 — Animation Coverage & Verification Registry
+
+All animations listed here correspond directly to real exported Blender NLA keyframes, verified socket hierarchies, GPU foliage shaders, or Rapier physics outputs.
+
+| Entity | Asset / System | Articulated Parts / Sockets | Verified Clips / Motion States | Driving Trigger |
+|---|---|---|---|---|
+| **Player Protagonist** | `six_islands_player.glb` + `applyPlayerBlend()` (`worldAnimator.ts`) | `Player_Skeleton` (`16` bones: `Hips`, `Spine`, `Chest`, `Neck`, `Head`, `Eyelids`, `ScarfTip`, `UpperArm/Forearm L/R`, `Thigh/Shin L/R`) | `Idle` (breathing, blinking, glance), `Walk`, `Run`, `Takeoff`, `Fly`, `Hover`, `FlyFwd`, `SteerL`, `SteerR`, `Descend`, `Land`, `Turn`, `StandPlate`, `Interact`, `WobbleBalance` | Live Rapier `grounded`, `vel`, `jetpackThrottle`, `wishInputX`, `islandTiltDeg` |
+| **Jetpack Exhaust** | `worldAnimator.ts` + `pocketWorldBuilder.ts` | Bone-parented `Jetpack_Left_Exhaust` & `Jetpack_Right_Exhaust` attached to `Chest` (`z=0.975m`, `y=0.232m`) | Dual downward-angled exhaust cones + warm particle streams + glowing nozzle cores (`JetCore_L/R`) | Only active while `Space` held (`jetpackThrottle > 0.05`); shuts off completely on release |
+| **Articulated Birds (2)** | `bird_animated.glb` + `BirdFlightController` | `Bird_Skeleton` (`Bird_Root`, `Bird_Body`, `Bird_Head`, `Bird_Left_Wing`, `Bird_Right_Wing`) | `Perched` (folded wings, glance), `Takeoff`, `Fly` (full wing beat cycle), `Glide`, `Land` | Continuous state machine loop (`11.2s` cycle on Islands 6 & 3) |
+| **Articulated Duck** | `duck_animated.glb` + `pocketWorldBuilder.ts` | `Duck_Skeleton` (`Duck_Root`, `Duck_Body`, `Duck_Neck`, `Duck_Head`) | `SwimIdle`, `DipPeck`, `WingStretch` + concentric expanding pond ripple ring | Timed swim loop (`9.5s` cycle) in Island 4 pond |
+| **Farm Chickens (2)** | `farm_chicken.glb` | 13-bone armature | `Eat` (pecking), `Walk` (short pasture stroll), `Idle` | Periodic behavioral phase in Island 2 & Island 5 |
+| **Woodland Rabbit** | `rabbit_hop_animated.glb` | Animated hopping body | `Loop` hop cycle + gentle idle turning | Continuous loop on Island 1 meadow |
+| **Trees, Flowers & Lily Pads** | `attachFoliageWindShader()` | Upper canopy & blossom vertices (`y > 0.16`) | Gentle sinusoidal wind sway with roots & trunks anchored solid | `uWindTime` GPU shader uniform |
+| **Floating Islands & Thrusters (6 × 4)** | `six_islands_world.glb` + `RapierSixIslandsSimulation` | 6 dynamic island `RigidBody` groups + `ThrusterCore_0..3` + `ThrusterExhaust_0..3` | Physical altitude dip, off-center roll/pitch wobble, differential corner thruster boost cones & mist plumes | Authoritative Rapier `addForceAtPoint` PID lift & landing impulses |
+| **Blue Pressure Plates (6)** | `PressurePlateSystem` + `PlatePad` | Independent `PlatePad` children inside each dynamic island group | Grounded activation only (`-0.088m` smooth depression + halo glow + bounce return on exit) | Grounded player foot local-space intersection |
+| **Signpost, Frog & Atmosphere** | `pocketWorldBuilder.ts` | `sign1`, `frog`, `clouds`, ambient `mote` pool | Sign wind sway, frog breathing bob, pond ripple & lily-pad float, drifting clouds & sunlit sky motes | Frame delta time (`clk`) |

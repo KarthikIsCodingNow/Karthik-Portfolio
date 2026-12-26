@@ -24,3 +24,5 @@ logs/
 .DS_Store
 coverage/
 .neon
+.vercel
+.env*

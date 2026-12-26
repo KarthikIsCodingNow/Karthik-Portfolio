@@ -35,13 +35,18 @@ import {
   getV2CustomizationCssVars,
   THEME_PRESETS,
 } from '../lib/customization';
-import type { AdminOverviewResponse } from '../lib/types';
+import type { AdminOverviewResponse, IslandSectionItem } from '../lib/types';
 import { renderStickerWithContrastOutline } from '../lib/stickerHalo';
 import { bakeSkillLogoSpriteSheet } from '../lib/sphereLogoBake';
 import { clampWithRubberBand } from '../lib/physicalResistance';
 import { extractWallpaperPalette } from '../lib/wallpaperPalette';
 import { CustomizerPreview } from './CustomizerPreview';
 import { HomePage as V2LiveHomePage } from '../pages/HomePage';
+import {
+  AI_MINECRAFT_SKIN_PROMPT,
+  createBlankUvTemplateDataUrl,
+  createDefaultSkinDataUrl,
+} from '../../v3_4/world/minecraftPlayerRig';
 import {
   AdminFloatingSaveBar,
   type SavedVersionItem,
@@ -63,6 +68,7 @@ interface CustomizerViewProps {
 
 const CATEGORIES = [
   { id: 'all', label: 'All Settings' },
+  { id: 'game', label: 'Game (V3)' },
   { id: 'theme', label: 'Themes' },
   { id: 'turntable', label: 'Turntable & Cards' },
   { id: 'colors', label: 'Palette' },
@@ -140,16 +146,25 @@ export function CustomizerView({
 }: CustomizerViewProps) {
   const [searchParams] = useSearchParams();
   const [draft, setDraft] = useState<SiteCustomizationConfig>(customization);
+  const [islandDrafts, setIslandDrafts] = useState<IslandSectionItem[]>(
+    () => structuredClone(overviewData?.islandSections ?? [])
+  );
   const [activeCategory, setActiveCategory] = useState<string>(
     searchParams.get('category') || 'all'
   );
   const [filterText, setFilterText] = useState(searchParams.get('q') || '');
   const [dragSlideIdx, setDragSlideIdx] = useState<number | null>(null);
   const [editingSlideId, setEditingSlideId] = useState<string | null>(null);
+  const [editingV3SlideId, setEditingV3SlideId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
-  const [undoStack, setUndoStack] = useState<SiteCustomizationConfig[]>([]);
-  const [redoStack, setRedoStack] = useState<SiteCustomizationConfig[]>([]);
+  const [skinPromptCopied, setSkinPromptCopied] = useState(false);
+  const [undoStack, setUndoStack] = useState<
+    Array<{ config: SiteCustomizationConfig; islands: IslandSectionItem[] }>
+  >([]);
+  const [redoStack, setRedoStack] = useState<
+    Array<{ config: SiteCustomizationConfig; islands: IslandSectionItem[] }>
+  >([]);
   const [localPreviewOpen, setLocalPreviewOpen] = useState(true);
   const previewOpen = controlledPreviewOpen ?? localPreviewOpen;
   const setPreviewOpen = (next: boolean | ((prev: boolean) => boolean)) => {
@@ -209,8 +224,10 @@ export function CustomizerView({
   };
 
   const isDirty = useMemo(
-    () => JSON.stringify(draft) !== JSON.stringify(customization),
-    [draft, customization]
+    () =>
+      JSON.stringify(draft) !== JSON.stringify(customization) ||
+      JSON.stringify(islandDrafts) !== JSON.stringify(overviewData?.islandSections ?? []),
+    [draft, customization, islandDrafts, overviewData?.islandSections]
   );
 
   const previewSlides = useMemo(
@@ -256,8 +273,9 @@ export function CustomizerView({
       },
     };
     setDraft(merged);
+    setIslandDrafts(structuredClone(overviewData?.islandSections ?? []));
     applyCustomizationTokens(merged);
-  }, [customization]);
+  }, [customization, overviewData?.islandSections]);
 
   useEffect(() => {
     const cat = searchParams.get('category');
@@ -268,29 +286,51 @@ export function CustomizerView({
 
   const updateDraft = (next: SiteCustomizationConfig, opts?: { skipHistory?: boolean }) => {
     if (!opts?.skipHistory) {
-      setUndoStack((prev) => [...prev.slice(-49), draft]);
+      setUndoStack((prev) => [
+        ...prev.slice(-49),
+        { config: draft, islands: structuredClone(islandDrafts) },
+      ]);
       setRedoStack([]);
     }
     setDraft(next);
     applyCustomizationTokens(next);
   };
 
+  const updateIslandDraft = (islandKey: string, patch: Partial<IslandSectionItem>) => {
+    setUndoStack((prev) => [
+      ...prev.slice(-49),
+      { config: draft, islands: structuredClone(islandDrafts) },
+    ]);
+    setRedoStack([]);
+    setIslandDrafts((prev) =>
+      prev.map((isl) => (isl.island_key === islandKey ? { ...isl, ...patch } : isl))
+    );
+  };
+
   const handleUndo = () => {
     if (undoStack.length === 0) return;
-    const prev = undoStack[undoStack.length - 1];
+    const prev = undoStack[undoStack.length - 1]!;
     setUndoStack((s) => s.slice(0, -1));
-    setRedoStack((s) => [...s.slice(-49), draft]);
-    setDraft(prev);
-    applyCustomizationTokens(prev);
+    setRedoStack((s) => [
+      ...s.slice(-49),
+      { config: draft, islands: structuredClone(islandDrafts) },
+    ]);
+    setDraft(prev.config);
+    setIslandDrafts(prev.islands);
+    applyCustomizationTokens(prev.config);
   };
 
   const handleRedo = () => {
     if (redoStack.length === 0) return;
-    const next = redoStack[redoStack.length - 1];
+    const next = redoStack[redoStack.length - 1]!;
     setRedoStack((s) => s.slice(0, -1));
-    setUndoStack((s) => [...s.slice(-49), draft]);
-    setDraft(next);
-    applyCustomizationTokens(next);
+    setUndoStack((s) => [
+      ...s.slice(-49),
+      { config: draft, islands: structuredClone(islandDrafts) },
+    ]);
+    setDraft(next.config);
+    setIslandDrafts(next.islands);
+    applyCustomizationTokens(next.config);
   };
 
   const applyPreset = (presetId: ThemePresetId) => {
@@ -432,6 +472,24 @@ export function CustomizerView({
     });
   };
 
+  const getV3SlideMeta = (sid: string): SlideMetaConfig => {
+    const baseMeta = getSlideMeta(sid);
+    const v3Ov = (draft.layout.v3SlideMeta ?? {})[sid];
+    return v3Ov ? { ...baseMeta, ...v3Ov } : baseMeta;
+  };
+
+  const updateV3SlideMeta = (sid: string, patch: Partial<SlideMetaConfig>) => {
+    const prevMap = draft.layout.v3SlideMeta ?? {};
+    const nextMeta = { ...(prevMap[sid] ?? {}), ...patch };
+    updateDraft({
+      ...draft,
+      layout: {
+        ...draft.layout,
+        v3SlideMeta: { ...prevMap, [sid]: nextMeta },
+      },
+    });
+  };
+
   const filteredCatalog = useMemo(() => {
     const tokens = filterText
       .trim()
@@ -503,8 +561,25 @@ export function CustomizerView({
         method: 'PUT',
         body: JSON.stringify(preparedDraft),
       });
+      const origIslands = overviewData?.islandSections ?? [];
+      for (const isl of islandDrafts) {
+        const orig = origIslands.find((o) => o.island_key === isl.island_key);
+        if (!orig || JSON.stringify(orig) !== JSON.stringify(isl)) {
+          await apiRequest(`/api/admin/islands/${isl.island_key}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              title: isl.title,
+              subtitle: isl.subtitle,
+              plateLabel: isl.plate_label,
+              overviewSummary: isl.overview_summary,
+              detailNotes: isl.detail_notes,
+              published: isl.published ?? 1,
+            }),
+          });
+        }
+      }
       await onRefresh();
-      onFeedback('Site customization saved and published live.');
+      onFeedback('Site & Game customization changes saved and published live.');
     } catch (err) {
       onFeedback(err instanceof Error ? err.message : 'Save failed', true);
     } finally {
@@ -537,7 +612,19 @@ export function CustomizerView({
   };
 
   const handleAssetUpload = async (
-    kind: 'portrait' | 'banner' | 'resumePdf' | 'tubLogo' | 'backgroundWallpaper',
+    kind:
+      | 'portrait'
+      | 'banner'
+      | 'resumePdf'
+      | 'tubLogo'
+      | 'backgroundWallpaper'
+      | 'v3Skin'
+      | 'v3BgSpring'
+      | 'v3BgRainy'
+      | 'v3BgFall'
+      | 'v3BgSnow'
+      | 'v3BgSummer'
+      | 'v3BgNight',
     file: File
   ) => {
     try {
@@ -581,6 +668,8 @@ export function CustomizerView({
           ? 'Rendered contrast outline halo and updated portrait sticker.'
           : kind === 'backgroundWallpaper'
           ? 'Uploaded background wallpaper and matched theme & ball colors automatically.'
+          : kind === 'v3Skin'
+          ? 'Uploaded 64×64 V3 player skin PNG to server assets.'
           : `Uploaded ${kind} asset to draft.`
       );
     } catch (err) {
@@ -1803,7 +1892,14 @@ export function CustomizerView({
         })}
       </div>
 
-      {(activeCategory === 'all' || activeCategory === 'media') && (
+      {(activeCategory === 'all' || activeCategory === 'media') &&
+        (() => {
+          const tokens = filterText.trim().toLowerCase().split(/\s+/).filter(Boolean);
+          if (tokens.length === 0) return true;
+          const haystack =
+            'experience academics image framing card preview positioning offset zoom scale forest ecology srm class xii x logo crop';
+          return tokens.every((tok) => haystack.includes(tok));
+        })() && (
         <div className="admin-card" style={{ marginTop: '14px' }}>
           <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray11)' }}>
             EXPERIENCE &amp; ACADEMICS IMAGE FRAMING
@@ -1930,6 +2026,831 @@ export function CustomizerView({
                 );
               })}
           </div>
+        </div>
+      )}
+
+      {(activeCategory === 'all' || activeCategory === 'game') &&
+        (() => {
+          const tokens = filterText.trim().toLowerCase().split(/\s+/).filter(Boolean);
+          if (tokens.length === 0) return true;
+          const haystack =
+            'v3 v3.4 game studio rollback checkpoint safety net version skies weather z-axis card forward focus island';
+          return tokens.every((tok) => haystack.includes(tok));
+        })() && (
+        <div className="admin-card" style={{ marginTop: '14px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
+            <div>
+              <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray11)' }}>
+                GAME (V3) STUDIO &amp; VERSION ROLLBACK SAFETY NET
+              </span>
+              <h3 style={{ margin: '4px 0 6px', fontSize: '1.08rem' }}>
+                Six Islands Interactive World Controls &amp; Checkpoints
+              </h3>
+            </div>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {(
+                [
+                  { label: 'Launch V3.4 (Six Islands) ↗', href: '/?preview=v3.4' },
+                  { label: 'V3.3 (Village) ↗', href: '/?preview=v3.3' },
+                  { label: 'V3.2 (ASCII) ↗', href: '/?preview=v3.2' },
+                  { label: 'V3.1 (Win98) ↗', href: '/?preview=v3.1' },
+                ] as const
+              ).map((vLink, idx) => (
+                <a
+                  key={vLink.href}
+                  href={vLink.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={idx === 0 ? 'mono-pill-btn primary' : 'mono-pill-btn'}
+                >
+                  {vLink.label}
+                </a>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginTop: '12px' }}>
+            <div style={{ border: '1px solid var(--gray5)', borderRadius: 10, padding: 10, background: 'var(--gray1)' }}>
+              <label className="mono" style={{ fontSize: '0.7rem', fontWeight: 700, display: 'block', marginBottom: 6 }}>
+                WEATHER EFFECTS ({draft.layout.enableWeatherEffects ? 'ON' : 'OFF'})
+              </label>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(draft.layout.enableWeatherEffects)}
+                  onChange={(e) =>
+                    updateDraft({
+                      ...draft,
+                      layout: { ...draft.layout, enableWeatherEffects: e.target.checked },
+                    })
+                  }
+                />
+                <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Enable Weather in V2 &amp; V3</span>
+              </div>
+              <select
+                className="admin-input"
+                value={draft.layout.weatherMode || 'fall'}
+                onChange={(e) =>
+                  updateDraft({
+                    ...draft,
+                    layout: {
+                      ...draft.layout,
+                      weatherMode: e.target.value as SiteCustomizationConfig['layout']['weatherMode'],
+                    },
+                  })
+                }
+              >
+                <option value="cherry-blossom">Spring / Cherry Blossom</option>
+                <option value="rain">Rain Storm</option>
+                <option value="fall">Autumn / Fall</option>
+                <option value="snow">Winter Snow</option>
+                <option value="fireflies">Fireflies / Summer Night</option>
+              </select>
+            </div>
+
+            <div style={{ border: '1px solid var(--gray5)', borderRadius: 10, padding: 10, background: 'var(--gray1)' }}>
+              <label className="mono" style={{ fontSize: '0.7rem', fontWeight: 700, display: 'block', marginBottom: 6 }}>
+                CARD Z-AXIS FORWARD FOCUS ({draft.layout.dialCardForwardZ ?? 115}PX)
+              </label>
+              <input
+                type="range"
+                className="folio-slider"
+                min={0}
+                max={260}
+                step={5}
+                value={draft.layout.dialCardForwardZ ?? 115}
+                onChange={(e) =>
+                  updateDraft({
+                    ...draft,
+                    layout: { ...draft.layout, dialCardForwardZ: Number(e.target.value) },
+                  })
+                }
+              />
+              <div style={{ fontSize: '0.75rem', color: 'var(--gray11)', marginTop: 6 }}>
+                Brings the active middle card closer toward viewer POV inside banner &amp; V2 modals.
+              </div>
+            </div>
+
+            <div style={{ border: '1px solid var(--gray5)', borderRadius: 10, padding: 10, background: 'var(--gray1)' }}>
+              <span className="mono" style={{ fontSize: '0.7rem', fontWeight: 700, display: 'block', marginBottom: 6 }}>
+                GAME VERSION ROLLBACK SAFETY NET
+              </span>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                <button
+                  type="button"
+                  className="mono-pill-btn primary"
+                  disabled={saving}
+                  onClick={() => {
+                    const tag = `v3-checkpoint-${new Date().toISOString().slice(11, 16).replace(':', '')}`;
+                    void handleSaveVersion(tag);
+                  }}
+                >
+                  Save V3 Snapshot
+                </button>
+                <button
+                  type="button"
+                  className="mono-pill-btn"
+                  onClick={() =>
+                    updateDraft({
+                      ...draft,
+                      layout: {
+                        ...draft.layout,
+                        dialCardForwardZ: 115,
+                        v3SlideOrder: [...DEFAULT_SLIDE_ORDER],
+                        v3IslandSlideMap: { ...DEFAULT_SITE_CUSTOMIZATION.layout.v3IslandSlideMap },
+                      },
+                      assets: {
+                        ...draft.assets,
+                        v3SkinUrl: '',
+                        v3Backgrounds: { ...DEFAULT_SITE_CUSTOMIZATION.assets.v3Backgrounds },
+                      },
+                    })
+                  }
+                >
+                  Reset V3 Defaults
+                </button>
+              </div>
+              {versions.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 92, overflowY: 'auto' }}>
+                  {versions.slice(0, 5).map((v) => (
+                    <div key={v.version_tag} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.74rem' }}>
+                      <span className="mono">v{v.version_tag}</span>
+                      <button
+                        type="button"
+                        className="mono-pill-btn"
+                        style={{ padding: '2px 8px', fontSize: '0.68rem' }}
+                        disabled={saving}
+                        onClick={() => void handleRestoreVersion(v.version_tag)}
+                      >
+                        Rollback ↺
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(activeCategory === 'all' || activeCategory === 'game' || activeCategory === 'media' || activeCategory === 'layout') &&
+        (() => {
+          const tokens = filterText.trim().toLowerCase().split(/\s+/).filter(Boolean);
+          if (tokens.length === 0) return true;
+          const haystack =
+            'v3 v3.4 player model skin minecraft 64x64 dual layer overlay hat jacket sleeves pants uv template prompt generator skies game character';
+          return tokens.every((tok) => haystack.includes(tok));
+        })() && (
+        <div className="admin-card" style={{ marginTop: '14px' }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray11)' }}>
+            V3 PLAYER MODEL &amp; 64×64 SKIN STUDIO
+          </span>
+          <h3 style={{ margin: '4px 0 8px', fontSize: '1.05rem' }}>
+            Minecraft-Style Dual-Layer Character Skin &amp; Overlay Layers
+          </h3>
+          <p style={{ margin: '0 0 12px', color: 'var(--gray11)', fontSize: '0.84rem', lineHeight: 1.45 }}>
+            Import any standard <strong>64×64 PNG</strong> skin (with transparent outer-layer pixels for Hat/Hair, Jacket, Sleeves, and Pants).
+            Applied with crisp <code>NearestFilter</code> pixel art on the V3 Six Islands protagonist.
+          </p>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', alignItems: 'flex-start' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <img
+                src={draft.assets.v3SkinUrl || createDefaultSkinDataUrl()}
+                alt="Current 64x64 V3 player skin sheet"
+                style={{
+                  width: 84,
+                  height: 84,
+                  imageRendering: 'pixelated',
+                  border: '1.5px solid var(--gray7)',
+                  borderRadius: 10,
+                  background: '#e5eef5',
+                }}
+              />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <label className="mono-pill-btn primary" style={{ cursor: 'pointer' }}>
+                    <span>Upload 64×64 PNG Skin</span>
+                    <input
+                      type="file"
+                      accept="image/png"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void handleAssetUpload('v3Skin', file);
+                        e.currentTarget.value = '';
+                      }}
+                    />
+                  </label>
+                  {draft.assets.v3SkinUrl && (
+                    <button
+                      type="button"
+                      className="mono-pill-btn"
+                      onClick={() =>
+                        updateDraft({
+                          ...draft,
+                          assets: { ...draft.assets, v3SkinUrl: '' },
+                        })
+                      }
+                    >
+                      Use Default Skin
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="mono-pill-btn"
+                    onClick={() => {
+                      const a = document.createElement('a');
+                      a.href = createBlankUvTemplateDataUrl();
+                      a.download = 'minecraft_64x64_uv_template.png';
+                      a.click();
+                    }}
+                  >
+                    Download 64×64 UV Template
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', alignItems: 'center', fontSize: '0.82rem' }}>
+                  {(['hat', 'jacket', 'sleeves', 'pants'] as const).map((layerKey) => {
+                    const currentOverlay = draft.layout.v3SkinOverlay ?? {
+                      hat: true,
+                      jacket: true,
+                      sleeves: true,
+                      pants: true,
+                    };
+                    return (
+                      <label
+                        key={layerKey}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={currentOverlay[layerKey]}
+                          onChange={(e) =>
+                            updateDraft({
+                              ...draft,
+                              layout: {
+                                ...draft.layout,
+                                v3SkinOverlay: {
+                                  ...currentOverlay,
+                                  [layerKey]: e.target.checked,
+                                },
+                              },
+                            })
+                          }
+                        />
+                        <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>3D {layerKey}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div
+              style={{
+                flex: '1 1 100%',
+                border: '1px solid var(--gray5)',
+                borderRadius: 10,
+                padding: '10px 12px',
+                background: 'var(--gray1)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                <span className="mono" style={{ fontSize: '0.72rem', fontWeight: 700 }}>
+                  AI SKIN GENERATOR PROMPT (GIVE THIS + YOUR REFERENCE IMAGE TO AN IMAGE AI)
+                </span>
+                <button
+                  type="button"
+                  className="mono-pill-btn"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(AI_MINECRAFT_SKIN_PROMPT);
+                      setSkinPromptCopied(true);
+                      window.setTimeout(() => setSkinPromptCopied(false), 1800);
+                    } catch {
+                      onFeedback('Copy clipboard permission denied — copy from box below.', true);
+                    }
+                  }}
+                >
+                  {skinPromptCopied ? 'Copied!' : 'Copy Prompt'}
+                </button>
+              </div>
+              <textarea
+                readOnly
+                rows={5}
+                value={AI_MINECRAFT_SKIN_PROMPT}
+                onFocus={(e) => e.currentTarget.select()}
+                style={{
+                  width: '100%',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '0.72rem',
+                  lineHeight: 1.45,
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: '1px solid var(--gray5)',
+                  background: '#ffffff',
+                  color: '#171717',
+                  resize: 'vertical',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(activeCategory === 'all' || activeCategory === 'game' || activeCategory === 'media' || activeCategory === 'layout') &&
+        (() => {
+          const tokens = filterText.trim().toLowerCase().split(/\s+/).filter(Boolean);
+          if (tokens.length === 0) return true;
+          const haystack =
+            'v3 v3.4 seasonal backdrop background pan sky image weather spring cherry blossom rainy fall autumn snow summer night skies mountain';
+          return tokens.every((tok) => haystack.includes(tok));
+        })() && (
+        <div className="admin-card" style={{ marginTop: '14px' }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray11)' }}>
+            V3 SEASONAL SKY PAN BACKDROPS
+          </span>
+          <h3 style={{ margin: '4px 0 8px', fontSize: '1.05rem' }}>
+            Weather-Synced Sky Panning Backdrops (Spring, Rain, Fall, Snow, Summer)
+          </h3>
+          <p style={{ margin: '0 0 12px', color: 'var(--gray11)', fontSize: '0.84rem', lineHeight: 1.45 }}>
+            Displayed in the upper sky window behind the Six Islands &amp; Exhibition Banner during camera pans,
+            automatically switching with the active V2 weather setting.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
+            {(
+              [
+                {
+                  key: 'spring',
+                  uploadKind: 'v3BgSpring',
+                  label: 'Spring / Cherry Blossom',
+                  fallback: '/textures/v3_4/backgrounds/spring.jpg',
+                },
+                {
+                  key: 'rainy',
+                  uploadKind: 'v3BgRainy',
+                  label: 'Rainy Storm',
+                  fallback: '/textures/v3_4/backgrounds/rainy.jpg',
+                },
+                {
+                  key: 'fall',
+                  uploadKind: 'v3BgFall',
+                  label: 'Fall / Autumn',
+                  fallback: '/textures/v3_4/backgrounds/fall.jpg',
+                },
+                {
+                  key: 'snow',
+                  uploadKind: 'v3BgSnow',
+                  label: 'Snow / Winter',
+                  fallback: '/textures/v3_4/backgrounds/snow.jpg',
+                },
+                {
+                  key: 'summer',
+                  uploadKind: 'v3BgSummer',
+                  label: 'Summer / Clear / Fireflies',
+                  fallback: '/textures/v3_4/backgrounds/summer.jpg',
+                },
+                {
+                  key: 'night',
+                  uploadKind: 'v3BgNight',
+                  label: 'Moonlit Night Mode',
+                  fallback: '/textures/v3_4/backgrounds/night.jpg',
+                },
+              ] as const
+            ).map((bg) => {
+              const curUrl = draft.assets.v3Backgrounds?.[bg.key] || bg.fallback;
+              return (
+                <div
+                  key={bg.key}
+                  style={{
+                    border: '1px solid var(--gray5)',
+                    borderRadius: 10,
+                    padding: 10,
+                    background: 'var(--gray1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  <span className="mono" style={{ fontSize: '0.7rem', fontWeight: 700 }}>
+                    {bg.label}
+                  </span>
+                  <img
+                    src={curUrl}
+                    alt={`${bg.label} V3 backdrop`}
+                    style={{
+                      width: '100%',
+                      height: 92,
+                      objectFit: 'cover',
+                      borderRadius: 7,
+                      border: '1px solid var(--gray5)',
+                    }}
+                  />
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <label className="mono-pill-btn primary" style={{ cursor: 'pointer', fontSize: '0.72rem' }}>
+                      <span>Upload</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void handleAssetUpload(bg.uploadKind, file);
+                          e.currentTarget.value = '';
+                        }}
+                      />
+                    </label>
+                    {curUrl !== bg.fallback && (
+                      <button
+                        type="button"
+                        className="mono-pill-btn"
+                        style={{ fontSize: '0.72rem' }}
+                        onClick={() =>
+                          updateDraft({
+                            ...draft,
+                            assets: {
+                              ...draft.assets,
+                              v3Backgrounds: {
+                                ...(draft.assets.v3Backgrounds ?? {}),
+                                [bg.key]: bg.fallback,
+                              },
+                            },
+                          })
+                        }
+                      >
+                        Reset Default
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {(activeCategory === 'all' || activeCategory === 'game' || activeCategory === 'turntable' || activeCategory === 'layout') &&
+        (() => {
+          const tokens = filterText.trim().toLowerCase().split(/\s+/).filter(Boolean);
+          if (tokens.length === 0) return true;
+          const haystack =
+            'v3 v3.4 game island slide order assignment mapping banner skies plate profile projects certifications education skills resume';
+          return tokens.every((tok) => haystack.includes(tok));
+        })() && (
+        <div className="admin-card" style={{ marginTop: '14px' }}>
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray11)' }}>
+            V3 GAME SLIDES &amp; ISLAND ASSIGNMENTS (INDEPENDENT FROM V2 MAIN)
+          </span>
+          <h3 style={{ margin: '4px 0 8px', fontSize: '1.05rem' }}>
+            Assign Slides to Floating Islands 1–6 &amp; Customize V3 Slide Order
+          </h3>
+          <p style={{ margin: '0 0 12px', color: 'var(--gray11)', fontSize: '0.84rem', lineHeight: 1.45 }}>
+            V2 Main Portfolio and V3 Six Islands manage independent slide orders starting from the same slide catalog.
+            Reassign which slide opens for any of the six island pressure plates below.
+          </p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', marginBottom: '14px' }}>
+            {(
+              [
+                { plateId: 'profile', label: 'Island 1 (Bottom · Spawn)' },
+                { plateId: 'projects', label: 'Island 2 (Lower Left)' },
+                { plateId: 'certifications', label: 'Island 3 (Center Upper)' },
+                { plateId: 'education', label: 'Island 4 (Right · Duck Pond)' },
+                { plateId: 'skills', label: 'Island 5 (Upper Left · Waterfall)' },
+                { plateId: 'resume', label: 'Island 6 (Top Right · Campfire)' },
+              ] as const
+            ).map((isl) => {
+              const allSlideChoices: Array<{ id: string; label: string }> = [
+                { id: 'bio', label: '01 · Profile / Bio' },
+                { id: 'experience', label: '02 · Experience / Skills' },
+                { id: 'projects', label: '03 · Projects' },
+                { id: 'academics', label: '04 · Education / Academics' },
+                { id: 'credentials', label: '05 · Certifications' },
+                { id: 'resume', label: '06 · Resume' },
+                { id: 'contact', label: '07 · Contact' },
+                { id: 'manifesto', label: '08 · Manifesto / Finale' },
+                ...(draft.layout.customSlides ?? []).map((cs) => ({
+                  id: cs.id,
+                  label: `Custom · ${cs.label || cs.title}`,
+                })),
+              ];
+              const curMap = draft.layout.v3IslandSlideMap ?? {
+                profile: 'bio',
+                projects: 'projects',
+                certifications: 'credentials',
+                education: 'academics',
+                skills: 'experience',
+                resume: 'resume',
+              };
+              return (
+                <label
+                  key={isl.plateId}
+                  style={{
+                    border: '1px solid var(--gray5)',
+                    borderRadius: 9,
+                    padding: '8px 10px',
+                    background: 'var(--gray1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                  }}
+                >
+                  <span className="mono" style={{ fontSize: '0.68rem', fontWeight: 700 }}>
+                    {isl.label}
+                  </span>
+                  <select
+                    className="admin-input"
+                    value={curMap[isl.plateId] ?? 'bio'}
+                    onChange={(e) =>
+                      updateDraft({
+                        ...draft,
+                        layout: {
+                          ...draft.layout,
+                          v3IslandSlideMap: {
+                            ...curMap,
+                            [isl.plateId]: e.target.value,
+                          },
+                        },
+                      })
+                    }
+                  >
+                    {allSlideChoices.map((ch) => (
+                      <option key={ch.id} value={ch.id}>
+                        {ch.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              );
+            })}
+          </div>
+
+          <div style={{ borderTop: '1px solid var(--gray4)', paddingTop: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <span className="mono" style={{ fontSize: '0.7rem', fontWeight: 700 }}>
+                V3 BANNER SLIDE ORDER (UP/DOWN REORDER)
+              </span>
+              <button
+                type="button"
+                className="mono-pill-btn"
+                onClick={() =>
+                  updateDraft({
+                    ...draft,
+                    layout: {
+                      ...draft.layout,
+                      v3SlideOrder: [...DEFAULT_SLIDE_ORDER],
+                    },
+                  })
+                }
+              >
+                Reset V3 Order to Default
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {(draft.layout.v3SlideOrder?.length ? draft.layout.v3SlideOrder : DEFAULT_SLIDE_ORDER).map(
+                (sid, idx, arr) => {
+                  const v3Meta = getV3SlideMeta(sid);
+                  const isEditingV3 = editingV3SlideId === sid;
+                  return (
+                    <div
+                      key={`${sid}-${idx}`}
+                      style={{
+                        border: '1px solid var(--gray5)',
+                        borderRadius: 10,
+                        background: 'var(--gray1)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '6px 10px',
+                          gap: 8,
+                        }}
+                      >
+                        <span className="mono" style={{ fontSize: '0.8rem', fontWeight: 700 }}>
+                          {idx + 1}. {v3Meta.label || sid} {v3Meta.title ? `— ${v3Meta.title}` : ''}
+                        </span>
+                        <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            className={`square-icon-btn ${isEditingV3 ? 'primary' : ''}`}
+                            style={{ width: 26, height: 26 }}
+                            onClick={() => setEditingV3SlideId(isEditingV3 ? null : sid)}
+                            aria-label={`Edit V3 slide ${sid}`}
+                            title="Edit V3 Game slide independently from V2"
+                          >
+                            <Pencil size={12} />
+                          </button>
+                          {idx > 0 && (
+                            <button
+                              type="button"
+                              aria-label={`Move ${sid} left`}
+                              className="mono-pill-btn"
+                              style={{ padding: '2px 7px', fontSize: '0.7rem' }}
+                              onClick={() => {
+                                const next = [...arr];
+                                const [moved] = next.splice(idx, 1);
+                                next.splice(idx - 1, 0, moved!);
+                                updateDraft({ ...draft, layout: { ...draft.layout, v3SlideOrder: next } });
+                              }}
+                            >
+                              ↑
+                            </button>
+                          )}
+                          {idx < arr.length - 1 && (
+                            <button
+                              type="button"
+                              aria-label={`Move ${sid} right`}
+                              className="mono-pill-btn"
+                              style={{ padding: '2px 7px', fontSize: '0.7rem' }}
+                              onClick={() => {
+                                const next = [...arr];
+                                const [moved] = next.splice(idx, 1);
+                                next.splice(idx + 1, 0, moved!);
+                                updateDraft({ ...draft, layout: { ...draft.layout, v3SlideOrder: next } });
+                              }}
+                            >
+                              ↓
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {isEditingV3 && (
+                        <div
+                          style={{
+                            padding: '12px',
+                            borderTop: '1px solid var(--gray5)',
+                            background: '#ffffff',
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                            gap: 8,
+                          }}
+                        >
+                          <input
+                            className="admin-input"
+                            placeholder="Game Slide Title"
+                            value={v3Meta.title ?? ''}
+                            onChange={(e) => updateV3SlideMeta(sid, { title: e.target.value })}
+                          />
+                          <input
+                            className="admin-input"
+                            placeholder="Game Floating Label"
+                            value={v3Meta.label ?? ''}
+                            onChange={(e) => updateV3SlideMeta(sid, { label: e.target.value })}
+                          />
+                          <input
+                            className="admin-input"
+                            style={{ gridColumn: '1 / -1' }}
+                            placeholder="Game Slide Description..."
+                            value={v3Meta.description ?? ''}
+                            onChange={(e) => updateV3SlideMeta(sid, { description: e.target.value })}
+                          />
+                          <select
+                            className="admin-select"
+                            value={v3Meta.icon ?? 'none'}
+                            onChange={(e) => updateV3SlideMeta(sid, { icon: e.target.value as SlideIconId })}
+                          >
+                            {ICON_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            className="admin-select"
+                            value={v3Meta.element ?? 'none'}
+                            onChange={(e) =>
+                              updateV3SlideMeta(sid, { element: e.target.value as SlideVisualElement })
+                            }
+                          >
+                            {ELEMENT_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                Element: {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <label className="mono" style={{ fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                              <span>BG</span>
+                              <input
+                                type="color"
+                                className="folio-color-wheel"
+                                value={v3Meta.bgColor || draft.colors.surfaceColor}
+                                onChange={(e) => updateV3SlideMeta(sid, { bgColor: e.target.value })}
+                              />
+                            </label>
+                            <label className="mono" style={{ fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                              <span>Accent</span>
+                              <input
+                                type="color"
+                                className="folio-color-wheel"
+                                value={v3Meta.accentColor || draft.colors.accentColor}
+                                onChange={(e) => updateV3SlideMeta(sid, { accentColor: e.target.value })}
+                              />
+                            </label>
+                            {(draft.layout.v3SlideMeta ?? {})[sid] && (
+                              <button
+                                type="button"
+                                className="mono-pill-btn"
+                                style={{ fontSize: '0.68rem', padding: '2px 8px' }}
+                                onClick={() => {
+                                  const nextMap = { ...(draft.layout.v3SlideMeta ?? {}) };
+                                  delete nextMap[sid];
+                                  updateDraft({
+                                    ...draft,
+                                    layout: { ...draft.layout, v3SlideMeta: nextMap },
+                                  });
+                                }}
+                              >
+                                Inherit V2
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+              )}
+            </div>
+          </div>
+
+          {islandDrafts.length > 0 && (
+            <div style={{ borderTop: '1px solid var(--gray4)', paddingTop: '14px', marginTop: '14px' }}>
+              <span className="mono" style={{ fontSize: '0.72rem', fontWeight: 700, display: 'block', marginBottom: 8 }}>
+                SIX ISLANDS CONTENT &amp; PRESSURE PLATES (UNIFIED DRAFT · UNDO/REDO · PUBLISHES ON SAVE CHANGES)
+              </span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
+                {islandDrafts.map((isl) => (
+                  <div
+                    key={isl.island_key}
+                    style={{
+                      border: '1px solid var(--gray5)',
+                      borderRadius: 10,
+                      padding: 10,
+                      background: 'var(--gray1)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 7,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span className="mono" style={{ fontSize: '0.68rem', fontWeight: 800 }}>
+                        ISLAND 0{isl.island_number} · {isl.island_key}
+                      </span>
+                      <label style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={(isl.published ?? 1) === 1}
+                          onChange={(e) =>
+                            updateIslandDraft(isl.island_key, { published: e.target.checked ? 1 : 0 })
+                          }
+                        />
+                        <span>Published</span>
+                      </label>
+                    </div>
+                    <input
+                      className="admin-input"
+                      placeholder="Island Title"
+                      value={isl.title}
+                      onChange={(e) => updateIslandDraft(isl.island_key, { title: e.target.value })}
+                    />
+                    <input
+                      className="admin-input"
+                      placeholder="Pressure Plate Label"
+                      value={isl.plate_label}
+                      onChange={(e) => updateIslandDraft(isl.island_key, { plate_label: e.target.value })}
+                    />
+                    <input
+                      className="admin-input"
+                      placeholder="Subtitle"
+                      value={isl.subtitle}
+                      onChange={(e) => updateIslandDraft(isl.island_key, { subtitle: e.target.value })}
+                    />
+                    <textarea
+                      className="admin-input"
+                      rows={2}
+                      placeholder="Overview summary..."
+                      value={isl.overview_summary}
+                      onChange={(e) => updateIslandDraft(isl.island_key, { overview_summary: e.target.value })}
+                    />
+                    <textarea
+                      className="admin-input"
+                      rows={2}
+                      placeholder="Detail notes..."
+                      value={isl.detail_notes}
+                      onChange={(e) => updateIslandDraft(isl.island_key, { detail_notes: e.target.value })}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

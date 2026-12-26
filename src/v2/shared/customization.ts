@@ -53,6 +53,21 @@ export type TubLogoFontId =
   | 'ibm-plex-mono';
 export type SpheresPhysicsMode = 'magnet' | 'ballpit' | 'pogo';
 export type SpheresRenderStyle = '3d' | '2d';
+export type V2LoaderMode = 'liquid' | 'balls-3d' | 'balls-2d';
+export type LoaderNumberPosition =
+  | 'center'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'bottom-center';
+export type LoaderNumberFont =
+  | 'helvetica'
+  | 'space-mono'
+  | 'jetbrains-mono'
+  | 'archivo-black'
+  | 'instrument-serif'
+  | 'plus-jakarta';
 export type ObjectListMode = 'flat-circle' | 'cylinder' | 'list';
 export type PortraitOutlineStyle = 'none' | 'thin' | 'bold' | 'glow';
 
@@ -295,6 +310,9 @@ export interface SiteCustomizationConfig {
     enableBallLogos: boolean;
     spheresPhysicsMode: SpheresPhysicsMode;
     spheresRenderStyle: SpheresRenderStyle;
+    v2LoaderMode?: V2LoaderMode;
+    loaderNumberPosition?: LoaderNumberPosition;
+    loaderNumberFont?: LoaderNumberFont;
     enableSandClockProgress: boolean;
     spheresCount: number;
     spheresOpacity: number;
@@ -316,8 +334,18 @@ export interface SiteCustomizationConfig {
     dialRadiusProjects?: number;
     dialRadiusCredentials?: number;
     dialRadiusAcademics?: number;
+    dialCardForwardZ?: number;
     heroTextAlign?: 'left' | 'center' | 'right';
     scrollAnimationMode?: 'normal' | 'rubber-band' | 'inertia-glide' | 'snap-detent';
+    v3SkinOverlay?: {
+      hat: boolean;
+      jacket: boolean;
+      sleeves: boolean;
+      pants: boolean;
+    };
+    v3SlideOrder?: SlideId[];
+    v3SlideMeta?: Record<string, SlideMetaConfig>;
+    v3IslandSlideMap?: Record<string, string>;
   };
   assets: {
     portraitUrl: string;
@@ -329,6 +357,15 @@ export interface SiteCustomizationConfig {
     backgroundWallpaperUrl: string;
     resumePdfUrl: string;
     tubLogoUrl: string;
+    v3SkinUrl?: string;
+    v3Backgrounds?: {
+      spring?: string;
+      rainy?: string;
+      fall?: string;
+      snow?: string;
+      summer?: string;
+      night?: string;
+    };
     skillLogos: string[];
     bakedSkillLogos?: Record<string, string>;
     experienceImageUrl?: string;
@@ -894,6 +931,9 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     enableBallLogos: true,
     spheresPhysicsMode: 'magnet',
     spheresRenderStyle: '3d',
+    v2LoaderMode: 'liquid',
+    loaderNumberPosition: 'center',
+    loaderNumberFont: 'helvetica',
     enableSandClockProgress: true,
     spheresCount: 16,
     spheresOpacity: 0.78,
@@ -912,11 +952,23 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     portraitOutline: 'thin',
     portraitOutlineColor: '',
     objectListMode: 'flat-circle',
-    dialRadiusProjects: 128,
-    dialRadiusCredentials: 152,
-    dialRadiusAcademics: 128,
+    dialRadiusProjects: 240,
+    dialRadiusCredentials: 280,
+    dialRadiusAcademics: 220,
+    dialCardForwardZ: 130,
     heroTextAlign: 'left',
     scrollAnimationMode: 'normal',
+    v3SkinOverlay: { hat: true, jacket: true, sleeves: true, pants: true },
+    v3SlideOrder: [...DEFAULT_SLIDE_ORDER],
+    v3SlideMeta: {},
+    v3IslandSlideMap: {
+      profile: 'bio',
+      projects: 'projects',
+      certifications: 'credentials',
+      education: 'academics',
+      skills: 'experience',
+      resume: 'resume',
+    },
   },
   assets: {
     portraitUrl: '',
@@ -928,6 +980,15 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     backgroundWallpaperUrl: '',
     resumePdfUrl: '',
     tubLogoUrl: '',
+    v3SkinUrl: '',
+    v3Backgrounds: {
+      spring: '/textures/v3_4/backgrounds/spring.jpg',
+      rainy: '/textures/v3_4/backgrounds/rainy.jpg',
+      fall: '/textures/v3_4/backgrounds/fall.jpg',
+      snow: '/textures/v3_4/backgrounds/snow.jpg',
+      summer: '/textures/v3_4/backgrounds/summer.jpg',
+      night: '/textures/v3_4/backgrounds/night.jpg',
+    },
     skillLogos: [],
     bakedSkillLogos: {},
     experienceImageUrl: '',
@@ -1363,6 +1424,57 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     keywords: ['3d', '2d', 'flat', 'shaded', 'render', 'spheres look', 'ball style', 'marbles', 'circles'],
   },
   {
+    id: 'v2LoaderMode',
+    category: 'layout',
+    label: 'V2 Loading Screen Animation',
+    description: 'Choose V2 preloader physics: interactive liquid water tank fill, 3D spheres, or 2D flat physics circles.',
+    path: 'layout.v2LoaderMode',
+    control: 'select',
+    previewKind: 'spheres',
+    options: [
+      { value: 'liquid', label: 'Fluid Water Tank Fill (Physics)' },
+      { value: 'balls-3d', label: '3D Volumetric Physics Balls' },
+      { value: 'balls-2d', label: '2D Minimal Flat Physics Circles' },
+    ],
+    keywords: ['loader', 'loading', 'water', 'liquid', 'fluid', 'bottle', 'tank', 'balls', '2d', '3d', 'preloader'],
+  },
+  {
+    id: 'loaderNumberPosition',
+    category: 'layout',
+    label: 'Loading Number Position (V1 / V2 / V3)',
+    description: 'Move the bold loading progress numeral to Center, Top-Left, Top-Right, Bottom-Left, Bottom-Right, or Bottom-Center.',
+    path: 'layout.loaderNumberPosition',
+    control: 'select',
+    previewKind: 'spheres',
+    options: [
+      { value: 'center', label: 'Center' },
+      { value: 'top-left', label: 'Top Left' },
+      { value: 'top-right', label: 'Top Right' },
+      { value: 'bottom-left', label: 'Bottom Left' },
+      { value: 'bottom-center', label: 'Bottom Center' },
+      { value: 'bottom-right', label: 'Bottom Right' },
+    ],
+    keywords: ['loader', 'loading', 'number', 'position', 'corner', 'center', 'v1', 'v2', 'v3', 'alignment'],
+  },
+  {
+    id: 'loaderNumberFont',
+    category: 'typography',
+    label: 'Loading Number Font (V1 / V2 / V3)',
+    description: 'Choose the display font for the loading numeral across V1, V2, and V3 (Helvetica Neue, Futuristic Mono, Display Black, Serif).',
+    path: 'layout.loaderNumberFont',
+    control: 'select',
+    previewKind: 'font-display',
+    options: [
+      { value: 'helvetica', label: 'Helvetica Neue (Default Clean)' },
+      { value: 'space-mono', label: 'Space Mono (Futuristic Technical)' },
+      { value: 'jetbrains-mono', label: 'JetBrains Mono (Cyber HUD)' },
+      { value: 'archivo-black', label: 'Archivo Black (Brutalist Heavy)' },
+      { value: 'instrument-serif', label: 'Instrument Serif (Editorial)' },
+      { value: 'plus-jakarta', label: 'Plus Jakarta Sans (Modern Geometric)' },
+    ],
+    keywords: ['loader', 'loading', 'font', 'helvetica', 'futuristic', 'mono', 'typography', 'number', 'v1', 'v2', 'v3'],
+  },
+  {
     id: 'enableSandClockProgress',
     category: 'layout',
     label: 'Sand-Clock Completion Gravity',
@@ -1536,8 +1648,8 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     control: 'range',
     previewKind: 'turntable-size',
     min: 100,
-    max: 260,
-    step: 4,
+    max: 620,
+    step: 8,
     unit: 'px',
     keywords: ['radius', 'projects', 'dial', 'spacing', 'circle', 'cylinder'],
   },
@@ -1550,8 +1662,8 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     control: 'range',
     previewKind: 'turntable-size',
     min: 100,
-    max: 260,
-    step: 4,
+    max: 620,
+    step: 8,
     unit: 'px',
     keywords: ['radius', 'credentials', 'certificates', 'dial', 'spacing', 'circle', 'cylinder'],
   },
@@ -1564,10 +1676,24 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     control: 'range',
     previewKind: 'turntable-size',
     min: 100,
-    max: 260,
-    step: 4,
+    max: 620,
+    step: 8,
     unit: 'px',
     keywords: ['radius', 'academics', 'education', 'dial', 'spacing', 'circle', 'cylinder'],
+  },
+  {
+    id: 'dialCardForwardZ',
+    category: 'turntable',
+    label: 'Card Z-Axis Forward Focus',
+    description: 'Moves 3D carousel & cylindrical cards forward toward the viewer so the active middle card stays in crisp classic focus.',
+    path: 'layout.dialCardForwardZ',
+    control: 'range',
+    previewKind: 'turntable-size',
+    min: 0,
+    max: 260,
+    step: 5,
+    unit: 'px',
+    keywords: ['z-axis', 'forward', 'focus', 'middle card', 'pov', 'dial', 'cylinder', 'depth'],
   },
   {
     id: 'heroTextAlign',

@@ -102,6 +102,22 @@ export function CertificationsView({ certificates, onRefresh, onFeedback }: Cert
     }
   };
 
+  const handleToggleStatus = async (
+    c: CertificateItem,
+    patch: { published?: number; featured?: number }
+  ) => {
+    try {
+      await apiRequest(`/api/admin/certificates/${c.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      await onRefresh();
+      onFeedback('Credential status updated.');
+    } catch (err) {
+      onFeedback(err instanceof Error ? err.message : 'Status update failed', true);
+    }
+  };
+
   const editingItem = editingId ? certificates.find((c) => c.id === editingId) : null;
 
   return (
@@ -253,15 +269,57 @@ export function CertificationsView({ certificates, onRefresh, onFeedback }: Cert
               }}
             >
               <div>
-                <span className="mono" style={{ color: 'var(--color-accent)' }}>
-                  {c.kind.toUpperCase()} · {c.issued_date}
-                </span>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '4px' }}>
+                  <span className="mono" style={{ color: 'var(--color-accent)' }}>
+                    {c.kind.toUpperCase()} · {c.issued_date}
+                  </span>
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: '0.65rem',
+                      padding: '2px 7px',
+                      borderRadius: '999px',
+                      background: (c.published ?? 1) === 1 ? 'rgba(34, 197, 94, 0.14)' : 'rgba(245, 158, 11, 0.18)',
+                      color: (c.published ?? 1) === 1 ? '#15803d' : '#b45309',
+                    }}
+                  >
+                    {(c.published ?? 1) === 1 ? 'PUBLISHED' : 'DRAFT'}
+                  </span>
+                  {(c.featured ?? 0) === 1 && (
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: '0.65rem',
+                        padding: '2px 7px',
+                        borderRadius: '999px',
+                        background: 'var(--color-accent)',
+                        color: 'var(--color-ink)',
+                      }}
+                    >
+                      FEATURED
+                    </span>
+                  )}
+                </div>
                 <div style={{ fontWeight: 600, fontSize: '1.05rem' }}>{c.title}</div>
                 <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--color-ink-muted)' }}>
                   {c.issuer} {c.file_name ? `· File: ${c.file_name}` : ''} {c.logo_name ? '· Logo attached' : ''}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="mono-pill-btn"
+                  onClick={() => void handleToggleStatus(c, { published: (c.published ?? 1) === 1 ? 0 : 1 })}
+                >
+                  {(c.published ?? 1) === 1 ? 'Unpublish' : 'Publish'}
+                </button>
+                <button
+                  type="button"
+                  className="mono-pill-btn"
+                  onClick={() => void handleToggleStatus(c, { featured: (c.featured ?? 0) === 1 ? 0 : 1 })}
+                >
+                  {(c.featured ?? 0) === 1 ? 'Unfeature' : 'Feature'}
+                </button>
                 <button type="button" className="mono-pill-btn" onClick={() => startEdit(c)}>
                   Edit
                 </button>
