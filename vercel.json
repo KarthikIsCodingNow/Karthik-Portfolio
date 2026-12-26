@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "installCommand": "env -u npm_config_cache_dir npm install",
+  "installCommand": "env -u npm_config_cache_dir npm install --include=dev",
   "buildCommand": "./node_modules/.bin/vite build && ./node_modules/.bin/tsc -p tsconfig.server.json",
   "outputDirectory": "dist",
   "functions": {
