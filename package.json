@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "packageManager": "npm@11.13.0",
+  "allowScripts": {
+    "esbuild": true
+  },
   "scripts": {
     "dev:server": "tsx watch server/index.ts",
     "dev:client": "vite",

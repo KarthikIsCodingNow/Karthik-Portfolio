@@ -1,7 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "npm run build:client && npm run build:server",
+  "installCommand": "env -u npm_config_cache_dir npm install",
+  "buildCommand": "./node_modules/.bin/vite build && ./node_modules/.bin/tsc -p tsconfig.server.json",
   "outputDirectory": "dist",
   "functions": {
     "api/index.ts": {
