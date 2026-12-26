@@ -35,7 +35,14 @@ import {
   type PocketPlateId,
   type PocketSettings,
 } from './settings/pocketSettings';
-import { preloadAllPocketAssets, preloadDeferredPocketAssets } from './world/pocketAssetLoader';
+import {
+  areCloudCurtainAssetsReady,
+  preloadAllPocketAssets,
+  preloadCloudCurtainAssets,
+  preloadDeferredPocketAssets,
+  preloadProgressiveDetailBatches,
+  type ProgressiveAssetTier,
+} from './world/pocketAssetLoader';
 import { CozyAudioEngine } from './audio/cozyAudioEngine';
 import { JetpackAudioController } from './audio/jetpackAudio';
 import { PocketV2Banner } from './components/PocketV2Banner';
@@ -148,58 +155,68 @@ interface BootPreloadState {
   promise: Promise<void> | null;
   pct: number;
   done: boolean;
-  listeners: Set<(pct: number, done: boolean) => void>;
+  cloudsReady: boolean;
+  listeners: Set<(pct: number, done: boolean, cloudsReady: boolean) => void>;
 }
 
 const BOOT_PRELOAD_STATE: BootPreloadState = {
   promise: null,
   pct: 0,
   done: false,
+  cloudsReady: areCloudCurtainAssetsReady(),
   listeners: new Set(),
 };
 
 function startSharedBootPreload(data: PortfolioDataResponse | null): void {
   if (BOOT_PRELOAD_STATE.promise) return;
-  const emit = (pct: number, done: boolean) => {
+  const emit = (pct: number, done: boolean, cloudsReady = BOOT_PRELOAD_STATE.cloudsReady) => {
     BOOT_PRELOAD_STATE.pct = Math.max(BOOT_PRELOAD_STATE.pct, pct);
     if (done) BOOT_PRELOAD_STATE.done = true;
+    if (cloudsReady) BOOT_PRELOAD_STATE.cloudsReady = true;
     for (const fn of BOOT_PRELOAD_STATE.listeners) {
-      fn(BOOT_PRELOAD_STATE.pct, BOOT_PRELOAD_STATE.done);
+      fn(BOOT_PRELOAD_STATE.pct, BOOT_PRELOAD_STATE.done, BOOT_PRELOAD_STATE.cloudsReady);
     }
   };
-  const work = Promise.all([
-    ensureRapierInitialized(),
-    preloadAllPocketAssets(
-      (loaded, total) => {
-        emit(Math.min(99, Math.round((loaded / Math.max(1, total)) * 100)), false);
-      },
-      data
-    ),
-  ]).catch(() => undefined);
+  let emitTrickle: number | null = null;
+  const work = (async () => {
+    // Stage 0: Decode the 6 cloud curtain PNGs exclusively first so clouds never appear half-loaded
+    await preloadCloudCurtainAssets();
+    emit(Math.max(BOOT_PRELOAD_STATE.pct, 12), false, true);
 
-  const emitTrickle =
-    typeof window !== 'undefined'
-      ? window.setInterval(() => {
-          if (BOOT_PRELOAD_STATE.done) {
-            if (emitTrickle !== null) window.clearInterval(emitTrickle);
-            return;
-          }
-          const cur = BOOT_PRELOAD_STATE.pct;
-          if (cur < 95) {
-            const step = cur < 45 ? 1.8 : cur < 76 ? 0.75 : 0.25;
-            emit(Math.min(95, Number((cur + step).toFixed(1))), false);
-          }
-        }, 120)
-      : null;
+    if (typeof window !== 'undefined' && emitTrickle === null) {
+      emitTrickle = window.setInterval(() => {
+        if (BOOT_PRELOAD_STATE.done) {
+          if (emitTrickle !== null) window.clearInterval(emitTrickle);
+          return;
+        }
+        const cur = BOOT_PRELOAD_STATE.pct;
+        if (cur < 95) {
+          const step = cur < 50 ? 2.1 : cur < 80 ? 0.9 : 0.3;
+          emit(Math.min(95, Number((cur + step).toFixed(1))), false, true);
+        }
+      }, 110);
+    }
+
+    // Stage 1: Critical playable core (compressed islands, banner, player, props, trees, kraken, Rapier WASM)
+    await Promise.all([
+      ensureRapierInitialized(),
+      preloadAllPocketAssets(
+        (loaded, total) => {
+          emit(Math.min(99, Math.round((loaded / Math.max(1, total)) * 100)), false, true);
+        },
+        data
+      ),
+    ]);
+  })().catch(() => undefined);
 
   const hardGuard = new Promise<void>((resolve) => {
-    if (typeof window !== 'undefined') window.setTimeout(resolve, 9500);
+    if (typeof window !== 'undefined') window.setTimeout(resolve, 25000);
     else resolve();
   });
 
   BOOT_PRELOAD_STATE.promise = Promise.race([work, hardGuard]).then(() => {
     if (emitTrickle !== null) window.clearInterval(emitTrickle);
-    emit(100, true);
+    emit(100, true, true);
   });
 }
 
@@ -208,6 +225,7 @@ export const V3_4App: React.FC = () => {
   const mountRef = useRef<HTMLDivElement | null>(null);
 
   const [assetsReady, setAssetsReady] = useState(false);
+  const [cloudsReady, setCloudsReady] = useState(() => BOOT_PRELOAD_STATE.cloudsReady);
   const [curtainOpen, setCurtainOpen] = useState(false);
   const [curtainDone, setCurtainDone] = useState(false);
   const [loadPct, setLoadPct] = useState(0);
@@ -320,12 +338,13 @@ export const V3_4App: React.FC = () => {
 
   const v3MorphReady = assetsReady && Math.round(smoothLoadPct) >= 100;
 
-  // Staged Preload Pipeline (React StrictMode-safe): start immediately without waiting for portfolio.json!
+  // Staged Preload Pipeline (React StrictMode-safe): clouds decode first -> Stage 1 core -> progressive Stage 2/3!
   useEffect(() => {
     if (assetsReady) return;
     let active = true;
-    const listener = (pct: number, done: boolean) => {
+    const listener = (pct: number, done: boolean, cReady: boolean) => {
       if (!active) return;
+      if (cReady) setCloudsReady(true);
       setLoadPct(pct);
       if (done) {
         setLoadPct(100);
@@ -336,9 +355,9 @@ export const V3_4App: React.FC = () => {
     startSharedBootPreload(data);
     // Sync immediately in case shared boot already finished
     if (BOOT_PRELOAD_STATE.done) {
-      listener(100, true);
-    } else if (BOOT_PRELOAD_STATE.pct > 0) {
-      listener(BOOT_PRELOAD_STATE.pct, false);
+      listener(100, true, true);
+    } else if (BOOT_PRELOAD_STATE.pct > 0 || BOOT_PRELOAD_STATE.cloudsReady) {
+      listener(BOOT_PRELOAD_STATE.pct, false, BOOT_PRELOAD_STATE.cloudsReady);
     }
     return () => {
       active = false;
@@ -346,9 +365,41 @@ export const V3_4App: React.FC = () => {
     };
   }, [assetsReady]);
 
+  // Progressive detail hydration AFTER Stage 1 core finishes (vines/grass -> wildlife -> boats/surfers -> underwater + audio)
   useEffect(() => {
-    if (data) preloadDeferredPocketAssets(data);
-  }, [data]);
+    if (!assetsReady) return;
+    void preloadProgressiveDetailBatches((tier: ProgressiveAssetTier) => {
+      const w = worldRef.current;
+      if (!w) return;
+      w.hydrateTier(tier);
+      if (tier === 'flora') {
+        const d = dataRef.current;
+        const wEnabled = Boolean(d?.customizationV2?.layout?.enableWeatherEffects);
+        const wMode = (d?.customizationV2?.layout?.weatherMode ?? 'fall') as V3WeatherMode;
+        const wInt = Number(d?.customizationV2?.layout?.weatherIntensity ?? 1.0);
+        const bgs = d?.customizationV2?.assets?.v3Backgrounds;
+        const bgUrl = !wEnabled
+          ? (bgs?.summer || SEASON_BACKGROUND_URLS.summer)
+          : wMode === 'cherry-blossom'
+            ? (bgs?.spring || SEASON_BACKGROUND_URLS.spring)
+            : wMode === 'rain'
+              ? (bgs?.rainy || SEASON_BACKGROUND_URLS.rainy)
+              : wMode === 'fall'
+                ? (bgs?.fall || SEASON_BACKGROUND_URLS.fall)
+                : wMode === 'snow'
+                  ? (bgs?.snow || SEASON_BACKGROUND_URLS.snow)
+                  : (bgs?.summer || SEASON_BACKGROUND_URLS.summer);
+        w.setWeatherState(wEnabled, wMode, wInt, bgUrl);
+      } else if (tier === 'ocean') {
+        const bgs = dataRef.current?.customizationV2?.assets?.v3Backgrounds;
+        w.setNightMode(Boolean(settingsRef.current.nightMode), bgs?.night || SEASON_BACKGROUND_URLS.night);
+      }
+    }, dataRef.current);
+  }, [assetsReady]);
+
+  useEffect(() => {
+    if (assetsReady && data) preloadDeferredPocketAssets(data);
+  }, [assetsReady, data]);
 
   // Cloud-curtain reveal handler: blur focused button (avoids aria-hidden focus warning), unlock audio & split the layered clouds!
   const enterWorld = useCallback(() => {
@@ -801,6 +852,12 @@ export const V3_4App: React.FC = () => {
     const plateSystem = new PressurePlateSystem();
     const world = buildPocketWorldScene(scene, plateSystem);
     worldRef.current = world;
+    // Catch up any progressive tiers that completed while the user viewed the cloud curtain
+    world.hydrateTier('world');
+    world.hydrateTier('flora');
+    world.hydrateTier('wildlife');
+    world.hydrateTier('ocean');
+    world.hydrateTier('underwater');
     world.setQualityPreset(settingsRef.current.qualityPreset);
     world.setWeatherState(
       activeWeatherEnabled,
@@ -1545,7 +1602,7 @@ export const V3_4App: React.FC = () => {
 
       {!curtainDone && (
         <div
-          className={`v34-cloud-curtain-root${curtainOpen ? ' is-opening' : ''}${v3MorphReady ? ' is-ready' : ''}`}
+          className={`v34-cloud-curtain-root${cloudsReady ? ' clouds-ready' : ''}${curtainOpen ? ' is-opening' : ''}${v3MorphReady ? ' is-ready' : ''}`}
           aria-hidden={curtainOpen}
           onClick={() => {
             if (v3MorphReady && !curtainOpen) enterWorld();
@@ -1562,7 +1619,7 @@ export const V3_4App: React.FC = () => {
                   top: `${cl.targetTopPct}%`,
                   width: `${cl.widthPx}px`,
                   height: `${Math.round(cl.widthPx * cl.aspectRatio)}px`,
-                  opacity: t <= 0.01 ? 0 : cl.opacity,
+                  opacity: !cloudsReady || t <= 0.01 ? 0 : cl.opacity,
                   transitionDelay: curtainOpen ? `${cl.delayMs}ms` : '0ms',
                   transitionDuration: curtainOpen ? `${cl.durationMs}ms, 420ms` : '240ms, 220ms',
                   '--rise-y': `${riseOffsetVh.toFixed(2)}vh`,
@@ -1578,6 +1635,8 @@ export const V3_4App: React.FC = () => {
                     <img
                       src={cl.textureUrl}
                       alt=""
+                      decoding="sync"
+                      loading="eager"
                       draggable={false}
                       className="v34-real-cloud-img"
                     />
@@ -1604,6 +1663,8 @@ export const V3_4App: React.FC = () => {
               <img
                 src={CLOUD_TEXTURE_URLS[0]}
                 alt=""
+                decoding="sync"
+                loading="eager"
                 draggable={false}
                 className="v34-loading-perch-cloud"
               />

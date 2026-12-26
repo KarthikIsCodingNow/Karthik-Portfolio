@@ -154,13 +154,19 @@ export class WaterVfxSpritesheetPool {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+    this.hydratePools();
+  }
+
+  public hydratePools(): void {
     // Pool 12 vertical/billboard burst quads alternating splash / bubbles / droplet sheets
     const burstKinds: VfxSheetKey[] = [
       'splash', 'splash', 'splash', 'splash',
       'bubbles', 'bubbles', 'bubbles', 'bubbles',
       'dropletSmall', 'dropletSmall', 'puddleStep', 'puddleStep',
     ];
-    for (const kind of burstKinds) {
+    for (let i = 0; i < burstKinds.length; i++) {
+      if (this.bursts[i]) continue;
+      const kind = burstKinds[i]!;
       const tex = cloneSheetTexture(kind);
       if (!tex) continue;
       const mat = new THREE.MeshBasicMaterial({
@@ -174,7 +180,7 @@ export class WaterVfxSpritesheetPool {
       mesh.visible = false;
       mesh.renderOrder = 6;
       this.scene.add(mesh);
-      this.bursts.push({ mesh, mat, tex, alive: false, age: 0, maxAge: 1.6, fps: 30 });
+      this.bursts[i] = { mesh, mat, tex, alive: false, age: 0, maxAge: 1.6, fps: 30 };
     }
   }
 

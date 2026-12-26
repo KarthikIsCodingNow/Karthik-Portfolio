@@ -1515,9 +1515,14 @@
   justify-content: center;
   min-width: 260px;
   min-height: 170px;
+  opacity: 0;
   transform: translate3d(0, var(--cloud-ride-vh, 0vh), 0);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
   animation: v34CloudPerchBob 3.2s ease-in-out infinite;
+}
+
+.v34-cloud-curtain-root.clouds-ready .v34-loading-slot {
+  opacity: 1;
 }
 
 .v34-loading-perch-cloud {
@@ -1527,10 +1532,15 @@
   width: clamp(220px, 34vw, 420px);
   height: auto;
   transform: translateX(-50%);
-  opacity: 0.96;
+  opacity: 0;
   filter: drop-shadow(0 18px 34px rgba(10, 44, 62, 0.22));
+  transition: opacity 180ms ease;
   pointer-events: none;
   user-select: none;
+}
+
+.v34-cloud-curtain-root.clouds-ready .v34-loading-perch-cloud {
+  opacity: 0.96;
 }
 
 .v34-real-cloud-mask,

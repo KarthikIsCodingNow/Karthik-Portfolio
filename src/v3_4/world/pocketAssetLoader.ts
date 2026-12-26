@@ -19,11 +19,83 @@ export interface PocketMixerHandle {
   activeClip?: string;
 }
 
+export const CORE_POCKET_ASSET_URLS = [
+  '/models/v3_4/six_islands_world.glb',
+  '/models/v3_4/presentation_banner.glb',
+  '/models/v3_4/characters/six_islands_player.glb',
+  '/models/v3_4/props/bench.glb',
+  '/models/v3_4/props/signpost.glb',
+  '/models/v3_4/props/island4_pond_habitat.glb',
+  '/models/v3_4/environment/rock_cascade_outlet.glb',
+  '/models/v3_4/environment/garden_rose_arch.glb',
+  '/models/v3_4/vegetation/tree_oak_animated.glb',
+  '/models/v3_4/vegetation/tree_apple.glb',
+  '/models/v3_4/vegetation/tree_pine_medium_1.glb',
+  '/models/v3_4/vegetation/tree_maple_1.glb',
+  '/models/v3_4/animals/kraken_tentacle.glb',
+] as const;
+
+export const DETAIL_FLORA_URLS = [
+  '/models/v3_4/environment/vine_curtain.glb',
+  '/models/v3_4/environment/vine_short.glb',
+  '/models/v3_4/environment/plant_grass_tuft.glb',
+  '/models/v3_4/environment/plant_fern.glb',
+  '/models/v3_4/environment/plant_daisy.glb',
+  '/models/v3_4/environment/plant_shrub_low.glb',
+  '/models/v3_4/environment/plant_bush_round.glb',
+  '/models/v3_4/vegetation/flowers_yellow.glb',
+  '/models/v3_4/vegetation/flowers_red.glb',
+  '/models/v3_4/vegetation/mushrooms_cluster.glb',
+  '/models/v3_4/vegetation/lily_pads.glb',
+  '/models/v3_4/vegetation/reeds_shore.glb',
+  '/models/v3_4/terrain/rock_mossy_1.glb',
+] as const;
+
+export const DETAIL_WILDLIFE_URLS = [
+  '/models/v3_4/props/nest_egg_animated.glb',
+  '/models/v3_4/animals/farm_chicken.glb',
+  '/models/v3_4/animals/chick_animated.glb',
+  '/models/v3_4/animals/duck_animated.glb',
+  '/models/v3_4/animals/duck_female_animated.glb',
+  '/models/v3_4/animals/goose_white_animated.glb',
+  '/models/v3_4/animals/bird_animated.glb',
+  '/models/v3_4/animals/bird_robin.glb',
+  '/models/v3_4/animals/rotisserie_bird.glb',
+  '/models/v3_4/animals/rabbit_hop_animated.glb',
+  '/models/v3_4/animals/frog.glb',
+] as const;
+
+export const DETAIL_OCEAN_SURFACE_URLS = [
+  '/models/v3_4/ocean/sailboat.glb',
+  '/models/v3_4/ocean/fishing_boat.glb',
+  '/models/v3_4/ocean/rowboat.glb',
+  '/models/v3_4/ocean/buoy.glb',
+  '/models/v3_4/ocean/seagull_flying.glb',
+  '/models/v3_4/ocean/surfboards.glb',
+  '/models/v3_4/ocean/ocean_swimmer.glb',
+] as const;
+
+export const DETAIL_UNDERWATER_URLS = [
+  '/models/v3_4/underwater/shark.glb',
+  '/models/v3_4/underwater/sea_turtle.glb',
+  '/models/v3_4/underwater/fish_clown.glb',
+  '/models/v3_4/underwater/fish_small.glb',
+  '/models/v3_4/underwater/jellyfish.glb',
+  '/models/v3_4/underwater/coral_branch.glb',
+  '/models/v3_4/underwater/coral_brain.glb',
+  '/models/v3_4/underwater/coral_fan.glb',
+  '/models/v3_4/underwater/kelp.glb',
+  '/models/v3_4/underwater/sea_rock_big.glb',
+  '/models/v3_4/underwater/sea_rock_small.glb',
+  '/models/v3_4/underwater/shipwreck_hull.glb',
+  '/models/v3_4/underwater/starfish.glb',
+  '/models/v3_4/underwater/treasure_chest.glb',
+  '/models/v3_4/underwater/crab.glb',
+] as const;
+
 /**
- * Complete Preloaded 3D Asset Manifest for V3.4 Six Floating Islands + Living Ecosystems:
- * Custom rigged jetpack character, 6 thruster islands, 10-bone Kraken tentacle,
- * American Robin (23 clips), Chick, Female Duck, White Goose, Hatchable Nest/Egg,
- * Supplied Rotisserie Chicken, Recessed Island 3 Pond Habitat, plus flora & props.
+ * Complete 59-model Manifest for V3.4 Six Floating Islands + Living Ecosystems.
+ * Critical playable core (`CORE_POCKET_ASSET_URLS`) blocks entry; flora/wildlife/ocean/underwater stream in progressively.
  */
 export const POCKET_ASSET_URLS = [
   '/models/v3_4/six_islands_world.glb',
@@ -182,15 +254,111 @@ export function getCachedAudioBytes(url: string): ArrayBuffer | null {
   return audioRawCache.get(url) ?? null;
 }
 
+export type ProgressiveAssetTier = 'world' | 'flora' | 'wildlife' | 'ocean' | 'underwater';
+
+function decodeCloudImg(url: string): Promise<void> {
+  if (typeof Image === 'undefined') return Promise.resolve();
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => undefined).finally(resolve);
+      } else {
+        resolve();
+      }
+    };
+    img.onerror = () => resolve();
+    img.src = url;
+  });
+}
+
+let cloudsCurtainReady = false;
+let cloudsCurtainPromise: Promise<void> | null = null;
+
+/** Preloads & decodes ONLY the 6 cloud textures exclusively first so the loading curtain never shows half-painted PNGs. */
+export async function preloadCloudCurtainAssets(): Promise<void> {
+  if (cloudsCurtainReady) return;
+  if (!cloudsCurtainPromise) {
+    cloudsCurtainPromise = Promise.all(
+      CLOUD_TEXTURE_URLS.map(async (url) => {
+        await Promise.all([
+          withTimeout(preloadCloudTexture(url), 6000, null),
+          withTimeout(decodeCloudImg(url), 6000, undefined),
+        ]);
+      })
+    ).then(() => {
+      cloudsCurtainReady = true;
+    });
+  }
+  return cloudsCurtainPromise;
+}
+
+export function areCloudCurtainAssetsReady(): boolean {
+  return cloudsCurtainReady;
+}
+
+export function isPocketAssetCached(url: string): boolean {
+  return cache.has(url);
+}
+
+async function loadPocketGlbWithRetry(
+  loader: GLTFLoader,
+  url: string,
+  timeoutMs: number,
+  retries: number
+): Promise<GLTF | null> {
+  if (cache.has(url)) return cache.get(url) ?? null;
+  let existing = pending.get(url);
+  if (existing) return existing;
+
+  const task = (async () => {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const result = await withTimeout(
+        loader
+          .loadAsync(url)
+          .then((gltf) => {
+            prepareMatte(gltf.scene);
+            cache.set(url, gltf);
+            return gltf;
+          })
+          .catch(() => null),
+        timeoutMs,
+        null
+      );
+      if (result) return result;
+    }
+    pending.delete(url);
+    return null;
+  })();
+
+  pending.set(url, task);
+  return task;
+}
+
+async function runConcurrentBatch<T>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (cursor < items.length) {
+      const next = items[cursor++]!;
+      await worker(next);
+    }
+  });
+  await Promise.all(runners);
+}
+
 export function preloadDeferredPocketAssets(portfolioData?: PortfolioDataResponse | null): void {
-  // 1. Background audio buffers (not needed until first user click to enter world)
-  for (const url of POCKET_AUDIO_URLS) {
-    void preloadAudioAsset(url);
-  }
+  // 1. Background audio buffers (streamed cleanly after core playable geometry is ready)
+  void runConcurrentBatch(POCKET_AUDIO_URLS, 2, async (url) => {
+    await preloadAudioAsset(url);
+  });
   // 2. Inactive seasonal sky pan backdrops
-  for (const url of Object.values(SEASON_BACKGROUND_URLS)) {
-    void withTimeout(preloadSeasonBackground(url), 7000, null);
-  }
+  void runConcurrentBatch(Object.values(SEASON_BACKGROUND_URLS), 2, async (url) => {
+    await withTimeout(preloadSeasonBackground(url), 10000, null);
+  });
   // 3. Portfolio V2 slide/project/certificate images
   if (portfolioData && typeof Image !== 'undefined') {
     const assets = (portfolioData.customizationV2 || portfolioData.customization)?.assets;
@@ -216,16 +384,21 @@ export function preloadDeferredPocketAssets(portfolioData?: PortfolioDataRespons
 
 export async function preloadAllPocketAssets(
   onProgress?: (loaded: number, total: number, lastFile: string) => void,
-  portfolioData?: PortfolioDataResponse | null
+  _portfolioData?: PortfolioDataResponse | null,
+  activeBackdropUrl?: string
 ): Promise<{ failedUrls: string[]; ready: boolean }> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const failedUrls: string[] = [];
 
-  const sheetUrls = Object.values(VFX_SHEET_URLS);
-  const criticalBgUrl = SEASON_BACKGROUND_URLS.summer;
+  const coreVfxUrls = [
+    VFX_SHEET_URLS.ripple,
+    VFX_SHEET_URLS.splash,
+    VFX_SHEET_URLS.bubbles,
+  ];
+  const criticalBgUrl = activeBackdropUrl?.trim() || SEASON_BACKGROUND_URLS.summer;
   const totalTasks =
-    POCKET_ASSET_URLS.length + sheetUrls.length + CLOUD_TEXTURE_URLS.length + 1;
+    CLOUD_TEXTURE_URLS.length + CORE_POCKET_ASSET_URLS.length + coreVfxUrls.length + 1;
   let done = 0;
 
   const advance = (lbl: string) => {
@@ -233,52 +406,99 @@ export async function preloadAllPocketAssets(
     onProgress?.(Math.min(done, totalTasks), Math.max(1, totalTasks), lbl);
   };
 
-  // Start non-blocking background preload of audio, extra backdrops, and V2 slide images immediately
-  preloadDeferredPocketAssets(portfolioData);
+  // Stage 0: Cloud Curtain first (zero contention so loading clouds paint cleanly at once!)
+  await preloadCloudCurtainAssets();
+  for (const cu of CLOUD_TEXTURE_URLS) {
+    advance(cu.split('/').pop() || cu);
+  }
 
-  // Critical Path: 3D GLBs + Water VFX Spritesheets + User Clouds + Active Backdrop
-  const glbPromises = POCKET_ASSET_URLS.map(async (url) => {
-    if (!cache.has(url)) {
-      let p = pending.get(url);
-      if (!p) {
-        p = withTimeout(
-          loader
-            .loadAsync(url)
-            .then((gltf) => {
-              prepareMatte(gltf.scene);
-              cache.set(url, gltf);
-              return gltf;
-            })
-            .catch(() => {
-              failedUrls.push(url);
-              return null;
-            }),
-          6500,
-          null
-        );
-        pending.set(url, p);
-      }
-      await p;
-    }
+  // Stage 1: Critical Playable Core (Islands + Banner + Player + Key Props + Hero Trees + Kraken)
+  const coreGlbWork = runConcurrentBatch(CORE_POCKET_ASSET_URLS, 5, async (url) => {
+    const gltf = await loadPocketGlbWithRetry(loader, url, 18000, 1);
+    if (!gltf) failedUrls.push(url);
     advance(url.split('/').pop() || url);
   });
 
-  const vfxPromises = [
-    ...sheetUrls.map(async (url) => {
-      await withTimeout(preloadVfxSpritesheet(url), 4500, null);
-      advance(url.split('/').pop() || url);
-    }),
-    ...CLOUD_TEXTURE_URLS.map(async (url) => {
-      await withTimeout(preloadCloudTexture(url), 4500, null);
-      advance(url.split('/').pop() || url);
-    }),
-    withTimeout(preloadSeasonBackground(criticalBgUrl), 4500, null).then(() => {
-      advance('backdrop');
-    }),
-  ];
+  const coreMediaWork = runConcurrentBatch(
+    [
+      ...coreVfxUrls.map((u) => ({ kind: 'vfx' as const, url: u })),
+      { kind: 'bg' as const, url: criticalBgUrl },
+    ],
+    4,
+    async (item) => {
+      if (item.kind === 'vfx') {
+        await withTimeout(preloadVfxSpritesheet(item.url), 10000, null);
+      } else {
+        await withTimeout(preloadSeasonBackground(item.url), 10000, null);
+      }
+      advance(item.url.split('/').pop() || item.url);
+    }
+  );
 
-  await Promise.all([...glbPromises, ...vfxPromises]);
+  await Promise.all([coreGlbWork, coreMediaWork]);
   return { failedUrls, ready: true };
+}
+
+let detailStreamPromise: Promise<void> | null = null;
+
+/**
+ * Progressive Background Hydration (Stages 2 & 3):
+ * Runs gently after playable world entry so detail layers (vines/grass -> wildlife -> boats/surfers -> underwater + audio)
+ * stream in cleanly without blocking initial island rendering.
+ */
+export function preloadProgressiveDetailBatches(
+  onTierReady?: (tier: ProgressiveAssetTier) => void,
+  portfolioData?: PortfolioDataResponse | null
+): Promise<void> {
+  if (detailStreamPromise) return detailStreamPromise;
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+
+  detailStreamPromise = (async () => {
+    // Ensure core islands & banner are definitely cached if user network hiccuped earlier
+    const missingCore = CORE_POCKET_ASSET_URLS.filter((u) => !cache.has(u));
+    if (missingCore.length > 0) {
+      await runConcurrentBatch(missingCore, 3, async (url) => {
+        await loadPocketGlbWithRetry(loader, url, 20000, 1);
+      });
+      onTierReady?.('world');
+    }
+
+    // Tier 2A: Dense grass tufts, flowers, hanging vines & remaining water VFX sheets
+    const extraVfxUrls = Object.values(VFX_SHEET_URLS);
+    await Promise.all([
+      runConcurrentBatch(DETAIL_FLORA_URLS, 4, async (url) => {
+        await loadPocketGlbWithRetry(loader, url, 15000, 1);
+      }),
+      runConcurrentBatch(extraVfxUrls, 4, async (url) => {
+        await withTimeout(preloadVfxSpritesheet(url), 10000, null);
+      }),
+    ]);
+    onTierReady?.('flora');
+
+    // Tier 2B: Living Wildlife (Robins, Chickens, Ducks, Geese, Rabbits, Frogs, Eggs)
+    await runConcurrentBatch(DETAIL_WILDLIFE_URLS, 4, async (url) => {
+      await loadPocketGlbWithRetry(loader, url, 16000, 1);
+    });
+    onTierReady?.('wildlife');
+
+    // Tier 2C: Surface Boats, Surfers, Swimmers, Buoys & Seagulls
+    await runConcurrentBatch(DETAIL_OCEAN_SURFACE_URLS, 4, async (url) => {
+      await loadPocketGlbWithRetry(loader, url, 16000, 1);
+    });
+    onTierReady?.('ocean');
+
+    // Tier 3: Underwater Seafloor Props, Fish, Turtles, Jellyfish & Sharks
+    await runConcurrentBatch(DETAIL_UNDERWATER_URLS, 4, async (url) => {
+      await loadPocketGlbWithRetry(loader, url, 16000, 1);
+    });
+    onTierReady?.('underwater');
+
+    // Finally warm audio & inactive seasonal photos when all geometry is in place
+    preloadDeferredPocketAssets(portfolioData);
+  })().catch(() => undefined);
+
+  return detailStreamPromise;
 }
 
 export function extractPocketMeshData(url: string): {

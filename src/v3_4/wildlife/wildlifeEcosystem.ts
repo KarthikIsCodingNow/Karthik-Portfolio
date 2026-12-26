@@ -318,12 +318,29 @@ export class RobinHabitatController {
   private respawnQueue: number[] = [];
   private _wPos = new THREE.Vector3();
 
+  private initialCount: number;
+
   constructor(island1Group: THREE.Object3D | null, initialCount = 1) {
     this.parent = island1Group;
-    if (island1Group) {
-      const n = Math.min(this.maxPopulation, Math.max(1, initialCount));
-      for (let i = 0; i < n; i++) {
+    this.initialCount = Math.min(this.maxPopulation, Math.max(1, initialCount));
+    this.hydrateAssets();
+  }
+
+  public hydrateAssets(): void {
+    if (!this.parent) return;
+    if (this.units.length === 0) {
+      for (let i = 0; i < this.initialCount; i++) {
         this.spawnRobin(i, false);
+      }
+    }
+    for (const u of this.units) {
+      if (!u.roastMesh) {
+        const rMesh = clonePocketScene(URL_ROAST);
+        if (rMesh) {
+          rMesh.visible = false;
+          this.parent.add(rMesh);
+          u.roastMesh = rMesh;
+        }
       }
     }
   }
@@ -663,15 +680,32 @@ export class ChickenHabitatController {
 
   constructor(island2Group: THREE.Object3D | null) {
     this.parent = island2Group;
-    if (island2Group) {
+    this.hydrateAssets();
+  }
+
+  public hydrateAssets(): void {
+    if (!this.parent) return;
+    if (!this.eggAnim) {
       this.eggAnim = createPocketAnimatedInstance(URL_EGG, 'Egg_Idle');
       if (this.eggAnim) {
         this.eggAnim.root.position.copy(this.nestPos);
         this.eggAnim.root.scale.setScalar(1.15);
-        island2Group.add(this.eggAnim.root);
+        this.parent.add(this.eggAnim.root);
       }
+    }
+    if (this.members.length === 0) {
       // Strict initial colony: EXACTLY 1 adult chicken + 1 visible dormant unhatched egg!
       this.spawnAdult(1.18, 1.25);
+    }
+    for (const m of this.members) {
+      if (m.kind === 'adult' && !m.roastMesh) {
+        const rMesh = clonePocketScene(URL_ROAST);
+        if (rMesh) {
+          rMesh.visible = false;
+          this.parent.add(rMesh);
+          m.roastMesh = rMesh;
+        }
+      }
     }
   }
 
@@ -981,15 +1015,32 @@ export class WaterfowlHabitatController {
 
   constructor(island4Group: THREE.Object3D | null) {
     this.parent = island4Group;
-    if (island4Group) {
+    this.hydrateAssets();
+  }
+
+  public hydrateAssets(): void {
+    if (!this.parent) return;
+    if (!this.eggAnim) {
       this.eggAnim = createPocketAnimatedInstance(URL_EGG, 'Egg_Idle');
       if (this.eggAnim) {
         this.eggAnim.root.position.copy(this.nestPos);
         this.eggAnim.root.scale.setScalar(1.22);
-        island4Group.add(this.eggAnim.root);
+        this.parent.add(this.eggAnim.root);
       }
+    }
+    if (this.members.length === 0) {
       // Strict initial colony: EXACTLY 1 adult goose in the Island 4 pond + 1 visible dormant unhatched egg!
       this.spawnAdult('goose', this.pondCenter.x - 0.12, this.pondCenter.z - 0.08, true);
+    }
+    for (const m of this.members) {
+      if (m.species !== 'duckling' && !m.roastMesh) {
+        const rMesh = clonePocketScene(URL_ROAST);
+        if (rMesh) {
+          rMesh.visible = false;
+          this.parent.add(rMesh);
+          m.roastMesh = rMesh;
+        }
+      }
     }
   }
 
@@ -1275,6 +1326,12 @@ export class WildlifePopulationManager {
     this.robins = new RobinHabitatController(island1, 1);
     this.chickens = new ChickenHabitatController(island2);
     this.waterfowl = new WaterfowlHabitatController(island4);
+  }
+
+  public hydrateAssets(): void {
+    this.robins.hydrateAssets();
+    this.chickens.hydrateAssets();
+    this.waterfowl.hydrateAssets();
   }
 
   public getReadyRotisserieEvent(): RotisserieReadyEvent | null {

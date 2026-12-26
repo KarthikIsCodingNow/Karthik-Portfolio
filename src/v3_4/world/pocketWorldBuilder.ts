@@ -11,8 +11,10 @@ import type { SplashEffectKind } from './krakenRescueController.ts';
 import { FloatingControlsLegend } from './floatingControlsLegend.ts';
 import { OceanLifeManager } from './oceanLifeManager.ts';
 import {
+  CLOUD_TEXTURE_URLS,
   getCloudTexture,
   getSeasonBackgroundTexture,
+  preloadCloudTexture,
   preloadSeasonBackground,
   SEASON_BACKGROUND_URLS,
   WaterVfxSpritesheetPool,
@@ -27,6 +29,7 @@ import {
   createPocketAnimatedInstance,
   extractPocketMeshData,
   type PocketMixerHandle,
+  type ProgressiveAssetTier,
 } from './pocketAssetLoader';
 import {
   BANNER_SCREEN_SIZE,
@@ -90,6 +93,7 @@ export interface PocketWorldHandle {
   setControlKey: (code: string, isDown: boolean) => void;
   setNightMode: (isNight: boolean, nightBackdropUrl?: string) => void;
   setQualityPreset: (preset: PocketQualityPreset) => void;
+  hydrateTier: (tier: ProgressiveAssetTier) => void;
   setWeatherState: (
     enabled: boolean,
     mode: V3WeatherMode,
@@ -466,7 +470,8 @@ export function buildPocketWorldScene(
     [23.5, 3.8, -3.5],
   ].entries()) {
     const cg = new THREE.Group();
-    const tex = getCloudTexture((idx * 5 + Math.floor(Math.random() * 6)) % 6);
+    const texIdx = (idx * 5 + Math.floor(Math.random() * 6)) % CLOUD_TEXTURE_URLS.length;
+    const tex = getCloudTexture(texIdx);
     const baseTint = new THREE.Color(CLOUD_TINTS[idx % CLOUD_TINTS.length]!);
     const cMat = new THREE.MeshBasicMaterial({
       color: baseTint.clone(),
@@ -485,6 +490,15 @@ export function buildPocketWorldScene(
     const sc = 0.72 + (idx % 3) * 0.24;
     cg.scale.set(sc, sc, 1);
     cg.position.set(cx, cy, cz);
+    cg.visible = Boolean(tex);
+    if (!tex) {
+      void preloadCloudTexture(CLOUD_TEXTURE_URLS[texIdx]!).then((loadedTex) => {
+        if (!loadedTex) return;
+        cMat.map = loadedTex;
+        cMat.needsUpdate = true;
+        cg.visible = true;
+      });
+    }
     scene.add(cg);
     cloudAgents.push({
       mesh: cg,
@@ -838,24 +852,13 @@ export function buildPocketWorldScene(
   // Island 1 (Profile — Single starting Robin, rooted Oak tree, Bunny + curated MistyStormRain flora)
   addAnimOnIsland('island_01_profile', '/models/v3_4/vegetation/tree_oak_animated.glb', -2.05, 0.0, -1.45, 0.4, 0.86, undefined, false, 0.85);
   const sign1 = addOnIsland('island_01_profile', '/models/v3_4/props/signpost.glb', -1.85, 0.0, 1.35, 0.5, 0.86, false, 0.40);
-  addOnIsland('island_01_profile', '/models/v3_4/environment/plant_bush_round.glb', -2.55, 0.0, -0.75, 0.6, 0.66, true, 0.45);
-  addOnIsland('island_01_profile', '/models/v3_4/environment/plant_fern.glb', -1.52, 0.0, -1.92, 0.3, 0.85, true);
-  addOnIsland('island_01_profile', '/models/v3_4/environment/plant_shrub_low.glb', 1.98, 0.0, -1.25, 0.8, 0.90, true, 0.35);
-  const rabbit = addAnimOnIsland('island_01_profile', '/models/v3_4/animals/rabbit_hop_animated.glb', -1.45, 0.0, 0.45, 0.8, 0.95, undefined, false, 0.35);
+  let rabbit: PocketMixerHandle | null = null;
+  let frog: THREE.Object3D | null = null;
 
-  // Island 2 (Projects — Pine, Nest Egg, Adult Hen & natural shrubs/ferns; zero grass tufts per rule)
+  // Island 2 (Projects — Pine)
   addOnIsland('island_02_projects', '/models/v3_4/vegetation/tree_pine_medium_1.glb', -1.95, 0.0, -1.55, 0.3, 0.88, true, 0.82);
-  addOnIsland('island_02_projects', '/models/v3_4/terrain/rock_mossy_1.glb', 1.95, 0.0, -1.25, 0.5, 0.72, false, 0.58);
-  addOnIsland('island_02_projects', '/models/v3_4/environment/plant_fern.glb', 1.65, 0.0, 1.38, -0.4, 0.82, true);
-  addOnIsland('island_02_projects', '/models/v3_4/environment/plant_shrub_low.glb', -2.35, 0.0, -0.82, 0.2, 0.82, true, 0.32);
 
-  // Island 3 (Certifications — Serenely landscaped mossy rock, mushrooms, bushes & ferns)
-  addOnIsland('island_03_certifications', '/models/v3_4/terrain/rock_mossy_1.glb', 1.85, 0.0, -1.55, -0.6, 0.80, false, 0.65);
-  addOnIsland('island_03_certifications', '/models/v3_4/vegetation/mushrooms_cluster.glb', 1.55, 0.0, 1.32, 0.4, 0.95, true, 0.40);
-  addOnIsland('island_03_certifications', '/models/v3_4/environment/plant_bush_round.glb', -2.18, 0.0, -1.22, -0.3, 0.62, true, 0.42);
-  addOnIsland('island_03_certifications', '/models/v3_4/environment/plant_fern.glb', -1.62, 0.0, 1.36, 0.7, 0.84, true);
-
-  // Island 4 (Education & Experience — Deep Recessed Pond + Shoreline Reeds + Apple tree + Waterfowl; zero grass tufts per rule)
+  // Island 4 (Education & Experience — Deep Recessed Pond + Apple tree)
   const pondObj = addOnIsland('island_04_education', '/models/v3_4/props/island4_pond_habitat.glb', POND_ISLAND4_LOCAL.x, 0.0, POND_ISLAND4_LOCAL.z, -0.35, 1.0, false, 0.0);
   const pondWaterMesh = pondObj?.getObjectByName('Pond_WaterSurface') ?? null;
   let pondSloshPitch = 0;
@@ -864,16 +867,23 @@ export function buildPocketWorldScene(
   let pondSloshVRoll = 0;
   const _pondInvQuat = new THREE.Quaternion();
   const _pondTiltEuler = new THREE.Euler(0, 0, 0, 'YXZ');
-  addOnIsland('island_04_education', '/models/v3_4/vegetation/reeds_shore.glb', POND_ISLAND4_LOCAL.x - 0.72, 0.0, POND_ISLAND4_LOCAL.z - 0.44, 0.45, 0.55, true);
-  addOnIsland('island_04_education', '/models/v3_4/vegetation/reeds_shore.glb', POND_ISLAND4_LOCAL.x + 0.68, 0.0, POND_ISLAND4_LOCAL.z + 0.48, -1.1, 0.52, true);
   addOnIsland('island_04_education', '/models/v3_4/vegetation/tree_apple.glb', 1.95, 0.0, -1.35, 0.6, 0.86, true, 0.80);
-  addOnIsland('island_04_education', '/models/v3_4/environment/plant_shrub_low.glb', -1.78, 0.0, 1.25, -0.4, 0.88, true, 0.34);
-  addOnIsland('island_04_education', '/models/v3_4/environment/plant_fern.glb', 0.82, 0.0, -1.85, 0.9, 0.82, true);
-  const frog = addOnIsland('island_04_education', '/models/v3_4/animals/frog.glb', NEST_ISLAND4_LOCAL.x + 0.42, 0.02, NEST_ISLAND4_LOCAL.z - 0.16, -0.7, 0.92, false, 0.22);
 
-  // Island 5 (Skills & Achievements — Pine, Bench, Shrubs + ONE Primary Waterfall -> Sea!)
+  // Island 5 (Skills & Achievements — Pine + Primary Waterfall)
   addOnIsland('island_05_skills', '/models/v3_4/vegetation/tree_pine_medium_1.glb', -1.95, 0.0, -1.35, -0.4, 0.88, true, 0.82);
-  addOnIsland('island_05_skills', '/models/v3_4/environment/plant_shrub_low.glb', -1.55, 0.0, 1.52, 0.3, 0.84, true, 0.32);
+
+  let detailFloraMounted = false;
+  let detailCrittersMounted = false;
+  const mountDetailCritters = () => {
+    if (!rabbit) {
+      rabbit = addAnimOnIsland('island_01_profile', '/models/v3_4/animals/rabbit_hop_animated.glb', -1.45, 0.0, 0.45, 0.8, 0.95, undefined, false, 0.35);
+    }
+    if (!frog) {
+      frog = addOnIsland('island_04_education', '/models/v3_4/animals/frog.glb', NEST_ISLAND4_LOCAL.x + 0.42, 0.02, NEST_ISLAND4_LOCAL.z - 0.16, -0.7, 0.92, false, 0.22);
+    }
+    if (rabbit && frog) detailCrittersMounted = true;
+  };
+  mountDetailCritters();
 
   // 4B. Primary Single Volumetric Waterfall (Island 5 Polyfork Rock Cascade Outlet -> Sea Surface)
   const isl5Grp = islandGroups.get('island_05_skills');
@@ -1065,7 +1075,7 @@ export function buildPocketWorldScene(
   const wfCollarMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.8), wfCollarMat);
   wfCollarMesh.rotation.x = -Math.PI / 2;
   scene.add(wfCollarMesh);
-  const wfWaveCrashVfx = waterVfxPool.createAttachedLoopSheet('waveCrash', 2.4, 1.8, 0.56, 26, false);
+  let wfWaveCrashVfx = waterVfxPool.createAttachedLoopSheet('waveCrash', 2.4, 1.8, 0.56, 26, false);
   if (wfWaveCrashVfx) scene.add(wfWaveCrashVfx.mesh);
 
   const wfFoamPuffs: Array<{ mesh: THREE.Mesh; phase: number; ox: number; oz: number }> = [];
@@ -1088,8 +1098,6 @@ export function buildPocketWorldScene(
     // Gentle breeze sway strictly on climbing leaves & rose blooms of the arch
     attachFoliageWindShader(roseArch, windTimeUniform, 0.025, true);
   }
-  addOnIsland('island_06_resume', '/models/v3_4/environment/plant_bush_round.glb', -2.42, 0.0, -0.68, 0.2, 0.64, true, 0.42);
-  addOnIsland('island_06_resume', '/models/v3_4/environment/plant_fern.glb', 1.85, 0.0, 1.38, 0.3, 0.84, true);
 
   // Hanging Vine Curtains & Short Hanging Vines (Tevy) anchored to dynamic island rims (clear of thrusters!)
   const attachHangingVineWind = (root: THREE.Object3D) => {
@@ -1172,44 +1180,74 @@ export function buildPocketWorldScene(
     (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.62, flatShading: true })
   );
 
-  for (const vs of vineSetups) {
-    const islDef = POCKET_ISLANDS.find((i) => i.id === vs.islandId);
-    const parentGrp = islandGroups.get(vs.islandId);
-    if (!islDef || !parentGrp) continue;
-    for (let vIdx = 0; vIdx < vs.placements.length; vIdx++) {
-      const pl = vs.placements[vIdx]!;
-      const a = pl.angle;
-      const n = 1.0 + 0.072 * Math.sin(a * 3 + islDef.seed) + 0.036 * Math.cos(a * 5 - islDef.seed * 1.3);
-      // Tuck root snugly into grassy rim and pitch top slightly inward so cliffside vines hang flush against earthwall
-      const vx = Math.cos(a) * islDef.rx * 0.90 * n;
-      const vz = Math.sin(a) * islDef.rz * 0.90 * n;
-      // Guarantee clean unobstructed clearance from all 4 underside thrusters & Island 5 waterfall outlet
-      if (islDef.thrusters.some((th) => Math.hypot(vx - th.x, vz - th.z) < 0.98)) continue;
-      if (vs.islandId === 'island_05_skills' && Math.hypot(vx - WATERFALL_ISLAND5_LOCAL.x, vz - WATERFALL_ISLAND5_LOCAL.z) < 1.15) continue;
+  const mountDetailVines = () => {
+    for (const vs of vineSetups) {
+      const islDef = POCKET_ISLANDS.find((i) => i.id === vs.islandId);
+      const parentGrp = islandGroups.get(vs.islandId);
+      if (!islDef || !parentGrp) continue;
+      for (let vIdx = 0; vIdx < vs.placements.length; vIdx++) {
+        const pl = vs.placements[vIdx]!;
+        const a = pl.angle;
+        const n = 1.0 + 0.072 * Math.sin(a * 3 + islDef.seed) + 0.036 * Math.cos(a * 5 - islDef.seed * 1.3);
+        const vx = Math.cos(a) * islDef.rx * 0.90 * n;
+        const vz = Math.sin(a) * islDef.rz * 0.90 * n;
+        if (islDef.thrusters.some((th) => Math.hypot(vx - th.x, vz - th.z) < 0.98)) continue;
+        if (vs.islandId === 'island_05_skills' && Math.hypot(vx - WATERFALL_ISLAND5_LOCAL.x, vz - WATERFALL_ISLAND5_LOCAL.z) < 1.15) continue;
 
-      const url = pl.kind === 'curtain' ? '/models/v3_4/environment/vine_curtain.glb' : '/models/v3_4/environment/vine_short.glb';
-      const vObj = clonePocketScene(url);
-      if (!vObj) continue;
-      vObj.position.set(vx, 0.02, vz);
-      vObj.rotation.order = 'YXZ';
-      vObj.rotation.set(0.16, Math.atan2(vx, vz), 0);
-      vObj.scale.setScalar(pl.scale);
-      // Attach vibrant low-poly vine flower blossoms along the hanging stems
-      const blossomCount = pl.kind === 'curtain' ? 5 : 3;
-      for (let b = 0; b < blossomCount; b++) {
-        const bMat = vineBlossomMats[(vIdx + b + Math.round(islDef.seed * 3)) % vineBlossomMats.length]!;
-        const flower = new THREE.Mesh(vineBlossomGeo, bMat);
-        flower.position.set(
-          (b % 2 === 0 ? 1 : -1) * (0.10 + (b % 3) * 0.08),
-          -0.22 - b * (pl.kind === 'curtain' ? 0.34 : 0.24),
-          0.16 + (b % 2) * 0.08
-        );
-        flower.rotation.set(b * 0.6, b * 1.1, 0);
-        vObj.add(flower);
+        const url = pl.kind === 'curtain' ? '/models/v3_4/environment/vine_curtain.glb' : '/models/v3_4/environment/vine_short.glb';
+        const vObj = clonePocketScene(url);
+        if (!vObj) continue;
+        vObj.position.set(vx, 0.02, vz);
+        vObj.rotation.order = 'YXZ';
+        vObj.rotation.set(0.16, Math.atan2(vx, vz), 0);
+        vObj.scale.setScalar(pl.scale);
+        const blossomCount = pl.kind === 'curtain' ? 5 : 3;
+        for (let b = 0; b < blossomCount; b++) {
+          const bMat = vineBlossomMats[(vIdx + b + Math.round(islDef.seed * 3)) % vineBlossomMats.length]!;
+          const flower = new THREE.Mesh(vineBlossomGeo, bMat);
+          flower.position.set(
+            (b % 2 === 0 ? 1 : -1) * (0.10 + (b % 3) * 0.08),
+            -0.22 - b * (pl.kind === 'curtain' ? 0.34 : 0.24),
+            0.16 + (b % 2) * 0.08
+          );
+          flower.rotation.set(b * 0.6, b * 1.1, 0);
+          vObj.add(flower);
+        }
+        attachHangingVineWind(vObj);
+        parentGrp.add(vObj);
       }
-      attachHangingVineWind(vObj);
-      parentGrp.add(vObj);
     }
+  };
+
+  const mountDetailIslandFlora = () => {
+    addOnIsland('island_01_profile', '/models/v3_4/environment/plant_bush_round.glb', -2.55, 0.0, -0.75, 0.6, 0.66, true, 0.45);
+    addOnIsland('island_01_profile', '/models/v3_4/environment/plant_fern.glb', -1.52, 0.0, -1.92, 0.3, 0.85, true);
+    addOnIsland('island_01_profile', '/models/v3_4/environment/plant_shrub_low.glb', 1.98, 0.0, -1.25, 0.8, 0.90, true, 0.35);
+
+    addOnIsland('island_02_projects', '/models/v3_4/terrain/rock_mossy_1.glb', 1.95, 0.0, -1.25, 0.5, 0.72, false, 0.58);
+    addOnIsland('island_02_projects', '/models/v3_4/environment/plant_fern.glb', 1.65, 0.0, 1.38, -0.4, 0.82, true);
+    addOnIsland('island_02_projects', '/models/v3_4/environment/plant_shrub_low.glb', -2.35, 0.0, -0.82, 0.2, 0.82, true, 0.32);
+
+    addOnIsland('island_03_certifications', '/models/v3_4/terrain/rock_mossy_1.glb', 1.85, 0.0, -1.55, -0.6, 0.80, false, 0.65);
+    addOnIsland('island_03_certifications', '/models/v3_4/vegetation/mushrooms_cluster.glb', 1.55, 0.0, 1.32, 0.4, 0.95, true, 0.40);
+    addOnIsland('island_03_certifications', '/models/v3_4/environment/plant_bush_round.glb', -2.18, 0.0, -1.22, -0.3, 0.62, true, 0.42);
+    addOnIsland('island_03_certifications', '/models/v3_4/environment/plant_fern.glb', -1.62, 0.0, 1.36, 0.7, 0.84, true);
+
+    addOnIsland('island_04_education', '/models/v3_4/vegetation/reeds_shore.glb', POND_ISLAND4_LOCAL.x - 0.72, 0.0, POND_ISLAND4_LOCAL.z - 0.44, 0.45, 0.55, true);
+    addOnIsland('island_04_education', '/models/v3_4/vegetation/reeds_shore.glb', POND_ISLAND4_LOCAL.x + 0.68, 0.0, POND_ISLAND4_LOCAL.z + 0.48, -1.1, 0.52, true);
+    addOnIsland('island_04_education', '/models/v3_4/environment/plant_shrub_low.glb', -1.78, 0.0, 1.25, -0.4, 0.88, true, 0.34);
+    addOnIsland('island_04_education', '/models/v3_4/environment/plant_fern.glb', 0.82, 0.0, -1.85, 0.9, 0.82, true);
+
+    addOnIsland('island_05_skills', '/models/v3_4/environment/plant_shrub_low.glb', -1.55, 0.0, 1.52, 0.3, 0.84, true, 0.32);
+
+    addOnIsland('island_06_resume', '/models/v3_4/environment/plant_bush_round.glb', -2.42, 0.0, -0.68, 0.2, 0.64, true, 0.42);
+    addOnIsland('island_06_resume', '/models/v3_4/environment/plant_fern.glb', 1.85, 0.0, 1.38, 0.3, 0.84, true);
+  };
+
+  if (clonePocketScene('/models/v3_4/environment/plant_fern.glb')) {
+    detailFloraMounted = true;
+    mountDetailIslandFlora();
+    mountDetailVines();
   }
 
   // MistyStormRain Plant Sampler Instanced Grass (`plant_grass_tuft.glb`) + Daisies (`plant_daisy.glb`)
@@ -2215,6 +2253,53 @@ export function buildPocketWorldScene(
     spawnOceanSplash,
     spawnWaterBubble,
     getWildlifeManager: () => wildlifeMgr,
+    hydrateTier: (tier) => {
+      if (tier === 'world') {
+        for (const isl of POCKET_ISLANDS) {
+          const grp = islandGroups.get(isl.id);
+          if (!grp) continue;
+          const alreadyHasIsland = grp.children.some((ch) => ch.name === isl.nodeName || ch.name.startsWith('Island_'));
+          if (!alreadyHasIsland) {
+            const islandMesh = clonePocketNode(WORLD_GLB, isl.nodeName);
+            if (islandMesh) {
+              grp.add(islandMesh);
+              registerWeatherTargets(islandMesh, true);
+            }
+          }
+        }
+      } else if (tier === 'flora') {
+        waterVfxPool.hydratePools();
+        if (!wfWaveCrashVfx) {
+          wfWaveCrashVfx = waterVfxPool.createAttachedLoopSheet('waveCrash', 2.4, 1.8, 0.56, 26, false);
+          if (wfWaveCrashVfx) scene.add(wfWaveCrashVfx.mesh);
+        }
+        if (!detailFloraMounted) {
+          detailFloraMounted = true;
+          mountDetailIslandFlora();
+          mountDetailVines();
+        }
+        const realGrass = extractPocketMeshData('/models/v3_4/environment/plant_grass_tuft.glb');
+        if (realGrass && grassIslandMeshes.length > 0 && !extractedGrass) {
+          for (const gm of grassIslandMeshes) {
+            gm.mesh.geometry = realGrass.geometry;
+          }
+        }
+        const realDaisy = extractPocketMeshData('/models/v3_4/environment/plant_daisy.glb');
+        if (realDaisy && daisyIslandMeshes.length > 0 && !extractedDaisy) {
+          for (const dm of daisyIslandMeshes) {
+            dm.geometry = realDaisy.geometry;
+          }
+        }
+      } else if (tier === 'wildlife') {
+        if (!detailCrittersMounted) mountDetailCritters();
+        wildlifeMgr.hydrateAssets();
+      } else if (tier === 'ocean') {
+        waterVfxPool.hydratePools();
+        oceanLifeMgr.hydrateSurface();
+      } else if (tier === 'underwater') {
+        oceanLifeMgr.hydrateUnderwater();
+      }
+    },
     setControlKey: (code, isDown) => controlsLegend.setKeyState(code, isDown),
     setQualityPreset: (preset) => {
       curQualityPreset = preset;

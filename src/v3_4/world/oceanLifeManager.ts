@@ -112,6 +112,7 @@ function extractIndividualSurfboards(surfBoardRoot: THREE.Object3D | null): THRE
 
 export class OceanLifeManager {
   private scene: THREE.Scene;
+  private vfxPool: WaterVfxSpritesheetPool;
   private crafts: OceanCraft[] = [];
   private seaCreatures: SeaLifeCreature[] = [];
   private readonly vesselPosOut: THREE.Vector3[] = [];
@@ -119,11 +120,25 @@ export class OceanLifeManager {
   private buoys: Array<{ root: THREE.Object3D; phase: number }> = [];
   private boatBeacons: Array<{ red: THREE.Mesh; white: THREE.Mesh; phase: number }> = [];
   private underwaterProps: THREE.Object3D[] = [];
+  private surfaceBoatsHydrated = false;
+  private surfersHydrated = false;
+  private swimmersHydrated = false;
+  private buoysHydrated = false;
+  private gullsHydrated = false;
+  private underwaterHydrated = false;
   private nightMode = false;
   private clk = 0;
 
   constructor(scene: THREE.Scene, vfxPool: WaterVfxSpritesheetPool) {
     this.scene = scene;
+    this.vfxPool = vfxPool;
+    this.hydrateSurface();
+    this.hydrateUnderwater();
+  }
+
+  public hydrateSurface(): void {
+    const scene = this.scene;
+    const vfxPool = this.vfxPool;
     // 1. Boats & Ships cruising gently on wide outer sea lanes clear of islands & Island 5 waterfall
     const boatConfigs: Array<{
       url: string;
@@ -174,155 +189,185 @@ export class OceanLifeManager {
       },
     ];
 
-    for (const cfg of boatConfigs) {
-      const m = clonePocketScene(cfg.url);
-      if (!m) continue;
-      stripHarborLodAndCollider(m);
-      const root = new THREE.Group();
-      m.scale.setScalar(cfg.scale);
-      m.rotation.y = cfg.rotYModel;
-      root.add(m);
-      const wake = vfxPool.createAttachedLoopSheet('boatWake', cfg.wakeW, cfg.wakeL, 0.56, 26, true);
-      if (wake) {
-        wake.mesh.rotation.set(-Math.PI / 2, 0, Math.PI);
-        wake.mesh.position.set(0, 0.07, cfg.wakeZ);
-        root.add(wake.mesh);
+    if (!this.surfaceBoatsHydrated) {
+      let spawnedAnyBoat = false;
+      for (const cfg of boatConfigs) {
+        const m = clonePocketScene(cfg.url);
+        if (!m) continue;
+        spawnedAnyBoat = true;
+        stripHarborLodAndCollider(m);
+        const root = new THREE.Group();
+        m.scale.setScalar(cfg.scale);
+        m.rotation.y = cfg.rotYModel;
+        root.add(m);
+        const wake = vfxPool.createAttachedLoopSheet('boatWake', cfg.wakeW, cfg.wakeL, 0.56, 26, true);
+        if (wake) {
+          wake.mesh.rotation.set(-Math.PI / 2, 0, Math.PI);
+          wake.mesh.position.set(0, 0.07, cfg.wakeZ);
+          root.add(wake.mesh);
+        }
+
+        // Airplane-style navigation blinker lights for Moonlit Night Mode
+        const redBeacon = new THREE.Mesh(
+          new THREE.SphereGeometry(0.068, 8, 6),
+          new THREE.MeshBasicMaterial({ color: 0xff3b30, toneMapped: false })
+        );
+        redBeacon.position.set(-0.24, 0.56, 0.16);
+        redBeacon.visible = false;
+
+        const whiteBeacon = new THREE.Mesh(
+          new THREE.SphereGeometry(0.062, 8, 6),
+          new THREE.MeshBasicMaterial({ color: 0xfff8dc, toneMapped: false })
+        );
+        whiteBeacon.position.set(0.24, 0.64, -0.22);
+        whiteBeacon.visible = false;
+
+        root.add(redBeacon, whiteBeacon);
+        this.boatBeacons.push({ red: redBeacon, white: whiteBeacon, phase: this.boatBeacons.length * 0.62 });
+
+        scene.add(root);
+        this.crafts.push({
+          root,
+          curve: new THREE.CatmullRomCurve3(safeClearOfIslands(cfg.pts), true, 'centripetal'),
+          progress: Math.random(),
+          speed: cfg.speed,
+          baseY: OCEAN_Y + cfg.baseYOffset,
+          bobAmp: 0.055,
+          bobFreq: 1.65,
+          rollAmp: 0.05,
+          wake,
+        });
       }
-
-      // Airplane-style navigation blinker lights for Moonlit Night Mode
-      const redBeacon = new THREE.Mesh(
-        new THREE.SphereGeometry(0.068, 8, 6),
-        new THREE.MeshBasicMaterial({ color: 0xff3b30, toneMapped: false })
-      );
-      redBeacon.position.set(-0.24, 0.56, 0.16);
-      redBeacon.visible = false;
-
-      const whiteBeacon = new THREE.Mesh(
-        new THREE.SphereGeometry(0.062, 8, 6),
-        new THREE.MeshBasicMaterial({ color: 0xfff8dc, toneMapped: false })
-      );
-      whiteBeacon.position.set(0.24, 0.64, -0.22);
-      whiteBeacon.visible = false;
-
-      root.add(redBeacon, whiteBeacon);
-      this.boatBeacons.push({ red: redBeacon, white: whiteBeacon, phase: this.boatBeacons.length * 0.62 });
-
-      scene.add(root);
-      this.crafts.push({
-        root,
-        curve: new THREE.CatmullRomCurve3(safeClearOfIslands(cfg.pts), true, 'centripetal'),
-        progress: Math.random(),
-        speed: cfg.speed,
-        baseY: OCEAN_Y + cfg.baseYOffset,
-        bobAmp: 0.055,
-        bobFreq: 1.65,
-        rollAmp: 0.05,
-        wake,
-      });
+      if (spawnedAnyBoat) this.surfaceBoatsHydrated = true;
     }
 
     // 2. Animated Surfers (each riding one distinct extracted flat surfboard from surfboards.glb) & Swimmers
-    const surfBoardRoot = clonePocketScene('/models/v3_4/ocean/surfboards.glb');
-    const individualBoards = extractIndividualSurfboards(surfBoardRoot);
-    const surferLoops: Array<[Array<[number, number]>, number, number, number]> = [
-      [[[-11.0, -2.5], [-10.4, 5.8], [-4.8, 10.5], [-9.2, 1.5]], 0.036, 0.15, 0],
-      [[[11.4, -7.8], [13.0, -1.2], [11.6, 5.4], [9.8, -1.8]], 0.032, 0.62, 1],
-      [[[-3.5, -11.2], [3.8, -12.6], [8.5, -9.2], [1.2, -9.8]], 0.034, 0.42, 3],
-    ];
-    for (const [sPts, spd, startProg, boardIdx] of surferLoops) {
-      const surferGroup = new THREE.Group();
-      const srcBoard = individualBoards[boardIdx % Math.max(1, individualBoards.length)];
-      if (srcBoard) {
-        const boardMesh = srcBoard.clone();
-        boardMesh.position.set(0, 0.02, 0);
-        boardMesh.scale.setScalar(0.58);
-        surferGroup.add(boardMesh);
+    const surfBoardRoot = !this.surfersHydrated ? clonePocketScene('/models/v3_4/ocean/surfboards.glb') : null;
+    if (surfBoardRoot) {
+      this.surfersHydrated = true;
+      const individualBoards = extractIndividualSurfboards(surfBoardRoot);
+      const surferLoops: Array<[Array<[number, number]>, number, number, number]> = [
+        [[[-11.0, -2.5], [-10.4, 5.8], [-4.8, 10.5], [-9.2, 1.5]], 0.036, 0.15, 0],
+        [[[11.4, -7.8], [13.0, -1.2], [11.6, 5.4], [9.8, -1.8]], 0.032, 0.62, 1],
+        [[[-3.5, -11.2], [3.8, -12.6], [8.5, -9.2], [1.2, -9.8]], 0.034, 0.42, 3],
+      ];
+      for (const [sPts, spd, startProg, boardIdx] of surferLoops) {
+        const surferGroup = new THREE.Group();
+        const srcBoard = individualBoards[boardIdx % Math.max(1, individualBoards.length)];
+        if (srcBoard) {
+          const boardMesh = srcBoard.clone();
+          boardMesh.position.set(0, 0.02, 0);
+          boardMesh.scale.setScalar(0.58);
+          surferGroup.add(boardMesh);
+        }
+        const swimmerAnim = createPocketAnimatedInstance('/models/v3_4/ocean/ocean_swimmer.glb', 'Jump_Loop');
+        if (swimmerAnim) {
+          swimmerAnim.root.scale.setScalar(0.36);
+          swimmerAnim.root.position.set(0, 0.07, 0);
+          swimmerAnim.root.rotation.y = Math.PI * 0.25;
+          surferGroup.add(swimmerAnim.root);
+        }
+        const wake = vfxPool.createAttachedLoopSheet('boatWake', 0.68, 1.35, 0.50, 30, true);
+        if (wake) {
+          wake.mesh.rotation.set(-Math.PI / 2, 0, Math.PI);
+          wake.mesh.position.set(0, 0.06, -0.95);
+          surferGroup.add(wake.mesh);
+        }
+        if (srcBoard || swimmerAnim) {
+          surferGroup.visible = !this.nightMode;
+          scene.add(surferGroup);
+          this.crafts.push({
+            root: surferGroup,
+            curve: new THREE.CatmullRomCurve3(safeClearOfIslands(sPts), true, 'centripetal'),
+            progress: startProg,
+            speed: spd,
+            baseY: OCEAN_Y + 0.02,
+            bobAmp: 0.045,
+            bobFreq: 2.3,
+            rollAmp: 0.09,
+            wake,
+            mixerHandle: swimmerAnim,
+            isSurfer: true,
+          });
+        }
       }
-      const swimmerAnim = createPocketAnimatedInstance('/models/v3_4/ocean/ocean_swimmer.glb', 'Jump_Loop');
-      if (swimmerAnim) {
-        swimmerAnim.root.scale.setScalar(0.36);
-        swimmerAnim.root.position.set(0, 0.07, 0);
-        swimmerAnim.root.rotation.y = Math.PI * 0.25;
-        surferGroup.add(swimmerAnim.root);
-      }
-      const wake = vfxPool.createAttachedLoopSheet('boatWake', 0.68, 1.35, 0.50, 30, true);
-      if (wake) {
-        wake.mesh.rotation.set(-Math.PI / 2, 0, Math.PI);
-        wake.mesh.position.set(0, 0.06, -0.95);
-        surferGroup.add(wake.mesh);
-      }
-      if (srcBoard || swimmerAnim) {
-        scene.add(surferGroup);
+    }
+
+    if (!this.swimmersHydrated) {
+      const swimmerLoops: Array<[Array<[number, number]>, number, number]> = [
+        [[[7.4, 8.6], [3.6, 10.6], [-0.4, 9.6], [3.8, 8.2]], 0.022, 0.10],
+        [[[-1.5, 1.2], [2.4, 1.9], [4.2, -3.2], [-1.0, -4.2]], 0.020, 0.55],
+      ];
+      let spawnedSwimmers = false;
+      for (const [sPts, spd, startProg] of swimmerLoops) {
+        const anim = createPocketAnimatedInstance('/models/v3_4/ocean/ocean_swimmer.glb', 'Swim_Fwd_Loop');
+        if (!anim) continue;
+        spawnedSwimmers = true;
+        const g = new THREE.Group();
+        anim.root.scale.setScalar(0.35);
+        anim.root.rotation.x = Math.PI * 0.42;
+        anim.root.position.set(0, -0.05, 0);
+        g.add(anim.root);
+        const wake = vfxPool.createAttachedLoopSheet('boatWake', 0.55, 0.90, 0.42, 26, true);
+        if (wake) {
+          wake.mesh.rotation.set(-Math.PI / 2, 0, Math.PI);
+          wake.mesh.position.set(0, 0.10, -0.58);
+          g.add(wake.mesh);
+        }
+        scene.add(g);
         this.crafts.push({
-          root: surferGroup,
+          root: g,
           curve: new THREE.CatmullRomCurve3(safeClearOfIslands(sPts), true, 'centripetal'),
           progress: startProg,
           speed: spd,
-          baseY: OCEAN_Y + 0.02,
-          bobAmp: 0.045,
-          bobFreq: 2.3,
-          rollAmp: 0.09,
+          baseY: OCEAN_Y - 0.04,
+          bobAmp: 0.028,
+          bobFreq: 2.8,
+          rollAmp: 0.05,
           wake,
-          mixerHandle: swimmerAnim,
-          isSurfer: true,
+          mixerHandle: anim,
         });
       }
-    }
-
-    const swimmerLoops: Array<[Array<[number, number]>, number, number]> = [
-      [[[7.4, 8.6], [3.6, 10.6], [-0.4, 9.6], [3.8, 8.2]], 0.022, 0.10],
-      [[[-1.5, 1.2], [2.4, 1.9], [4.2, -3.2], [-1.0, -4.2]], 0.020, 0.55],
-    ];
-    for (const [sPts, spd, startProg] of swimmerLoops) {
-      const anim = createPocketAnimatedInstance('/models/v3_4/ocean/ocean_swimmer.glb', 'Swim_Fwd_Loop');
-      if (!anim) continue;
-      const g = new THREE.Group();
-      anim.root.scale.setScalar(0.35);
-      anim.root.rotation.x = Math.PI * 0.42;
-      anim.root.position.set(0, -0.05, 0);
-      g.add(anim.root);
-      const wake = vfxPool.createAttachedLoopSheet('boatWake', 0.55, 0.90, 0.42, 26, true);
-      if (wake) {
-        wake.mesh.rotation.set(-Math.PI / 2, 0, Math.PI);
-        wake.mesh.position.set(0, 0.10, -0.58);
-        g.add(wake.mesh);
-      }
-      scene.add(g);
-      this.crafts.push({
-        root: g,
-        curve: new THREE.CatmullRomCurve3(safeClearOfIslands(sPts), true, 'centripetal'),
-        progress: startProg,
-        speed: spd,
-        baseY: OCEAN_Y - 0.04,
-        bobAmp: 0.028,
-        bobFreq: 2.8,
-        rollAmp: 0.05,
-        wake,
-        mixerHandle: anim,
-      });
+      if (spawnedSwimmers) this.swimmersHydrated = true;
     }
 
     // 3. Harbor Marker Buoys & High Wheel-Soaring Seagulls
-    for (const [idx, [bx, bz]] of [[-9.8, 8.2], [11.2, 6.2]].entries()) {
-      const buoy = clonePocketScene('/models/v3_4/ocean/buoy.glb');
-      if (!buoy) continue;
-      buoy.scale.setScalar(0.28);
-      buoy.position.set(bx, OCEAN_Y - 0.05, bz);
-      scene.add(buoy);
-      this.buoys.push({ root: buoy, phase: idx * 1.9 });
+    if (!this.buoysHydrated) {
+      let spawnedBuoys = false;
+      for (const [idx, [bx, bz]] of [[-9.8, 8.2], [11.2, 6.2]].entries()) {
+        const buoy = clonePocketScene('/models/v3_4/ocean/buoy.glb');
+        if (!buoy) continue;
+        spawnedBuoys = true;
+        buoy.scale.setScalar(0.28);
+        buoy.position.set(bx, OCEAN_Y - 0.05, bz);
+        scene.add(buoy);
+        this.buoys.push({ root: buoy, phase: idx * 1.9 });
+      }
+      if (spawnedBuoys) this.buoysHydrated = true;
     }
 
-    for (const [idx, [cx, cz, rx, rz, y]] of [
-      [-2.0, -2.5, 9.5, 6.2, 9.6],
-      [3.5, 1.5, 7.8, 5.4, 10.4],
-      [-5.5, 3.0, 6.4, 4.8, 8.9],
-    ].entries()) {
-      const gull = clonePocketScene('/models/v3_4/ocean/seagull_flying.glb');
-      if (!gull) continue;
-      gull.scale.setScalar(0.45);
-      scene.add(gull);
-      this.seagulls.push({ root: gull, cx, cz, rx, rz, y, speed: 0.24 + idx * 0.05, phase: idx * 2.1 });
+    if (!this.gullsHydrated) {
+      let spawnedGulls = false;
+      for (const [idx, [cx, cz, rx, rz, y]] of [
+        [-2.0, -2.5, 9.5, 6.2, 9.6],
+        [3.5, 1.5, 7.8, 5.4, 10.4],
+        [-5.5, 3.0, 6.4, 4.8, 8.9],
+      ].entries()) {
+        const gull = clonePocketScene('/models/v3_4/ocean/seagull_flying.glb');
+        if (!gull) continue;
+        spawnedGulls = true;
+        gull.scale.setScalar(0.45);
+        scene.add(gull);
+        this.seagulls.push({ root: gull, cx, cz, rx, rz, y, speed: 0.24 + idx * 0.05, phase: idx * 2.1 });
+      }
+      if (spawnedGulls) this.gullsHydrated = true;
     }
+  }
+
+  public hydrateUnderwater(): void {
+    if (this.underwaterHydrated) return;
+    const scene = this.scene;
+    let spawnedAny = false;
 
     // 4. Real LowPolyUnderwaterPack Corals, Shipwreck, Kelp, Sea Turtles, Schooling Fish & Sharks beneath translucent Sea
     const reefPlacements: Array<[string, number, number, number, number, number]> = [
@@ -341,6 +386,7 @@ export class OceanLifeManager {
     for (const [url, ux, uy, uz, sc, ry] of reefPlacements) {
       const m = clonePocketScene(url);
       if (!m) continue;
+      spawnedAny = true;
       m.position.set(ux, uy, uz);
       m.scale.setScalar(sc);
       m.rotation.y = ry;
@@ -353,6 +399,7 @@ export class OceanLifeManager {
       const url = f % 2 === 0 ? '/models/v3_4/underwater/fish_clown.glb' : '/models/v3_4/underwater/fish_small.glb';
       const fm = clonePocketScene(url);
       if (!fm) continue;
+      spawnedAny = true;
       fm.scale.setScalar(0.85 + (f % 3) * 0.25);
       scene.add(fm);
       const ang = f * 1.45;
@@ -378,6 +425,7 @@ export class OceanLifeManager {
     for (let t = 0; t < 2; t++) {
       const tm = clonePocketScene('/models/v3_4/underwater/sea_turtle.glb');
       if (!tm) continue;
+      spawnedAny = true;
       tm.scale.setScalar(0.65);
       scene.add(tm);
       const pts = [0, 1, 2, 3].map((k) => {
@@ -398,6 +446,7 @@ export class OceanLifeManager {
     for (let j = 0; j < 4; j++) {
       const jm = clonePocketScene('/models/v3_4/underwater/jellyfish.glb');
       if (!jm) continue;
+      spawnedAny = true;
       jm.scale.setScalar(0.75);
       jm.position.set(-7 + j * 4.6, OCEAN_Y - 1.9, (j % 2 === 0 ? 5.2 : -5.6));
       scene.add(jm);
@@ -414,6 +463,7 @@ export class OceanLifeManager {
     for (let s = 0; s < 2; s++) {
       const sm = clonePocketScene('/models/v3_4/underwater/shark.glb');
       if (!sm) continue;
+      spawnedAny = true;
       sm.scale.setScalar(0.95);
       scene.add(sm);
       const pts = [0, 1, 2, 3, 4].map((k) => {
@@ -434,6 +484,7 @@ export class OceanLifeManager {
         phase: s * 2.5,
       });
     }
+    if (spawnedAny) this.underwaterHydrated = true;
   }
 
   public getCraftAndCreaturePositions(): readonly THREE.Vector3[] {

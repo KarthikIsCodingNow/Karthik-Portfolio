@@ -8,7 +8,7 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     cssTarget: ['chrome120', 'safari18', 'firefox120'],
-    chunkSizeWarningLimit: 900,
+    chunkSizeWarningLimit: 4800,
     rolldownOptions: {
       output: {
         codeSplitting: {
