@@ -2010,6 +2010,35 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         return;
       }
 
+      if (kind === 'slideDoodle') {
+        if (!req.file) {
+          res.status(400).json({ error: 'File upload is required.' });
+          return;
+        }
+        try {
+          const stored = await storeUploadedAsset(
+            'site',
+            req.file,
+            new Date().toISOString(),
+            IMAGE_FORMATS
+          );
+          const url = `/media/site/${encodeURIComponent(stored.safeFileName)}`;
+          await recordAuditEvent(db, {
+            userId: ownerId,
+            action: 'site_asset_v2_doodle_uploaded',
+            resourceType: 'site_customization',
+            resourceId: kind,
+            after: { kind, url },
+          });
+          res.status(201).json({ url, kind });
+        } catch (err) {
+          res.status(400).json({
+            error: err instanceof Error ? err.message : 'Slide PNG doodle upload failed.',
+          });
+        }
+        return;
+      }
+
       if (kind === 'skillLogo') {
         if (!req.file) {
           res.status(400).json({ error: 'File upload is required.' });

@@ -94,6 +94,26 @@ export interface SlideMetaConfig {
   bgColor?: string;
   accentColor?: string;
   element?: SlideVisualElement;
+  doodleUrl?: string;
+  doodleAsIcon?: boolean;
+  doodleX?: number;
+  doodleY?: number;
+  doodleScale?: number;
+  doodleRotation?: number;
+  doodleColor?: string;
+  doodleUseTint?: boolean;
+  doodleHueDeg?: number;
+  doodleOpacity?: number;
+  useHanddrawnArt?: boolean;
+  hideLabel?: boolean;
+  hideTitle?: boolean;
+  hideDescription?: boolean;
+  hideIcon?: boolean;
+  hideDecoration?: boolean;
+  hidePrimaryElement?: boolean;
+  hideSecondaryElement?: boolean;
+  extraCtaText?: string;
+  extraCtaUrl?: string;
 }
 
 export interface CustomSlideItem {
@@ -106,6 +126,15 @@ export interface CustomSlideItem {
   icon?: SlideIconId;
   bgColor?: string;
   element?: SlideVisualElement;
+}
+
+export interface ArchivedSlideRecord {
+  id: string;
+  deletedAt: string;
+  kind: 'builtin' | 'custom';
+  previousIndex?: number;
+  meta?: SlideMetaConfig;
+  customSlide?: CustomSlideItem;
 }
 
 export const DEFAULT_SLIDE_ORDER_V2: string[] = [
@@ -200,6 +229,7 @@ export interface SiteCustomizationConfigV2 {
     slideOrder: string[];
     customSlides: CustomSlideItem[];
     slideMeta: Record<string, SlideMetaConfig>;
+    archivedSlides?: ArchivedSlideRecord[];
     fullscreenSlides: boolean;
     slideFocusZoomPct: number;
     enableBackgroundSpheres: boolean;
@@ -208,7 +238,23 @@ export interface SiteCustomizationConfigV2 {
     spheresRenderStyle: SpheresRenderStyle;
     v2LoaderMode?: V2LoaderMode;
     loaderNumberPosition?: LoaderNumberPosition;
+    loaderNumberPlacement?: LoaderNumberPosition;
     loaderNumberFont?: LoaderNumberFont;
+    loaderShowLogoAnimation?: boolean;
+    loaderWaterBlurPx?: number;
+    loaderNumberSizePx?: number;
+    loaderNumberRotation?: number;
+    loaderNumberColor?: string;
+    loaderLogoScale?: number;
+    loaderLogoRotation?: number;
+    loaderLogoColor?: string;
+    loaderLogoX?: number;
+    loaderLogoY?: number;
+    useHanddrawnTheme?: boolean;
+    soundButtonStyle?: 'circled' | 'icon' | 'minimal';
+    soundButtonScale?: number;
+    soundButtonRotation?: number;
+    soundButtonColor?: string;
     v3SkinOverlay?: {
       hat: boolean;
       jacket: boolean;
@@ -362,6 +408,7 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     slideOrder: [...DEFAULT_SLIDE_ORDER_V2],
     customSlides: [],
     slideMeta: {},
+    archivedSlides: [],
     fullscreenSlides: false,
     slideFocusZoomPct: 74,
     enableBackgroundSpheres: true,
@@ -369,6 +416,22 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     spheresPhysicsMode: 'magnet',
     spheresRenderStyle: '3d',
     v2LoaderMode: 'liquid',
+    loaderNumberPlacement: 'bottom-right',
+    loaderShowLogoAnimation: true,
+    loaderWaterBlurPx: 1.8,
+    loaderNumberSizePx: 144,
+    loaderNumberRotation: 0,
+    loaderNumberColor: '',
+    loaderLogoScale: 1,
+    loaderLogoRotation: 0,
+    loaderLogoColor: '',
+    loaderLogoX: 50,
+    loaderLogoY: 48,
+    useHanddrawnTheme: true,
+    soundButtonStyle: 'circled',
+    soundButtonScale: 1,
+    soundButtonRotation: 0,
+    soundButtonColor: '',
     enableSandClockProgress: true,
     spheresCount: 16,
     spheresOpacity: 0.78,
@@ -499,6 +562,47 @@ const slideMetaItemSchema = z.object({
   bgColor: hexColorSchema.or(z.literal('')).optional(),
   accentColor: hexColorSchema.or(z.literal('')).optional(),
   element: slideElementSchema.optional(),
+  doodleUrl: safeAssetUrlSchema.optional(),
+  doodleAsIcon: z.boolean().optional(),
+  doodleX: z.number().min(-40).max(140).optional(),
+  doodleY: z.number().min(-40).max(140).optional(),
+  doodleScale: z.number().min(0.15).max(4).optional(),
+  doodleRotation: z.number().min(-180).max(180).optional(),
+  doodleColor: hexColorSchema.or(z.literal('')).optional(),
+  doodleUseTint: z.boolean().optional(),
+  doodleHueDeg: z.number().min(-180).max(180).optional(),
+  doodleOpacity: z.number().min(0.1).max(1).optional(),
+  useHanddrawnArt: z.boolean().optional(),
+  hideLabel: z.boolean().optional(),
+  hideTitle: z.boolean().optional(),
+  hideDescription: z.boolean().optional(),
+  hideIcon: z.boolean().optional(),
+  hideDecoration: z.boolean().optional(),
+  hidePrimaryElement: z.boolean().optional(),
+  hideSecondaryElement: z.boolean().optional(),
+  extraCtaText: z.string().trim().max(80).optional(),
+  extraCtaUrl: safeExternalUrlSchema.optional(),
+});
+
+const customSlideItemSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  label: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(80),
+  body: z.string().trim().max(800).default(''),
+  accentColor: hexColorSchema.default('#171717'),
+  linkUrl: safeExternalUrlSchema.default(''),
+  icon: slideIconSchema.optional(),
+  bgColor: hexColorSchema.or(z.literal('')).optional(),
+  element: slideElementSchema.optional(),
+});
+
+const archivedSlideRecordSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  deletedAt: z.string().trim().max(64),
+  kind: z.enum(['builtin', 'custom']),
+  previousIndex: z.number().int().min(0).max(32).optional(),
+  meta: slideMetaItemSchema.optional(),
+  customSlide: customSlideItemSchema.optional(),
 });
 
 export const customizationV2Schema = z.object({
@@ -634,23 +738,9 @@ export const customizationV2Schema = z.object({
       .min(2)
       .max(16)
       .default([...DEFAULT_SLIDE_ORDER_V2]),
-    customSlides: z
-      .array(
-        z.object({
-          id: z.string().trim().min(1).max(64),
-          label: z.string().trim().min(1).max(80),
-          title: z.string().trim().min(1).max(80),
-          body: z.string().trim().max(800).default(''),
-          accentColor: hexColorSchema.default('#171717'),
-          linkUrl: safeExternalUrlSchema.default(''),
-          icon: slideIconSchema.optional(),
-          bgColor: hexColorSchema.or(z.literal('')).optional(),
-          element: slideElementSchema.optional(),
-        })
-      )
-      .max(12)
-      .default([]),
+    customSlides: z.array(customSlideItemSchema).max(16).default([]),
     slideMeta: z.record(z.string().trim().min(1).max(64), slideMetaItemSchema).default({}),
+    archivedSlides: z.array(archivedSlideRecordSchema).max(40).default([]),
     fullscreenSlides: z.boolean().default(false),
     slideFocusZoomPct: z.number().min(55).max(100).default(74),
     enableBackgroundSpheres: z.boolean().default(true),
@@ -660,10 +750,28 @@ export const customizationV2Schema = z.object({
     v2LoaderMode: z.enum(['liquid', 'balls-3d', 'balls-2d']).default('liquid'),
     loaderNumberPosition: z
       .enum(['center', 'top-left', 'top-right', 'bottom-left', 'bottom-right', 'bottom-center'])
-      .default('center'),
+      .default('bottom-right'),
+    loaderNumberPlacement: z
+      .enum(['center', 'top-left', 'top-right', 'bottom-left', 'bottom-right', 'bottom-center'])
+      .default('bottom-right'),
     loaderNumberFont: z
       .enum(['helvetica', 'space-mono', 'jetbrains-mono', 'archivo-black', 'instrument-serif', 'plus-jakarta'])
       .default('helvetica'),
+    loaderShowLogoAnimation: z.boolean().default(true),
+    loaderWaterBlurPx: z.number().min(0).max(20).default(1.8),
+    loaderNumberSizePx: z.number().min(32).max(260).default(144),
+    loaderNumberRotation: z.number().min(-180).max(180).default(0),
+    loaderNumberColor: hexColorSchema.or(z.literal('')).optional().default(''),
+    loaderLogoScale: z.number().min(0.25).max(3).default(1),
+    loaderLogoRotation: z.number().min(-180).max(180).default(0),
+    loaderLogoColor: hexColorSchema.or(z.literal('')).optional().default(''),
+    loaderLogoX: z.number().min(5).max(95).default(50),
+    loaderLogoY: z.number().min(5).max(95).default(48),
+    useHanddrawnTheme: z.boolean().default(true),
+    soundButtonStyle: z.enum(['circled', 'icon', 'minimal']).default('circled'),
+    soundButtonScale: z.number().min(0.5).max(2.2).default(1),
+    soundButtonRotation: z.number().min(-180).max(180).default(0),
+    soundButtonColor: hexColorSchema.or(z.literal('')).optional().default(''),
     v3SkinOverlay: z
       .object({
         hat: z.boolean().default(true),

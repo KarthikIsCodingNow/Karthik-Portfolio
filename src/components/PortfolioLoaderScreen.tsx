@@ -25,7 +25,18 @@ export interface LoaderThemeColors {
   version?: 'v1' | 'v2' | 'v3';
   v2LoaderMode?: V2LoaderMode;
   loaderNumberPosition?: LoaderNumberPosition;
+  loaderNumberPlacement?: LoaderNumberPosition;
   loaderNumberFont?: LoaderNumberFont;
+  loaderShowLogoAnimation?: boolean;
+  loaderWaterBlurPx?: number;
+  loaderNumberSizePx?: number;
+  loaderNumberRotation?: number;
+  loaderNumberColor?: string;
+  loaderLogoScale?: number;
+  loaderLogoRotation?: number;
+  loaderLogoColor?: string;
+  loaderLogoX?: number;
+  loaderLogoY?: number;
 }
 
 export type LoaderVariant = 'bar' | 'ballpit';
@@ -63,7 +74,18 @@ export function readLoaderThemeCache(): LoaderThemeColors {
               ? parsed.v2LoaderMode
               : undefined,
           loaderNumberPosition: parsed.loaderNumberPosition,
+          loaderNumberPlacement: parsed.loaderNumberPlacement,
           loaderNumberFont: parsed.loaderNumberFont,
+          loaderShowLogoAnimation: parsed.loaderShowLogoAnimation,
+          loaderWaterBlurPx: parsed.loaderWaterBlurPx,
+          loaderNumberSizePx: parsed.loaderNumberSizePx,
+          loaderNumberRotation: parsed.loaderNumberRotation,
+          loaderNumberColor: parsed.loaderNumberColor,
+          loaderLogoScale: parsed.loaderLogoScale,
+          loaderLogoRotation: parsed.loaderLogoRotation,
+          loaderLogoColor: parsed.loaderLogoColor,
+          loaderLogoX: parsed.loaderLogoX,
+          loaderLogoY: parsed.loaderLogoY,
         };
       }
     }
@@ -745,10 +767,10 @@ const LiquidTankLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors
       }
       ctx.lineTo(width, height);
       ctx.closePath();
-      ctx.fillStyle = rgbaFromHex(secondaryLiquidHex, 0.34);
+      ctx.fillStyle = rgbaFromHex(secondaryLiquidHex, 0.48);
       ctx.fill();
 
-      // Main liquid volume
+      // Main vibrant liquid volume
       ctx.beginPath();
       ctx.moveTo(0, height);
       for (let i = 0; i < cols; i++) {
@@ -758,10 +780,10 @@ const LiquidTankLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors
       }
       ctx.lineTo(width, height);
       ctx.closePath();
-      const liqGrad = ctx.createLinearGradient(0, Math.max(0, baseLineY - 24), 0, height);
-      liqGrad.addColorStop(0, tintRgb([lr, lg, lb], 0.22));
-      liqGrad.addColorStop(0.35, `rgba(${lr}, ${lg}, ${lb}, 0.92)`);
-      liqGrad.addColorStop(1, shadeRgb([lr, lg, lb], 0.28));
+      const liqGrad = ctx.createLinearGradient(0, Math.max(0, baseLineY - 12), 0, height);
+      liqGrad.addColorStop(0, tintRgb([lr, lg, lb], 0.05));
+      liqGrad.addColorStop(0.45, `rgba(${lr}, ${lg}, ${lb}, 0.98)`);
+      liqGrad.addColorStop(1, shadeRgb([lr, lg, lb], 0.16));
       ctx.fillStyle = liqGrad;
       ctx.fill();
 
@@ -773,8 +795,8 @@ const LiquidTankLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = rgbaFromHex('#ffffff', 0.42);
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = rgbaFromHex('#ffffff', 0.56);
+      ctx.lineWidth = 2.6;
       ctx.stroke();
 
       ctx.restore();
@@ -808,24 +830,45 @@ const LiquidTankLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors
 interface PortfolioLoaderScreenProps {
   variant?: LoaderVariant;
   onFadeComplete?: () => void;
+  previewOverride?: {
+    palette: LoaderThemeColors;
+    pct?: number;
+    onMoveLogo?: (nextX: number, nextY: number) => void;
+  };
 }
 
 export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   variant,
   onFadeComplete,
+  previewOverride,
 }) => {
-  const [palette, setPalette] = useState<LoaderThemeColors>(() => readLoaderThemeCache());
-  const [pct, setPct] = useState(0);
-  const [displayPct, setDisplayPct] = useState(0);
+  const isAdminPreview = Boolean(previewOverride);
+  const [paletteState, setPalette] = useState<LoaderThemeColors>(() => readLoaderThemeCache());
+  const palette = previewOverride?.palette ?? paletteState;
+  const [pctState, setPct] = useState(0);
+  const pct = previewOverride?.pct ?? pctState;
+  const [displayPct, setDisplayPct] = useState(previewOverride?.pct ?? 0);
   const [ready, setReady] = useState(false);
   const [fadingOut, setFadingOut] = useState(false);
   const buoySpanRefA = useRef<HTMLSpanElement | null>(null);
   const buoySpanRefB = useRef<HTMLSpanElement | null>(null);
+  const loaderRootRef = useRef<HTMLDivElement | null>(null);
+  const logoDragRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    w: number;
+    h: number;
+  } | null>(null);
 
   const activeVariant: LoaderVariant =
     variant ?? (palette.version === 'v2' ? 'ballpit' : 'bar');
 
   useEffect(() => {
+    if (isAdminPreview) return;
     const onProgress = (e: Event) => {
       const detail = (
         e as CustomEvent<{
@@ -856,7 +899,7 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   }, []);
 
   useEffect(() => {
-    if (ready) return;
+    if (isAdminPreview || ready) return;
     const id = window.setInterval(() => {
       setPct((prev) => {
         if (prev >= 95) return prev;
@@ -869,6 +912,10 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
 
   const displayPctRef = useRef(0);
   useEffect(() => {
+    if (isAdminPreview) {
+      setDisplayPct(pct);
+      return;
+    }
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
@@ -891,7 +938,7 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   }, [pct]);
 
   useEffect(() => {
-    if (!ready || displayPct < 99.5) return;
+    if (isAdminPreview || !ready || displayPct < 99.5) return;
     const settleDelay = activeVariant === 'ballpit' ? 160 : 120;
     const t1 = window.setTimeout(() => setFadingOut(true), settleDelay);
     const t2 = window.setTimeout(() => onFadeComplete?.(), settleDelay + 360);
@@ -907,10 +954,20 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   latestFillRef.current = Math.max(0, Math.min(100, displayPct));
 
   useEffect(() => {
+    const showLogoAnim =
+      activeVariant === 'ballpit' && (palette.loaderShowLogoAnimation ?? true);
+    const resolvedPlacement =
+      palette.loaderNumberPlacement ?? (activeVariant === 'ballpit' ? 'bottom-right' : palette.loaderNumberPosition ?? 'center');
+    const isFlushCornerLogoLayout = showLogoAnim && resolvedPlacement !== 'center';
     const isFluidNumeral =
-      activeVariant === 'bar' ||
-      (activeVariant === 'ballpit' && (palette.v2LoaderMode ?? 'liquid') === 'liquid');
-    if (!isFluidNumeral) return;
+      !isFlushCornerLogoLayout &&
+      (activeVariant === 'bar' ||
+        (activeVariant === 'ballpit' && (palette.v2LoaderMode ?? 'liquid') === 'liquid'));
+    if (!isFluidNumeral) {
+      if (buoySpanRefA.current) buoySpanRefA.current.style.transform = '';
+      if (buoySpanRefB.current) buoySpanRefB.current.style.transform = '';
+      return;
+    }
 
     const vhInit = typeof window !== 'undefined' ? window.innerHeight || 800 : 800;
     const estH = Math.min(190, Math.max(76, vhInit * 0.18));
@@ -992,29 +1049,51 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   const v1FillInk = readableInkFor(palette.bg, palette.ink, '#ffffff');
 
   const loaderFontCss = resolveLoaderFontFamily(palette.loaderNumberFont);
-  const loaderFlex = resolveLoaderFlexAlignment(palette.loaderNumberPosition);
+  const resolvedPlacement: LoaderNumberPosition =
+    palette.loaderNumberPlacement ??
+    (activeVariant === 'ballpit' ? 'bottom-right' : palette.loaderNumberPosition ?? 'center');
+  const loaderFlex = resolveLoaderFlexAlignment(resolvedPlacement);
   const v2Mode: V2LoaderMode = palette.v2LoaderMode ?? 'liquid';
-  const v2TextInk = readableInkFor(
+  const showLogoAnim = palette.loaderShowLogoAnimation ?? true;
+  const waterBlurPx = palette.loaderWaterBlurPx ?? (showLogoAnim ? 1.8 : 0);
+  const numSizePx = palette.loaderNumberSizePx ?? 144;
+  const numRotation = palette.loaderNumberRotation ?? 0;
+  const logoScale = palette.loaderLogoScale ?? 1;
+  const logoRotation = palette.loaderLogoRotation ?? 0;
+  const logoX = palette.loaderLogoX ?? 50;
+  const logoY = palette.loaderLogoY ?? 48;
+  const liquidDominantBg =
     v2Mode === 'liquid' && clampedFillPct > 48
       ? (palette.spherePalette?.[0] || palette.accent)
-      : palette.bg,
-    palette.ink,
-    '#ffffff'
-  );
+      : palette.bg;
+  const v2TextInk =
+    palette.loaderNumberColor?.trim() ||
+    readableInkFor(liquidDominantBg, palette.ink, '#ffffff');
+  const centerSampleBg =
+    v2Mode === 'liquid' && clampedFillPct > 45
+      ? (palette.spherePalette?.[0] || palette.accent)
+      : palette.bg;
+  const isDarkCenter = relativeLuminance(centerSampleBg) < 0.42;
 
   if (activeVariant === 'ballpit') {
     const isFluidBuoyant = v2Mode === 'liquid';
+    const flushCorner = showLogoAnim && resolvedPlacement !== 'center';
     return (
       <div
+        ref={loaderRootRef}
         role="status"
         aria-live="polite"
         style={{
-          position: 'fixed',
+          position: isAdminPreview ? 'absolute' : 'fixed',
           inset: 0,
-          zIndex: 99999,
+          zIndex: isAdminPreview ? 20 : 99999,
           display: 'flex',
-          padding: isFluidBuoyant ? '0 clamp(24px, 5vw, 56px)' : 'clamp(24px, 5vw, 56px)',
-          alignItems: isFluidBuoyant ? 'flex-start' : loaderFlex.alignItems,
+          padding: flushCorner
+            ? '4px 8px 2px 12px'
+            : isFluidBuoyant
+              ? '0 clamp(24px, 5vw, 56px)'
+              : 'clamp(24px, 5vw, 56px)',
+          alignItems: flushCorner || !isFluidBuoyant ? loaderFlex.alignItems : 'flex-start',
           justifyContent: loaderFlex.justifyContent,
           background: palette.bg,
           color: v2TextInk,
@@ -1024,23 +1103,128 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
           transition: 'opacity 460ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms ease',
         }}
       >
-        {isFluidBuoyant ? (
-          <LiquidTankLoaderCanvas pct={pct} palette={palette} />
-        ) : (
-          <BallpitLoaderCanvas pct={pct} palette={palette} render2d={v2Mode === 'balls-2d'} />
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: '-16px',
+            filter: waterBlurPx > 0 ? `blur(${waterBlurPx}px)` : undefined,
+            transform: waterBlurPx > 0 ? 'scale(1.03)' : undefined,
+            pointerEvents: 'none',
+            transition: 'filter 180ms ease',
+          }}
+        >
+          {isFluidBuoyant ? (
+            <LiquidTankLoaderCanvas pct={pct} palette={palette} />
+          ) : (
+            <BallpitLoaderCanvas pct={pct} palette={palette} render2d={v2Mode === 'balls-2d'} />
+          )}
+        </div>
+
+        {/* Foreground Animated GK Stick-Figure Doodle */}
+        {showLogoAnim && (
+          <div
+            onPointerDown={(e) => {
+              if (!previewOverride?.onMoveLogo || !loaderRootRef.current) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const rect = loaderRootRef.current.getBoundingClientRect();
+              logoDragRef.current = {
+                active: true,
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                origX: logoX,
+                origY: logoY,
+                w: Math.max(120, rect.width),
+                h: Math.max(120, rect.height),
+              };
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore
+              }
+            }}
+            onPointerMove={(e) => {
+              const st = logoDragRef.current;
+              if (!st?.active || st.pointerId !== e.pointerId || !previewOverride?.onMoveLogo) return;
+              const nx = Math.max(5, Math.min(95, Number((st.origX + ((e.clientX - st.startX) / st.w) * 100).toFixed(1))));
+              const ny = Math.max(5, Math.min(95, Number((st.origY + ((e.clientY - st.startY) / st.h) * 100).toFixed(1))));
+              previewOverride.onMoveLogo(nx, ny);
+            }}
+            onPointerUp={(e) => {
+              if (logoDragRef.current?.pointerId === e.pointerId) logoDragRef.current = null;
+            }}
+            onPointerCancel={() => {
+              logoDragRef.current = null;
+            }}
+            style={{
+              position: 'absolute',
+              left: `${logoX}%`,
+              top: `${logoY}%`,
+              width: isAdminPreview ? 'clamp(120px, 28%, 220px)' : 'clamp(150px, 26vw, 290px)',
+              aspectRatio: '1 / 1',
+              transform: `translate(-50%, -50%) scale(${logoScale}) rotate(${logoRotation}deg)`,
+              zIndex: 4,
+              pointerEvents: previewOverride?.onMoveLogo ? 'auto' : 'none',
+              cursor: previewOverride?.onMoveLogo ? 'grab' : 'default',
+              outline: previewOverride?.onMoveLogo ? '1.5px dashed rgba(37, 99, 235, 0.72)' : 'none',
+              borderRadius: previewOverride?.onMoveLogo ? 12 : 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {palette.loaderLogoColor?.trim() ? (
+              <div
+                aria-label="Loading GK doodle animation"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  backgroundColor: palette.loaderLogoColor.trim(),
+                  WebkitMaskImage: 'url(/doodles/logo-animation.png)',
+                  maskImage: 'url(/doodles/logo-animation.png)',
+                  WebkitMaskSize: 'contain',
+                  maskSize: 'contain',
+                  WebkitMaskRepeat: 'no-repeat',
+                  maskRepeat: 'no-repeat',
+                  WebkitMaskPosition: 'center',
+                  maskPosition: 'center',
+                }}
+              />
+            ) : (
+              <img
+                src="/doodles/logo-animation.png"
+                alt="Loading animation"
+                draggable={false}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: isDarkCenter ? 'invert(1) contrast(1.08)' : undefined,
+                  transition: 'filter 220ms ease',
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
+          </div>
         )}
+
         <span
           ref={buoySpanRefA}
           style={{
             position: 'relative',
-            zIndex: 2,
+            zIndex: 3,
             display: 'inline-block',
-            transformOrigin: '50% 60%',
+            transformOrigin: '50% 50%',
             willChange: 'transform',
+            transform: flushCorner && numRotation !== 0 ? `rotate(${numRotation}deg)` : undefined,
             fontFamily: loaderFontCss,
-            fontSize: 'clamp(72px, 16vw, 180px)',
+            fontSize: flushCorner
+              ? `clamp(${Math.round(numSizePx * 0.66)}px, ${Math.max(9, Math.round(numSizePx * 0.11))}vw, ${numSizePx}px)`
+              : 'clamp(72px, 16vw, 180px)',
             fontWeight: 700,
-            lineHeight: 0.9,
+            lineHeight: flushCorner ? 0.72 : 0.9,
             letterSpacing: '-0.05em',
             fontVariantNumeric: 'tabular-nums',
             userSelect: 'none',

@@ -106,7 +106,18 @@ export const App: React.FC = () => {
             layout?: {
               v2LoaderMode?: V2LoaderMode;
               loaderNumberPosition?: LoaderNumberPosition;
+              loaderNumberPlacement?: LoaderNumberPosition;
               loaderNumberFont?: LoaderNumberFont;
+              loaderShowLogoAnimation?: boolean;
+              loaderWaterBlurPx?: number;
+              loaderNumberSizePx?: number;
+              loaderNumberRotation?: number;
+              loaderNumberColor?: string;
+              loaderLogoScale?: number;
+              loaderLogoRotation?: number;
+              loaderLogoColor?: string;
+              loaderLogoX?: number;
+              loaderLogoY?: number;
               spheresRenderStyle?: '2d' | '3d';
             };
           };
@@ -114,6 +125,7 @@ export const App: React.FC = () => {
         const nextVer: PortfolioVersion =
           json.activeVersion === 'v3' ? 'v3' : json.activeVersion === 'v2' ? 'v2' : 'v1';
         const commonLoaderPos = json.customizationV2?.layout?.loaderNumberPosition ?? 'center';
+        const commonLoaderPlacement = json.customizationV2?.layout?.loaderNumberPlacement ?? 'bottom-right';
         const commonLoaderFont = json.customizationV2?.layout?.loaderNumberFont ?? 'helvetica';
         if (nextVer === 'v2' && json.customizationV2?.colors?.bgColor) {
           const c = json.customizationV2.colors;
@@ -135,7 +147,18 @@ export const App: React.FC = () => {
             version: 'v2',
             v2LoaderMode,
             loaderNumberPosition: commonLoaderPos,
+            loaderNumberPlacement: commonLoaderPlacement,
             loaderNumberFont: commonLoaderFont,
+            loaderShowLogoAnimation: l?.loaderShowLogoAnimation ?? true,
+            loaderWaterBlurPx: l?.loaderWaterBlurPx ?? 1.8,
+            loaderNumberSizePx: l?.loaderNumberSizePx ?? 144,
+            loaderNumberRotation: l?.loaderNumberRotation ?? 0,
+            loaderNumberColor: l?.loaderNumberColor ?? '',
+            loaderLogoScale: l?.loaderLogoScale ?? 1,
+            loaderLogoRotation: l?.loaderLogoRotation ?? 0,
+            loaderLogoColor: l?.loaderLogoColor ?? '',
+            loaderLogoX: l?.loaderLogoX ?? 50,
+            loaderLogoY: l?.loaderLogoY ?? 48,
           });
         } else if (nextVer === 'v1' && json.customization?.primaryBg) {
           saveLoaderThemeCache({

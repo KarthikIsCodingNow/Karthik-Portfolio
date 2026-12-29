@@ -30,8 +30,8 @@ export function HammerCursorOverlay({
   onThrownAwayRef.current = onThrownAway;
   const [visible, setVisible] = useState(false);
   const [spriteUrls, setSpriteUrls] = useState<{ normal: string; bit16: string }>({
-    normal: '/bossfight/hammer_normal.png',
-    bit16: '/bossfight/hammer_16bit.png',
+    normal: '/doodles/hammer.png',
+    bit16: '/doodles/hammer.png',
   });
 
   const layerRef = useRef<HTMLDivElement | null>(null);
@@ -40,20 +40,17 @@ export function HammerCursorOverlay({
 
   useEffect(() => {
     let alive = true;
-    void Promise.all([
-      loadProcessedBossSprite('/bossfight/hammer_normal.png'),
-      loadProcessedBossSprite('/bossfight/hammer_16bit.png'),
-    ]).then(([normalSp, bitSp]) => {
+    void loadProcessedBossSprite('/doodles/hammer.png').then((doodleSp) => {
       if (!alive) return;
       const outlinedNormal = buildThemeOutlinedDataUrl(
-        normalSp,
+        doodleSp,
         outlineOuterColor,
         outlineInnerColor,
-        'hammer_normal'
+        'hammer_doodle'
       );
       setSpriteUrls({
         normal: outlinedNormal,
-        bit16: bitSp.dataUrl,
+        bit16: doodleSp.dataUrl,
       });
     });
     return () => {

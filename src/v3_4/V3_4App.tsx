@@ -257,6 +257,8 @@ export const V3_4App: React.FC = () => {
   const playerGroundedRef = useRef<boolean>(true);
   const touchDirRef = useRef({ x: 0, z: 0 });
   const touchFlyHeldRef = useRef(false);
+  const touchFlyPressedAtRef = useRef(0);
+  const touchFlyStartedAirborneRef = useRef(false);
   const pointerHeldRef = useRef(false);
   const pointerClientRef = useRef({ x: 0, y: 0 });
   const curtainDoneRef = useRef(false);
@@ -1064,10 +1066,14 @@ export const V3_4App: React.FC = () => {
       let rawZ = 0;
       const keys = keysRef.current;
       const spaceHoldThrust =
-        keys.has('Space') &&
-        (spaceStartedAirborneRef.current ||
-          (spacePressedAtRef.current > 0 && performance.now() - spacePressedAtRef.current >= 195));
-      const keyThrustHeld = !blocked && (spaceHoldThrust || touchFlyHeldRef.current);
+        (keys.has('Space') &&
+          (spaceStartedAirborneRef.current ||
+            (spacePressedAtRef.current > 0 && performance.now() - spacePressedAtRef.current >= 195))) ||
+        (touchFlyHeldRef.current &&
+          (touchFlyStartedAirborneRef.current ||
+            (touchFlyPressedAtRef.current > 0 &&
+              performance.now() - touchFlyPressedAtRef.current >= 165)));
+      const keyThrustHeld = !blocked && spaceHoldThrust;
 
       if (!blocked) {
         if (keys.has('KeyW') || keys.has('ArrowUp')) rawZ -= 1;
@@ -1597,7 +1603,14 @@ export const V3_4App: React.FC = () => {
   );
 
   return (
-    <div className={rootCls}>
+    <div
+      className={rootCls}
+      onContextMenu={(e) => {
+        if ((e.target as HTMLElement)?.closest('.v34-gba-controls, .rpg-viewport-canvas-wrap, canvas')) {
+          e.preventDefault();
+        }
+      }}
+    >
       <div ref={mountRef} className="rpg-canvas-mount" />
 
       {!curtainDone && (
@@ -1678,14 +1691,19 @@ export const V3_4App: React.FC = () => {
               <button
                 type="button"
                 className={`v34-click-here-morph${v3MorphReady ? ' morphed-in' : ''}`}
-                style={{ fontFamily: v3NumberFont }}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (v3MorphReady) enterWorld();
                 }}
+                aria-label="Enter the floating islands world"
                 tabIndex={v3MorphReady ? 0 : -1}
               >
-                click here
+                <img
+                  src="/doodles/click-here.png"
+                  alt="click here"
+                  draggable={false}
+                  className="v34-click-here-doodle"
+                />
               </button>
             </div>
           </div>
@@ -1715,7 +1733,26 @@ export const V3_4App: React.FC = () => {
           onChangeQualityPreset={(preset) => setSettings((s) => ({ ...s, qualityPreset: preset }))}
           onOpenSettings={() => setSettingsOpen(true)}
           onTouchFly={(holding) => {
-            touchFlyHeldRef.current = holding;
+            if (holding) {
+              if (!touchFlyHeldRef.current) {
+                touchFlyPressedAtRef.current = performance.now();
+                const wasAirborne = !playerGroundedRef.current;
+                touchFlyStartedAirborneRef.current = wasAirborne;
+                if (!wasAirborne) {
+                  if (sittingBenchIdRef.current) standUpFromBench();
+                  jumpSquatTimerRef.current = 0.16;
+                  if (simRef.current?.triggerSingleJump()) {
+                    soundEngine.playMenuClick();
+                    landAnimTimerRef.current = 0;
+                  }
+                }
+              }
+              touchFlyHeldRef.current = true;
+            } else {
+              touchFlyHeldRef.current = false;
+              touchFlyPressedAtRef.current = 0;
+              touchFlyStartedAirborneRef.current = false;
+            }
           }}
           onInteract={handleInteract}
           onTouchMove={(dx, dz) => {

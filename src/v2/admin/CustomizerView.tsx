@@ -14,8 +14,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   BUILTIN_SLIDE_BITMAP_ICONS,
+  DEFAULT_BUILTIN_SLIDE_DOODLES,
   DEFAULT_SLIDE_ORDER,
+  DOODLE_ASSET_CATALOG,
   resolveBuiltinSlideDefaults,
+  type ArchivedSlideRecord,
   type BuiltinSlideId,
   type CustomSlideItem,
   type SiteCustomizationConfig,
@@ -26,7 +29,9 @@ import {
   type ThemePresetId,
 } from '../shared/customization';
 import { PixelBitmapIcon } from '../components/PixelBitmapIcon';
+import { SlideDoodleLayer } from '../components/SlideDoodleLayer';
 import { SlideIconGlyph, SlidePresetDecoration } from '../components/SlideVisualDecoration';
+import { PortfolioLoaderScreen } from '../../components/PortfolioLoaderScreen';
 import { apiRequest } from '../lib/api';
 import {
   applyCustomizationTokens,
@@ -177,6 +182,8 @@ export function CustomizerView({
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
   const [previewIntro, setPreviewIntro] = useState(false);
+  const [previewLoader, setPreviewLoader] = useState(false);
+  const [previewLoaderPct, setPreviewLoaderPct] = useState(64);
   const [versions, setVersions] = useState<SavedVersionItem[]>([]);
 
   useEffect(() => {
@@ -354,18 +361,70 @@ export function CustomizerView({
     const current = [...(draft.layout.slideOrder || DEFAULT_SLIDE_ORDER)];
     if (current.length <= 2) return;
     const [removed] = current.splice(idx, 1);
+    if (!removed) return;
+    const customMatch = (draft.layout.customSlides ?? []).find((c) => c.id === removed);
+    const metaSnap = (draft.layout.slideMeta ?? {})[removed];
+    const slideKind: 'custom' | 'builtin' =
+      customMatch || removed.startsWith('custom-') ? 'custom' : 'builtin';
+    const nextArchive: ArchivedSlideRecord[] = [
+      {
+        id: removed,
+        deletedAt: new Date().toISOString(),
+        kind: slideKind,
+        previousIndex: idx,
+        ...(metaSnap ? { meta: metaSnap } : {}),
+        ...(customMatch ? { customSlide: customMatch } : {}),
+      },
+      ...(draft.layout.archivedSlides ?? []).filter((a) => a.id !== removed),
+    ].slice(0, 40);
     const nextCustomSlides = (draft.layout.customSlides ?? []).filter((c) => c.id !== removed);
+    if (editingSlideId === removed) setEditingSlideId(null);
     updateDraft({
       ...draft,
       layout: {
         ...draft.layout,
         slideOrder: current,
         customSlides: nextCustomSlides,
+        archivedSlides: nextArchive,
       },
     });
+    onFeedback(`Moved slide "${metaSnap?.label || customMatch?.label || removed}" to the Soft-Delete Archive Vault (recoverable anytime).`);
+  };
+
+  const restoreArchivedSlide = (record: ArchivedSlideRecord) => {
+    const current = [...(draft.layout.slideOrder || DEFAULT_SLIDE_ORDER)];
+    if (current.includes(record.id) || current.length >= 16) return;
+    const insertAt = Math.min(current.length, Math.max(0, record.previousIndex ?? current.length));
+    current.splice(insertAt, 0, record.id);
+    const nextCustomSlides = record.customSlide
+      ? [
+          ...(draft.layout.customSlides ?? []).filter((c) => c.id !== record.id),
+          record.customSlide,
+        ]
+      : draft.layout.customSlides ?? [];
+    const nextSlideMeta = record.meta
+      ? { ...(draft.layout.slideMeta ?? {}), [record.id]: record.meta }
+      : draft.layout.slideMeta ?? {};
+    const nextArchive = (draft.layout.archivedSlides ?? []).filter((a) => a.id !== record.id);
+    updateDraft({
+      ...draft,
+      layout: {
+        ...draft.layout,
+        slideOrder: current,
+        customSlides: nextCustomSlides,
+        slideMeta: nextSlideMeta,
+        archivedSlides: nextArchive,
+      },
+    });
+    onFeedback(`Restored slide "${record.meta?.label || record.customSlide?.label || record.id}" with all its elements.`);
   };
 
   const restoreBuiltinSlide = (sid: SlideId) => {
+    const archivedMatch = (draft.layout.archivedSlides ?? []).find((a) => a.id === sid);
+    if (archivedMatch) {
+      restoreArchivedSlide(archivedMatch);
+      return;
+    }
     const current = [...(draft.layout.slideOrder || DEFAULT_SLIDE_ORDER)];
     if (current.includes(sid) || current.length >= 16) return;
     updateDraft(setAtPath(draft, 'layout.slideOrder', [...current, sid]));
@@ -419,6 +478,7 @@ export function CustomizerView({
     const metaMatch = (draft.layout.slideMeta ?? {})[sid] ?? {};
     if (customMatch) {
       return {
+        ...metaMatch,
         label: metaMatch.label ?? customMatch.label,
         title: metaMatch.title ?? customMatch.title,
         description: metaMatch.description ?? customMatch.body,
@@ -430,7 +490,24 @@ export function CustomizerView({
     }
     const def = builtinDefaults[sid as BuiltinSlideId];
     if (def) {
+      const useHanddrawnTheme = draft.layout.useHanddrawnTheme ?? true;
+      const defDoodle = DEFAULT_BUILTIN_SLIDE_DOODLES[sid as BuiltinSlideId];
+      const useDefaultDoodle =
+        useHanddrawnTheme &&
+        metaMatch.useHanddrawnArt !== false &&
+        metaMatch.doodleUrl === undefined &&
+        Boolean(defDoodle);
       return {
+        ...metaMatch,
+        ...(useDefaultDoodle && defDoodle
+          ? {
+              doodleUrl: defDoodle.doodleUrl,
+              doodleX: metaMatch.doodleX ?? defDoodle.doodleX,
+              doodleY: metaMatch.doodleY ?? defDoodle.doodleY,
+              doodleScale: metaMatch.doodleScale ?? defDoodle.doodleScale,
+              doodleRotation: metaMatch.doodleRotation ?? defDoodle.doodleRotation,
+            }
+          : {}),
         label: metaMatch.label ?? def.label,
         title: metaMatch.title ?? def.title,
         description: metaMatch.description ?? def.description,
@@ -441,6 +518,37 @@ export function CustomizerView({
       };
     }
     return metaMatch;
+  };
+
+  const handleSlideDoodleUpload = async (sid: string, file: File) => {
+    try {
+      const fd = new FormData();
+      fd.set('kind', 'slideDoodle');
+      fd.set('file', file);
+      const resp = await apiRequest<{ url: string }>(
+        '/api/admin/v2/site-asset',
+        { method: 'POST', body: fd }
+      );
+      const currentMeta = getSlideMeta(sid);
+      updateSlideMeta(sid, {
+        doodleUrl: resp.url,
+        doodleAsIcon: currentMeta.doodleAsIcon ?? true,
+        doodleX: currentMeta.doodleX ?? 50,
+        doodleY: currentMeta.doodleY ?? 50,
+        doodleScale: currentMeta.doodleScale ?? 1,
+        doodleRotation: currentMeta.doodleRotation ?? 0,
+        doodleColor: currentMeta.doodleColor || draft.colors.inkColor,
+        doodleUseTint: currentMeta.doodleUseTint ?? false,
+      });
+      const idx = previewSlides.indexOf(sid);
+      if (idx >= 0) {
+        setPreviewIntro(false);
+        setPreviewSlideIdx(idx);
+      }
+      onFeedback('Slide PNG doodle uploaded! Drag it anywhere in the preview or adjust sliders below.');
+    } catch (err) {
+      onFeedback(err instanceof Error ? err.message : 'Slide PNG doodle upload failed', true);
+    }
   };
 
   const updateSlideMeta = (sid: string, patch: Partial<SlideMetaConfig>) => {
@@ -763,25 +871,61 @@ export function CustomizerView({
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  onClick={() => setPreviewIntro((prev) => !prev)}
+                  onClick={() => {
+                    setPreviewLoader((prev) => !prev);
+                    setPreviewIntro(false);
+                  }}
                   style={{
                     padding: '4px 9px',
                     borderRadius: '9999px',
                     border: '1px solid rgba(255,255,255,0.25)',
-                    background: previewIntro ? '#f59e0b' : 'transparent',
-                    color: previewIntro ? '#09090b' : '#f8fafc',
+                    background: previewLoader ? '#38bdf8' : 'transparent',
+                    color: previewLoader ? '#09090b' : '#f8fafc',
                     cursor: 'pointer',
                     font: 'inherit',
                     fontWeight: 700,
                   }}
                 >
-                  {previewIntro ? 'Hide Intro Tub' : 'Darkroom Intro'}
+                  {previewLoader ? 'Exit Loader' : 'Loader Preview'}
+                </button>
+                {previewLoader && (
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#e2e8f0', fontSize: '0.68rem', paddingInline: 4 }}>
+                    <span>{previewLoaderPct}%</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={previewLoaderPct}
+                      onChange={(e) => setPreviewLoaderPct(Number(e.target.value))}
+                      style={{ width: 68 }}
+                    />
+                  </label>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewLoader(false);
+                    setPreviewIntro((prev) => !prev);
+                  }}
+                  style={{
+                    padding: '4px 9px',
+                    borderRadius: '9999px',
+                    border: '1px solid rgba(255,255,255,0.25)',
+                    background: previewIntro && !previewLoader ? '#f59e0b' : 'transparent',
+                    color: previewIntro && !previewLoader ? '#09090b' : '#f8fafc',
+                    cursor: 'pointer',
+                    font: 'inherit',
+                    fontWeight: 700,
+                  }}
+                >
+                  {previewIntro && !previewLoader ? 'Hide Intro Tub' : 'Darkroom Intro'}
                 </button>
                 {previewSlides.map((sid, idx) => (
                   <button
                     key={sid}
                     type="button"
                     onClick={() => {
+                      setPreviewLoader(false);
                       setPreviewIntro(false);
                       setPreviewSlideIdx(idx);
                     }}
@@ -790,11 +934,11 @@ export function CustomizerView({
                       borderRadius: '9999px',
                       border: '1px solid rgba(255,255,255,0.2)',
                       background:
-                        !previewIntro && previewSlideIdx === idx
+                        !previewIntro && !previewLoader && previewSlideIdx === idx
                           ? '#ffffff'
                           : 'rgba(255,255,255,0.06)',
                       color:
-                        !previewIntro && previewSlideIdx === idx ? '#09090b' : '#e2e8f0',
+                        !previewIntro && !previewLoader && previewSlideIdx === idx ? '#09090b' : '#e2e8f0',
                       cursor: 'pointer',
                       font: 'inherit',
                       textTransform: 'uppercase',
@@ -815,23 +959,66 @@ export function CustomizerView({
                   position: 'relative',
                 }}
               >
-                <V2LiveHomePage
-                  previewProps={{
-                    data: {
-                      activeVersion: 'v2',
-                      profile: overviewData?.profile ?? null,
-                      cgpaHistory: overviewData?.cgpaHistory ?? [],
-                      certificates: overviewData?.certificates ?? [],
-                      projects: overviewData?.projects ?? [],
-                      customization: draft,
-                      customizationV2: draft,
-                      publicResume: null,
-                    },
-                    slideIndex: previewSlideIdx,
-                    showIntro: previewIntro,
-                    viewportSize: virtualSize,
-                  }}
-                />
+                {previewLoader ? (
+                  <PortfolioLoaderScreen
+                    variant="ballpit"
+                    previewOverride={{
+                      pct: previewLoaderPct,
+                      palette: {
+                        bg: draft.colors.bgColor,
+                        ink: draft.colors.inkColor,
+                        accent: draft.colors.accentColor,
+                        surface: draft.colors.surfaceColor,
+                        spherePalette: [
+                          draft.colors.ballPrimaryColor,
+                          draft.colors.ballSecondaryColor,
+                          draft.colors.ballAccentColor,
+                          draft.colors.accentColor,
+                        ].filter(Boolean),
+                        version: 'v2',
+                        v2LoaderMode: draft.layout.v2LoaderMode ?? 'liquid',
+                        loaderNumberPosition: draft.layout.loaderNumberPosition ?? 'center',
+                        loaderNumberPlacement: draft.layout.loaderNumberPlacement ?? 'bottom-right',
+                        loaderNumberFont: draft.layout.loaderNumberFont ?? 'helvetica',
+                        loaderShowLogoAnimation: draft.layout.loaderShowLogoAnimation ?? true,
+                        loaderWaterBlurPx: draft.layout.loaderWaterBlurPx ?? 4.5,
+                        loaderNumberSizePx: draft.layout.loaderNumberSizePx ?? 90,
+                        loaderNumberRotation: draft.layout.loaderNumberRotation ?? 0,
+                        loaderNumberColor: draft.layout.loaderNumberColor ?? '',
+                        loaderLogoScale: draft.layout.loaderLogoScale ?? 1,
+                        loaderLogoRotation: draft.layout.loaderLogoRotation ?? 0,
+                        loaderLogoColor: draft.layout.loaderLogoColor ?? '',
+                        loaderLogoX: draft.layout.loaderLogoX ?? 50,
+                        loaderLogoY: draft.layout.loaderLogoY ?? 48,
+                      },
+                      onMoveLogo: (nx, ny) =>
+                        updateDraft({
+                          ...draft,
+                          layout: { ...draft.layout, loaderLogoX: nx, loaderLogoY: ny },
+                        }),
+                    }}
+                  />
+                ) : (
+                  <V2LiveHomePage
+                    previewProps={{
+                      data: {
+                        activeVersion: 'v2',
+                        profile: overviewData?.profile ?? null,
+                        cgpaHistory: overviewData?.cgpaHistory ?? [],
+                        certificates: overviewData?.certificates ?? [],
+                        projects: overviewData?.projects ?? [],
+                        customization: draft,
+                        customizationV2: draft,
+                        publicResume: null,
+                      },
+                      slideIndex: previewSlideIdx,
+                      showIntro: previewIntro,
+                      viewportSize: virtualSize,
+                      editableDoodleSlideId: editingSlideId,
+                      onUpdateSlideDoodle: (sid, patch) => updateSlideMeta(sid, patch),
+                    }}
+                  />
+                )}
               </div>
             )}
           </AdminLivePreviewFrame>
@@ -1262,9 +1449,16 @@ export function CustomizerView({
                                   type="button"
                                   className={`square-icon-btn ${isEditing ? 'primary' : ''}`}
                                   style={{ width: 26, height: 26 }}
-                                  onClick={() => setEditingSlideId(isEditing ? null : sid)}
+                                  onClick={() => {
+                                    const nextId = isEditing ? null : sid;
+                                    setEditingSlideId(nextId);
+                                    if (nextId) {
+                                      setPreviewIntro(false);
+                                      setPreviewSlideIdx(idx);
+                                    }
+                                  }}
                                   aria-label="Edit slide appearance"
-                                  title="Edit slide title, description, icon, color & elements"
+                                  title="Edit slide title, description, PNG doodle, icon, color & elements"
                                 >
                                   <Pencil size={12} />
                                 </button>
@@ -1309,127 +1503,151 @@ export function CustomizerView({
                                   borderTop: '1px solid var(--gray5)',
                                   background: '#ffffff',
                                   display: 'grid',
-                                  gridTemplateColumns: '160px 1fr',
+                                  gridTemplateColumns: '190px 1fr',
                                   gap: '12px',
                                 }}
                               >
-                                {/* Live 1:1 Slide Card Mini-Replica matching HomePage */}
-                                <div
-                                  style={{
-                                    position: 'relative',
-                                    height: 112,
-                                    borderRadius: 6,
-                                    border: '1px solid var(--gray5)',
-                                    background: meta.bgColor || draft.colors.surfaceColor,
-                                    color: draft.colors.inkColor,
-                                    padding: '10px',
-                                    overflow: 'hidden',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    justifyContent: 'space-between',
-                                  }}
-                                >
-                                  {/* Only render SlidePresetDecoration if non-builtin or non-default element */}
-                                  {!(sid === 'experience' && meta.element === 'circle') && (
-                                    <SlidePresetDecoration
-                                      element={meta.element}
-                                      accentColor={meta.accentColor || draft.colors.accentColor}
-                                      compact
-                                    />
-                                  )}
-                                  {sid === 'experience' && meta.element === 'circle' && (
-                                    <div
-                                      aria-hidden="true"
-                                      style={{
-                                        position: 'absolute',
-                                        right: 12,
-                                        top: '50%',
-                                        transform: 'translateY(-50%)',
-                                        width: 48,
-                                        height: 48,
-                                        borderRadius: 9999,
-                                        background: meta.accentColor || draft.colors.ballPrimaryColor,
-                                        display: 'grid',
-                                        placeItems: 'center',
-                                        pointerEvents: 'none',
-                                      }}
-                                    >
-                                      <PixelBitmapIcon
-                                        src={BUILTIN_SLIDE_BITMAP_ICONS.experience!}
-                                        size={24}
-                                        color={draft.colors.inkColor}
-                                      />
-                                    </div>
-                                  )}
-                                  {sid === 'bio' && draft.layout.showPortrait && (
-                                    <div
-                                      aria-hidden="true"
-                                      style={{
-                                        position: 'absolute',
-                                        right: 10,
-                                        bottom: 8,
-                                        width: 44,
-                                        height: 44,
-                                        borderRadius: 9999,
-                                        background: meta.accentColor || draft.colors.accentColor,
-                                        overflow: 'hidden',
-                                        display: 'flex',
-                                        alignItems: 'flex-end',
-                                        justifyContent: 'center',
-                                      }}
-                                    >
-                                      {draft.assets.portraitUrl && (
-                                        <img
-                                          src={draft.assets.portraitUrl}
-                                          alt=""
-                                          style={{ width: '90%', height: '90%', objectFit: 'contain' }}
-                                        />
-                                      )}
-                                    </div>
-                                  )}
-                                  <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    {BUILTIN_SLIDE_BITMAP_ICONS[sid as BuiltinSlideId] ? (
-                                      sid !== 'experience' || meta.element !== 'circle' ? (
-                                        <PixelBitmapIcon
-                                          src={BUILTIN_SLIDE_BITMAP_ICONS[sid as BuiltinSlideId]!}
-                                          size={sid === 'academics' ? 28 : 20}
-                                          color={meta.accentColor || draft.colors.inkColor}
-                                        />
-                                      ) : null
-                                    ) : (
-                                      <SlideIconGlyph
-                                        icon={meta.icon}
-                                        size={14}
-                                        color={meta.accentColor || draft.colors.inkColor}
+                                {/* Live 1:1 Slide Card Mini-Replica with draggable PNG doodle */}
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                  <div
+                                    style={{
+                                      position: 'relative',
+                                      height: 120,
+                                      borderRadius: 6,
+                                      border: '1px solid var(--gray5)',
+                                      background: meta.bgColor || draft.colors.surfaceColor,
+                                      color: draft.colors.inkColor,
+                                      padding: '10px',
+                                      overflow: 'hidden',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      justifyContent: 'space-between',
+                                    }}
+                                  >
+                                    {!meta.hideDecoration && !(sid === 'experience' && meta.element === 'circle') && (
+                                      <SlidePresetDecoration
+                                        element={meta.element}
+                                        accentColor={meta.accentColor || draft.colors.accentColor}
+                                        compact
                                       />
                                     )}
-                                    <span className="mono" style={{ fontSize: '0.58rem', opacity: 0.72, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                      {meta.label || sid.toUpperCase()}
-                                    </span>
-                                  </div>
-                                  <div style={{ position: 'relative', zIndex: 2, maxWidth: sid === 'experience' || sid === 'bio' ? '64%' : '100%' }}>
-                                    <div
-                                      style={{
-                                        fontWeight: 600,
-                                        fontSize: '0.92rem',
-                                        color: meta.accentColor || draft.colors.inkColor,
-                                        lineHeight: 1.12,
-                                      }}
-                                    >
-                                      {meta.title || sid}
-                                    </div>
-                                    {meta.description && (
-                                      <div style={{ fontSize: '0.62rem', opacity: 0.78, marginTop: 2, lineHeight: 1.2 }}>
-                                        {meta.description.slice(0, 52)}
+                                    {!meta.hidePrimaryElement && sid === 'experience' && meta.element === 'circle' && (
+                                      <div
+                                        aria-hidden="true"
+                                        style={{
+                                          position: 'absolute',
+                                          right: 12,
+                                          top: '50%',
+                                          transform: 'translateY(-50%)',
+                                          width: 48,
+                                          height: 48,
+                                          borderRadius: 9999,
+                                          background: meta.accentColor || draft.colors.ballPrimaryColor,
+                                          display: 'grid',
+                                          placeItems: 'center',
+                                          pointerEvents: 'none',
+                                        }}
+                                      >
+                                        {!meta.hideIcon && !(meta.doodleUrl && meta.doodleAsIcon) && (
+                                          <PixelBitmapIcon
+                                            src={BUILTIN_SLIDE_BITMAP_ICONS.experience!}
+                                            size={24}
+                                            color={draft.colors.inkColor}
+                                          />
+                                        )}
                                       </div>
                                     )}
+                                    {!meta.hidePrimaryElement && sid === 'bio' && draft.layout.showPortrait && (
+                                      <div
+                                        aria-hidden="true"
+                                        style={{
+                                          position: 'absolute',
+                                          right: 10,
+                                          bottom: 8,
+                                          width: 44,
+                                          height: 44,
+                                          borderRadius: 9999,
+                                          background: meta.accentColor || draft.colors.accentColor,
+                                          overflow: 'hidden',
+                                          display: 'flex',
+                                          alignItems: 'flex-end',
+                                          justifyContent: 'center',
+                                        }}
+                                      >
+                                        {draft.assets.portraitUrl && (
+                                          <img
+                                            src={draft.assets.portraitUrl}
+                                            alt=""
+                                            style={{ width: '90%', height: '90%', objectFit: 'contain' }}
+                                          />
+                                        )}
+                                      </div>
+                                    )}
+                                    <SlideDoodleLayer
+                                      slideId={sid}
+                                      meta={meta}
+                                      baseSizePx={34}
+                                      editable={Boolean(meta.doodleUrl)}
+                                      onMove={(targetSid, nx, ny) =>
+                                        updateSlideMeta(targetSid, { doodleX: nx, doodleY: ny })
+                                      }
+                                      onTransform={(targetSid, patch) => updateSlideMeta(targetSid, patch)}
+                                    />
+                                    <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
+                                      {!meta.hideIcon && !(meta.doodleUrl && meta.doodleAsIcon) && (
+                                        BUILTIN_SLIDE_BITMAP_ICONS[sid as BuiltinSlideId] ? (
+                                          sid !== 'experience' || meta.element !== 'circle' ? (
+                                            <PixelBitmapIcon
+                                              src={BUILTIN_SLIDE_BITMAP_ICONS[sid as BuiltinSlideId]!}
+                                              size={sid === 'academics' ? 28 : 20}
+                                              color={meta.accentColor || draft.colors.inkColor}
+                                            />
+                                          ) : null
+                                        ) : (
+                                          <SlideIconGlyph
+                                            icon={meta.icon}
+                                            size={14}
+                                            color={meta.accentColor || draft.colors.inkColor}
+                                          />
+                                        )
+                                      )}
+                                      {!meta.hideLabel && (
+                                        <span className="mono" style={{ fontSize: '0.58rem', opacity: 0.72, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                          {meta.label || sid.toUpperCase()}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div style={{ position: 'relative', zIndex: 2, maxWidth: sid === 'experience' || sid === 'bio' ? '64%' : '100%' }}>
+                                      {!meta.hideTitle && (
+                                        <div
+                                          style={{
+                                            fontWeight: 600,
+                                            fontSize: '0.92rem',
+                                            color: meta.accentColor || draft.colors.inkColor,
+                                            lineHeight: 1.12,
+                                          }}
+                                        >
+                                          {meta.title || sid}
+                                        </div>
+                                      )}
+                                      {!meta.hideDescription && meta.description && (
+                                        <div style={{ fontSize: '0.62rem', opacity: 0.78, marginTop: 2, lineHeight: 1.2 }}>
+                                          {meta.description.slice(0, 52)}
+                                        </div>
+                                      )}
+                                    </div>
                                   </div>
+                                  {meta.doodleUrl && (
+                                    <span className="mono" style={{ fontSize: '0.6rem', color: 'var(--gray11)' }}>
+                                      Drag doodle in preview ({Math.round(meta.doodleX ?? 50)}%, {Math.round(meta.doodleY ?? 50)}%)
+                                    </span>
+                                  )}
                                 </div>
 
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                                   <input
                                     className="admin-input"
-                                    placeholder="Slide Title"
+                                    placeholder="Slide Title / Display Copy"
                                     value={meta.title ?? ''}
                                     onChange={(e) => updateSlideMeta(sid, { title: e.target.value })}
                                   />
@@ -1439,12 +1657,25 @@ export function CustomizerView({
                                     value={meta.label ?? ''}
                                     onChange={(e) => updateSlideMeta(sid, { label: e.target.value })}
                                   />
-                                  <input
+                                  <textarea
                                     className="admin-input"
-                                    style={{ gridColumn: '1 / -1' }}
-                                    placeholder="Slide Description..."
+                                    rows={2}
+                                    style={{ gridColumn: '1 / -1', resize: 'vertical' }}
+                                    placeholder={sid === 'bio' ? 'Bio lines (one per line)...' : 'Slide Description / Body Copy...'}
                                     value={meta.description ?? ''}
                                     onChange={(e) => updateSlideMeta(sid, { description: e.target.value })}
+                                  />
+                                  <input
+                                    className="admin-input"
+                                    placeholder="Extra Badge / Button Label"
+                                    value={meta.extraCtaText ?? ''}
+                                    onChange={(e) => updateSlideMeta(sid, { extraCtaText: e.target.value })}
+                                  />
+                                  <input
+                                    className="admin-input"
+                                    placeholder="Extra Button Link (https://...)"
+                                    value={meta.extraCtaUrl ?? ''}
+                                    onChange={(e) => updateSlideMeta(sid, { extraCtaUrl: e.target.value })}
                                   />
                                   <select
                                     className="admin-select"
@@ -1490,6 +1721,282 @@ export function CustomizerView({
                                     />
                                     <span className="mono" style={{ fontSize: '0.68rem' }}>Accent</span>
                                   </div>
+
+                                  {/* Custom Tablet PNG Doodle / Icon Controls */}
+                                  <div
+                                    style={{
+                                      gridColumn: '1 / -1',
+                                      padding: 10,
+                                      borderRadius: 8,
+                                      border: '1px dashed var(--gray7)',
+                                      background: 'var(--gray1)',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      gap: 8,
+                                    }}
+                                  >
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                      <span className="mono" style={{ fontSize: '0.66rem', fontWeight: 700 }}>
+                                        CUSTOM PNG DOODLE / SLIDE ICON
+                                      </span>
+                                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                        <label
+                                          className="mono-pill-btn"
+                                          style={{ cursor: 'pointer', fontSize: '0.68rem', padding: '4px 10px' }}
+                                        >
+                                          <input
+                                            type="file"
+                                            accept="image/png,image/webp,image/*"
+                                            style={{ display: 'none' }}
+                                            onChange={(e) => {
+                                              const f = e.target.files?.[0];
+                                              if (f) void handleSlideDoodleUpload(sid, f);
+                                              e.currentTarget.value = '';
+                                            }}
+                                          />
+                                          {meta.doodleUrl ? 'Replace PNG' : '+ Upload PNG'}
+                                        </label>
+                                        {meta.doodleUrl && (
+                                          <button
+                                            type="button"
+                                            className="mono-pill-btn"
+                                            style={{ fontSize: '0.68rem', padding: '4px 10px' }}
+                                            onClick={() =>
+                                              updateSlideMeta(sid, { doodleUrl: '', useHanddrawnArt: false })
+                                            }
+                                          >
+                                            Clear PNG
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {/* Built-in Extracted Hand-Drawn Doodles Library Picker */}
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                                      <span className="mono" style={{ fontSize: '0.6rem', color: 'var(--gray11)' }}>
+                                        HAND-DRAWN DOODLE GALLERY (CLICK TO APPLY TO THIS SLIDE):
+                                      </span>
+                                      <div
+                                        style={{
+                                          display: 'grid',
+                                          gridTemplateColumns: 'repeat(auto-fill, minmax(46px, 1fr))',
+                                          gap: 5,
+                                          maxHeight: 112,
+                                          overflowY: 'auto',
+                                          padding: 4,
+                                          borderRadius: 6,
+                                          border: '1px solid var(--gray4)',
+                                          background: '#ffffff',
+                                        }}
+                                      >
+                                        {DOODLE_ASSET_CATALOG.map((item) => {
+                                          const active = meta.doodleUrl === item.url;
+                                          return (
+                                            <button
+                                              key={item.id}
+                                              type="button"
+                                              title={item.label}
+                                              onClick={() =>
+                                                updateSlideMeta(sid, {
+                                                  doodleUrl: item.url,
+                                                  useHanddrawnArt: true,
+                                                  doodleX: meta.doodleX ?? 50,
+                                                  doodleY: meta.doodleY ?? 50,
+                                                  doodleScale: meta.doodleScale ?? 1.8,
+                                                })
+                                              }
+                                              style={{
+                                                height: 40,
+                                                padding: 3,
+                                                borderRadius: 6,
+                                                border: active ? '2px solid #2563eb' : '1px solid var(--gray4)',
+                                                background: active ? '#eff6ff' : '#f8fafc',
+                                                cursor: 'pointer',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                              }}
+                                            >
+                                              <img
+                                                src={item.url}
+                                                alt={item.label}
+                                                style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+                                              />
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+
+                                    {meta.doodleUrl && (
+                                      <>
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+                                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.74rem' }}>
+                                            <input
+                                              type="checkbox"
+                                              checked={Boolean(meta.doodleAsIcon)}
+                                              onChange={(e) => updateSlideMeta(sid, { doodleAsIcon: e.target.checked })}
+                                            />
+                                            <span>Use PNG as slide icon</span>
+                                          </label>
+                                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.74rem' }}>
+                                            <input
+                                              type="checkbox"
+                                              checked={Boolean(meta.doodleUseTint)}
+                                              onChange={(e) => updateSlideMeta(sid, { doodleUseTint: e.target.checked })}
+                                            />
+                                            <span>Solid Tint Color</span>
+                                          </label>
+                                          <div className="color-wheel-row">
+                                            <input
+                                              type="color"
+                                              className="folio-color-wheel"
+                                              title="Doodle PNG Color"
+                                              value={meta.doodleColor || draft.colors.inkColor}
+                                              onChange={(e) =>
+                                                updateSlideMeta(sid, { doodleColor: e.target.value, doodleUseTint: true })
+                                              }
+                                            />
+                                            <span className="mono" style={{ fontSize: '0.64rem' }}>PNG Tint</span>
+                                          </div>
+                                        </div>
+
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                                          <label className="mono" style={{ fontSize: '0.64rem', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                            <span>X Pos: {Math.round(meta.doodleX ?? 50)}%</span>
+                                            <input
+                                              type="range"
+                                              min={-20}
+                                              max={120}
+                                              step={1}
+                                              value={meta.doodleX ?? 50}
+                                              onChange={(e) => updateSlideMeta(sid, { doodleX: Number(e.target.value) })}
+                                            />
+                                          </label>
+                                          <label className="mono" style={{ fontSize: '0.64rem', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                            <span>Y Pos: {Math.round(meta.doodleY ?? 50)}%</span>
+                                            <input
+                                              type="range"
+                                              min={-20}
+                                              max={120}
+                                              step={1}
+                                              value={meta.doodleY ?? 50}
+                                              onChange={(e) => updateSlideMeta(sid, { doodleY: Number(e.target.value) })}
+                                            />
+                                          </label>
+                                          <label className="mono" style={{ fontSize: '0.64rem', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                            <span>Scale: {(meta.doodleScale ?? 1).toFixed(2)}x</span>
+                                            <input
+                                              type="range"
+                                              min={0.2}
+                                              max={3.5}
+                                              step={0.05}
+                                              value={meta.doodleScale ?? 1}
+                                              onChange={(e) => updateSlideMeta(sid, { doodleScale: Number(e.target.value) })}
+                                            />
+                                          </label>
+                                          <label className="mono" style={{ fontSize: '0.64rem', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                            <span>Rotate: {Math.round(meta.doodleRotation ?? 0)}°</span>
+                                            <input
+                                              type="range"
+                                              min={-180}
+                                              max={180}
+                                              step={2}
+                                              value={meta.doodleRotation ?? 0}
+                                              onChange={(e) => updateSlideMeta(sid, { doodleRotation: Number(e.target.value) })}
+                                            />
+                                          </label>
+                                          <label className="mono" style={{ fontSize: '0.64rem', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                            <span>Hue Shift: {Math.round(meta.doodleHueDeg ?? 0)}°</span>
+                                            <input
+                                              type="range"
+                                              min={-180}
+                                              max={180}
+                                              step={5}
+                                              value={meta.doodleHueDeg ?? 0}
+                                              onChange={(e) => updateSlideMeta(sid, { doodleHueDeg: Number(e.target.value) })}
+                                            />
+                                          </label>
+                                          <label className="mono" style={{ fontSize: '0.64rem', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                            <span>Opacity: {Math.round((meta.doodleOpacity ?? 1) * 100)}%</span>
+                                            <input
+                                              type="range"
+                                              min={0.1}
+                                              max={1}
+                                              step={0.05}
+                                              value={meta.doodleOpacity ?? 1}
+                                              onChange={(e) => updateSlideMeta(sid, { doodleOpacity: Number(e.target.value) })}
+                                            />
+                                          </label>
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+
+                                  {/* Per-Element Visibility Toggles */}
+                                  <div
+                                    style={{
+                                      gridColumn: '1 / -1',
+                                      padding: 10,
+                                      borderRadius: 8,
+                                      border: '1px solid var(--gray4)',
+                                      background: 'var(--gray1)',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      gap: 6,
+                                    }}
+                                  >
+                                    <span className="mono" style={{ fontSize: '0.64rem', fontWeight: 700 }}>
+                                      SLIDE ELEMENTS VISIBILITY (TOGGLE ANY ELEMENT ON / OFF)
+                                    </span>
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                      {(
+                                        [
+                                          { key: 'hideLabel', label: 'Floating Label' },
+                                          { key: 'hideTitle', label: sid === 'bio' ? 'Bio Headline' : 'Slide Title' },
+                                          { key: 'hideDescription', label: sid === 'manifesto' ? 'Manifesto Copy' : 'Description' },
+                                          { key: 'hideIcon', label: 'Slide Icon / PNG' },
+                                          { key: 'hideDecoration', label: 'Preset Deco' },
+                                          {
+                                            key: 'hidePrimaryElement',
+                                            label:
+                                              sid === 'bio'
+                                                ? 'Portrait Circle'
+                                                : sid === 'experience'
+                                                  ? 'Accent Circle'
+                                                  : sid === 'contact'
+                                                    ? 'Center Email'
+                                                    : sid === 'manifesto'
+                                                      ? 'Floating Pills'
+                                                      : 'Primary Graphic',
+                                          },
+                                          {
+                                            key: 'hideSecondaryElement',
+                                            label:
+                                              sid === 'bio'
+                                                ? 'Wanna Play Link'
+                                                : sid === 'contact'
+                                                  ? 'Corner Socials'
+                                                  : 'Secondary Element',
+                                          },
+                                        ] as const
+                                      ).map((el) => {
+                                        const hidden = Boolean(meta[el.key]);
+                                        return (
+                                          <button
+                                            key={el.key}
+                                            type="button"
+                                            className={`mono-pill-btn ${hidden ? '' : 'primary'}`}
+                                            style={{ fontSize: '0.66rem', padding: '4px 9px', opacity: hidden ? 0.65 : 1 }}
+                                            onClick={() => updateSlideMeta(sid, { [el.key]: !hidden })}
+                                          >
+                                            {hidden ? 'Hidden: ' : 'Shown: '}
+                                            {el.label}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
                                 </div>
                               </div>
                             )}
@@ -1497,21 +2004,64 @@ export function CustomizerView({
                         );
                       })}
 
-                      {/* Restore any removed built-in slides */}
-                      {DEFAULT_SLIDE_ORDER.some((sid) => !(draft.layout.slideOrder || []).includes(sid)) && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                          {DEFAULT_SLIDE_ORDER.filter(
-                            (sid) => !(draft.layout.slideOrder || []).includes(sid)
-                          ).map((sid) => (
-                            <button
-                              key={sid}
-                              type="button"
-                              className="mono-pill-btn"
-                              onClick={() => restoreBuiltinSlide(sid)}
-                            >
-                              + Restore {sid}
-                            </button>
-                          ))}
+                      {/* Soft-Deleted Slide Archive Vault + Built-in Restore */}
+                      {((draft.layout.archivedSlides?.length ?? 0) > 0 ||
+                        DEFAULT_SLIDE_ORDER.some((sid) => !(draft.layout.slideOrder || []).includes(sid))) && (
+                        <div
+                          style={{
+                            marginTop: 8,
+                            padding: 10,
+                            borderRadius: 8,
+                            border: '1px solid var(--gray5)',
+                            background: 'var(--gray1)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span className="mono" style={{ fontSize: '0.68rem', fontWeight: 700 }}>
+                              ARCHIVED SLIDES VAULT (NON-DESTRUCTIVE SOFT-DELETE BACKUP)
+                            </span>
+                            <span className="mono" style={{ fontSize: '0.64rem', color: 'var(--gray11)' }}>
+                              Never permanently erased
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {(draft.layout.archivedSlides ?? [])
+                              .filter((rec) => !(draft.layout.slideOrder || []).includes(rec.id))
+                              .map((rec) => (
+                                <button
+                                  key={`arch-${rec.id}`}
+                                  type="button"
+                                  className="mono-pill-btn"
+                                  title={`Deleted ${new Date(rec.deletedAt).toLocaleString()} — click to restore`}
+                                  onClick={() => restoreArchivedSlide(rec)}
+                                >
+                                  <RotateCcw size={11} />
+                                  <span>
+                                    Restore {rec.meta?.label || rec.customSlide?.label || rec.id}
+                                    {rec.customSlide ? ' (Custom)' : ''}
+                                    {rec.meta?.doodleUrl ? ' · PNG' : ''}
+                                  </span>
+                                </button>
+                              ))}
+                            {DEFAULT_SLIDE_ORDER.filter(
+                              (sid) =>
+                                !(draft.layout.slideOrder || []).includes(sid) &&
+                                !(draft.layout.archivedSlides ?? []).some((a) => a.id === sid)
+                            ).map((sid) => (
+                              <button
+                                key={sid}
+                                type="button"
+                                className="mono-pill-btn"
+                                onClick={() => restoreBuiltinSlide(sid)}
+                              >
+                                <RotateCcw size={11} />
+                                <span>Restore {sid}</span>
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       )}
 

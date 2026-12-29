@@ -15,6 +15,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   BUILTIN_SLIDE_BITMAP_ICONS,
+  DEFAULT_BUILTIN_SLIDE_DOODLES,
   DEFAULT_SLIDE_ORDER,
   resolveBuiltinSlideDefaults,
   type BuiltinSlideId,
@@ -22,14 +23,17 @@ import {
   type SlideId,
   type SlideMetaConfig,
 } from '../shared/customization';
+import { AnimatedLogoBadge } from '../../components/AnimatedLogoBadge';
 import { BackgroundSpheresCanvas } from '../components/BackgroundSpheresCanvas';
 import { LinkedInBrandIcon } from '../components/BrandIcons';
 import { HammerCursorOverlay } from '../components/HammerCursorOverlay';
+import { HeroNameSequence } from '../../components/HeroNameSequence';
 import { Minimap } from '../components/Minimap';
 import { OniBossBattle } from '../components/OniBossBattle';
 import { PixelBitmapIcon } from '../components/PixelBitmapIcon';
 import { PullStringSwitch } from '../components/PullStringSwitch';
 import { RotaryDialModal, type RotaryDialItem } from '../components/RotaryDialModal';
+import { SlideDoodleLayer } from '../components/SlideDoodleLayer';
 import { SlideIconGlyph, SlidePresetDecoration } from '../components/SlideVisualDecoration';
 import { Tub3DIntroCanvas } from '../components/Tub3DIntroCanvas';
 import { WeatherEffectsOverlay } from '../components/WeatherEffectsOverlay';
@@ -96,8 +100,21 @@ function ClipReveal({
   );
 }
 
+function isHexDark(hex?: string): boolean {
+  if (!hex) return false;
+  const clean = hex.trim().replace('#', '');
+  if (clean.length !== 3 && clean.length !== 6) return false;
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum < 0.44;
+}
+
 interface TurntableSlotProps {
   slotIndex: number;
+  slideId?: string;
   activeIndex: MotionValue<number>;
   stageScale: MotionValue<number>;
   turntableRadius: number;
@@ -110,6 +127,9 @@ interface TurntableSlotProps {
   slideMeta?: SlideMetaConfig;
   isFinale?: boolean;
   fullscreenAll?: boolean;
+  doodleEditable?: boolean;
+  onMoveDoodle?: (slideId: string, nextX: number, nextY: number) => void;
+  onTransformDoodle?: (slideId: string, patch: Partial<SlideMetaConfig>) => void;
   onFocusFrame?: (slotIndex: number) => void;
   onActivate?: () => void;
   slideMultiplier?: number;
@@ -118,6 +138,7 @@ interface TurntableSlotProps {
 
 function TurntableSlot({
   slotIndex,
+  slideId = '',
   activeIndex,
   stageScale,
   turntableRadius,
@@ -130,6 +151,9 @@ function TurntableSlot({
   slideMeta,
   isFinale = false,
   fullscreenAll = false,
+  doodleEditable = false,
+  onMoveDoodle,
+  onTransformDoodle,
   onFocusFrame,
   onActivate,
   slideMultiplier = 1,
@@ -189,6 +213,7 @@ function TurntableSlot({
     const delta = slotIndex - curr;
     return delta * 150 * slideMultiplier * compactRatio;
   });
+  const [slotHovered, setSlotHovered] = useState(false);
 
   const handleClick = () => {
     const curr = activeIndex.get();
@@ -202,6 +227,7 @@ function TurntableSlot({
   const metaRecord = slideMeta;
   const displayLabel = metaRecord?.label?.trim() || label;
   const resolvedSurfaceColor = metaRecord?.bgColor?.trim() || color;
+  const surfaceIsDark = resolvedSurfaceColor?.startsWith('#') ? isHexDark(resolvedSurfaceColor) : false;
   const finaleLabelOpacity = useTransform(activeIndex, (curr) => {
     if (!isFinale && !fullscreenAll) return 1;
     const dist = Math.abs(curr - slotIndex);
@@ -210,7 +236,7 @@ function TurntableSlot({
 
   const innerContent = (
     <>
-      {displayLabel && (
+      {displayLabel && !metaRecord?.hideLabel && (
         <motion.div
           className="folio-label"
           style={{ scale: inverseScale, top: labelTop, opacity: finaleLabelOpacity }}
@@ -225,18 +251,107 @@ function TurntableSlot({
         onFocus={() => onFocusFrame?.(slotIndex)}
         onMouseDown={(e) => e.preventDefault()}
       >
-        <SlidePresetDecoration
-          element={metaRecord?.element}
-          accentColor={metaRecord?.accentColor || 'var(--color-accent)'}
-        />
-        {metaRecord?.icon && metaRecord.icon !== 'none' && (
-          <div style={{ position: 'absolute', top: 32, left: 38, zIndex: 4, pointerEvents: 'none' }}>
-            <SlideIconGlyph
-              icon={metaRecord.icon}
-              size={34}
-              color={metaRecord.accentColor || 'var(--color-ink)'}
+        {!metaRecord?.hideDecoration && (
+          <SlidePresetDecoration
+            element={metaRecord?.element}
+            accentColor={metaRecord?.accentColor || 'var(--color-accent)'}
+          />
+        )}
+        {!metaRecord?.hideIcon &&
+          !(metaRecord?.doodleUrl && metaRecord?.doodleAsIcon) &&
+          metaRecord?.icon &&
+          metaRecord.icon !== 'none' && (
+            <div style={{ position: 'absolute', top: 32, left: 38, zIndex: 4, pointerEvents: 'none' }}>
+              <SlideIconGlyph
+                icon={metaRecord.icon}
+                size={34}
+                color={metaRecord.accentColor || 'var(--color-ink)'}
+              />
+            </div>
+          )}
+        {variant === 'slide' ? (
+          <motion.div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: doodleEditable ? 'auto' : 'none',
+              scale: dollyScale,
+              x: dollyX,
+              transformOrigin: 'center center',
+              zIndex: doodleEditable ? 25 : 6,
+            }}
+          >
+            <SlideDoodleLayer
+              slideId={slideId}
+              meta={metaRecord}
+              baseSizePx={Math.max(96, Math.round(cardWidth * 0.16))}
+              surfaceIsDark={surfaceIsDark}
+              editable={doodleEditable}
+              parentHovered={slotHovered}
+              onMove={onMoveDoodle}
+              onTransform={onTransformDoodle}
             />
-          </div>
+          </motion.div>
+        ) : (
+          <SlideDoodleLayer
+            slideId={slideId}
+            meta={metaRecord}
+            baseSizePx={Math.max(96, Math.round(cardWidth * 0.16))}
+            surfaceIsDark={surfaceIsDark}
+            editable={doodleEditable}
+            parentHovered={slotHovered}
+            onMove={onMoveDoodle}
+            onTransform={onTransformDoodle}
+          />
+        )}
+        {metaRecord?.extraCtaText?.trim() && (
+          metaRecord.extraCtaUrl?.trim() ? (
+            <a
+              href={metaRecord.extraCtaUrl.trim()}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'absolute',
+                right: 32,
+                bottom: 24,
+                zIndex: 8,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '7px 14px',
+                borderRadius: 999,
+                border: '1.5px solid var(--color-ink)',
+                background: metaRecord.accentColor || 'var(--color-accent)',
+                color: 'var(--color-ink)',
+                fontFamily: 'var(--font-mono)',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                textDecoration: 'none',
+              }}
+            >
+              <span>{metaRecord.extraCtaText.trim()}</span>
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </a>
+          ) : (
+            <span
+              style={{
+                position: 'absolute',
+                right: 32,
+                bottom: 24,
+                zIndex: 8,
+                padding: '6px 12px',
+                borderRadius: 999,
+                border: '1.5px solid var(--color-ink)',
+                background: 'var(--color-surface)',
+                color: 'var(--color-ink)',
+                fontFamily: 'var(--font-mono)',
+                fontSize: '0.8rem',
+              }}
+            >
+              {metaRecord.extraCtaText.trim()}
+            </span>
+          )
         )}
         {variant === 'slide' ? (
           <motion.div
@@ -273,6 +388,8 @@ function TurntableSlot({
           }}
           aria-label={label}
           onClick={handleClick}
+          onMouseEnter={() => setSlotHovered(true)}
+          onMouseLeave={() => setSlotHovered(false)}
           onFocus={() => onFocusFrame?.(slotIndex)}
           onMouseDown={(e) => e.preventDefault()}
         >
@@ -291,6 +408,8 @@ function TurntableSlot({
         className="folio-frame"
         data-variant={variant}
         style={{ width: cardWidth, height: cardHeight }}
+        onMouseEnter={() => setSlotHovered(true)}
+        onMouseLeave={() => setSlotHovered(false)}
         onClick={() => {
           const curr = activeIndex.get();
           if (Math.abs(curr - slotIndex) > 0.35) onFocusFrame?.(slotIndex);
@@ -431,6 +550,8 @@ export interface V2HomePreviewProps {
   embeddedBanner?: boolean;
   resetSignal?: number;
   useV3SlideOrder?: SlideId[];
+  editableDoodleSlideId?: string | null;
+  onUpdateSlideDoodle?: (slideId: string, patch: Partial<SlideMetaConfig>) => void;
   registerDismissStep?: (fn: (() => boolean) | null) => void;
   onCloseEmbedded?: () => void;
 }
@@ -475,7 +596,10 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     'top-right' | 'left-mid' | 'right-mid' | 'bottom-right' | 'top-left' | 'bottom-left'
   >('top-right');
   const [roamerVisible, setRoamerVisible] = useState(false);
-  const [roamerHammerUrl, setRoamerHammerUrl] = useState('/bossfight/hammer_16bit.png');
+  const [roamerHammerUrl, setRoamerHammerUrl] = useState('/doodles/hammer.png');
+  const [heroBioTextReady, setHeroBioTextReady] = useState(() =>
+    Boolean(previewProps?.embeddedBanner || previewProps?.showIntro === false)
+  );
   const [activeSlideId, setActiveSlideId] = useState<string>('bio');
   const [activeSlideIdxState, setActiveSlideIdxState] = useState(0);
   const [viewportDims, setViewportDims] = useState<{ width: number; height: number }>(() => ({
@@ -549,9 +673,10 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
   const totalFrames = slideOrder.length;
   const isPortraitVertical =
-    viewportDims.width <= 768 ||
-    (viewportDims.height > viewportDims.width &&
-      viewportDims.width / Math.max(1, viewportDims.height) < 0.85);
+    !isBannerEmbedded &&
+    (viewportDims.width <= 768 ||
+      (viewportDims.height > viewportDims.width &&
+        viewportDims.width / Math.max(1, viewportDims.height) < 0.85));
   const isCompactMobile = isPortraitVertical;
   const scrollPerStep = isCompactMobile ? 160 : SCROLL_PER_STEP;
   const rawTurntableRadius = customization.layout.turntableRadius || 2400;
@@ -942,7 +1067,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
   useEffect(() => {
     let alive = true;
-    void loadProcessedBossSprite('/bossfight/hammer_16bit.png').then((sp) => {
+    void loadProcessedBossSprite('/doodles/hammer.png').then((sp) => {
       if (!alive) return;
       setRoamerHammerUrl(sp.dataUrl);
     });
@@ -1590,7 +1715,18 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         customization.layout.v2LoaderMode ??
         (customization.layout.spheresRenderStyle === '2d' ? ('balls-2d' as const) : ('liquid' as const)),
       loaderNumberPosition: customization.layout.loaderNumberPosition ?? 'center',
+      loaderNumberPlacement: customization.layout.loaderNumberPlacement ?? 'bottom-right',
       loaderNumberFont: customization.layout.loaderNumberFont ?? 'helvetica',
+      loaderShowLogoAnimation: customization.layout.loaderShowLogoAnimation ?? true,
+      loaderWaterBlurPx: customization.layout.loaderWaterBlurPx ?? 4.5,
+      loaderNumberSizePx: customization.layout.loaderNumberSizePx ?? 90,
+      loaderNumberRotation: customization.layout.loaderNumberRotation ?? 0,
+      loaderNumberColor: customization.layout.loaderNumberColor ?? '',
+      loaderLogoScale: customization.layout.loaderLogoScale ?? 1,
+      loaderLogoRotation: customization.layout.loaderLogoRotation ?? 0,
+      loaderLogoColor: customization.layout.loaderLogoColor ?? '',
+      loaderLogoX: customization.layout.loaderLogoX ?? 50,
+      loaderLogoY: customization.layout.loaderLogoY ?? 48,
     };
     reportLoaderProgress({ pct: 38, label: 'PRELOADING STAGE & MEDIA', colors });
 
@@ -1632,6 +1768,28 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     };
   }, [isPreview, loading, data]);
 
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('portfolio:sound-doodle-config', {
+        detail: {
+          style:
+            customization.layout.useHanddrawnTheme === false
+              ? 'minimal'
+              : (customization.layout.soundButtonStyle ?? 'circled'),
+          scale: customization.layout.soundButtonScale ?? 1,
+          rotation: customization.layout.soundButtonRotation ?? 0,
+          color: customization.layout.soundButtonColor ?? '',
+        },
+      })
+    );
+  }, [
+    customization.layout.useHanddrawnTheme,
+    customization.layout.soundButtonStyle,
+    customization.layout.soundButtonScale,
+    customization.layout.soundButtonRotation,
+    customization.layout.soundButtonColor,
+  ]);
+
   const renderSlideById = (slideId: SlideId, slotIndex: number) => {
     const baseMeta = customization.layout.slideMeta?.[slideId];
     const v3Override = isBannerEmbedded
@@ -1640,8 +1798,28 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     const rawMeta = v3Override ? { ...(baseMeta ?? {}), ...v3Override } : baseMeta;
     const builtinDefaults = resolveBuiltinSlideDefaults(customization, profile?.institution);
     const builtinDef = builtinDefaults[slideId as BuiltinSlideId];
+    const useHanddrawnTheme = customization.layout.useHanddrawnTheme ?? true;
+    const defaultDoodle = DEFAULT_BUILTIN_SLIDE_DOODLES[slideId as BuiltinSlideId];
+    const handdrawnActive = useHanddrawnTheme && rawMeta?.useHanddrawnArt !== false;
+    const effectiveDoodleUrl =
+      rawMeta?.doodleUrl !== undefined
+        ? rawMeta.doodleUrl
+        : handdrawnActive && defaultDoodle
+          ? defaultDoodle.doodleUrl
+          : undefined;
+    const effectiveDoodle = effectiveDoodleUrl
+      ? {
+          doodleUrl: effectiveDoodleUrl,
+          doodleX: rawMeta?.doodleX ?? defaultDoodle?.doodleX ?? 50,
+          doodleY: rawMeta?.doodleY ?? defaultDoodle?.doodleY ?? 50,
+          doodleScale: rawMeta?.doodleScale ?? defaultDoodle?.doodleScale ?? 1,
+          doodleRotation: rawMeta?.doodleRotation ?? defaultDoodle?.doodleRotation ?? 0,
+        }
+      : {};
     const meta: SlideMetaConfig | undefined = builtinDef
       ? {
+          ...(rawMeta ?? {}),
+          ...effectiveDoodle,
           label: rawMeta?.label || builtinDef.label,
           title: rawMeta?.title || builtinDef.title,
           description: rawMeta?.description ?? builtinDef.description,
@@ -1661,11 +1839,25 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         }
       : rawMeta;
     const isFinaleSlide = slotIndex === totalFrames - 1;
+    const isDoodleEditable =
+      Boolean(previewProps?.onUpdateSlideDoodle) &&
+      previewProps?.editableDoodleSlideId === slideId &&
+      Boolean(meta?.doodleUrl);
+    const handleMoveDoodle = (sid: string, nextX: number, nextY: number) => {
+      previewProps?.onUpdateSlideDoodle?.(sid, { doodleX: nextX, doodleY: nextY });
+    };
+    const handleTransformDoodle = (sid: string, patch: Partial<SlideMetaConfig>) => {
+      previewProps?.onUpdateSlideDoodle?.(sid, patch);
+    };
+    const usingDoodleAsIcon = Boolean(meta?.doodleUrl && meta?.doodleAsIcon);
+    const usingHanddrawnCenterpiece =
+      Boolean(handdrawnActive && defaultDoodle?.replacesCenterpiece && meta?.doodleUrl);
 
     if (slideId.startsWith('custom-')) {
       const custom = customSlidesMap.get(slideId);
       if (!custom) return null;
       const mergedMeta: SlideMetaConfig = {
+        ...(meta ?? {}),
         label: meta?.label || custom.label,
         title: meta?.title || custom.title,
         description: meta?.description || custom.body,
@@ -1677,6 +1869,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       return (
         <TurntableSlot
           key={slideId}
+          slideId={slideId}
           slotIndex={slotIndex}
           activeIndex={activeIndex}
           stageScale={stageScale}
@@ -1688,6 +1881,9 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           slideMeta={mergedMeta}
           isFinale={isFinaleSlide}
           fullscreenAll={isNearFullscreen}
+          doodleEditable={isDoodleEditable}
+          onMoveDoodle={handleMoveDoodle}
+          onTransformDoodle={handleTransformDoodle}
           onFocusFrame={handleFocusFrame}
           onActivate={() =>
             setRotaryTarget({
@@ -1706,19 +1902,21 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           }
         >
           <div className="folio-main-sheet" style={{ flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start', gap: 18 }}>
-            <h3
-              style={{
-                margin: 0,
-                fontFamily: 'var(--font-display)',
-                fontSize: '5.5rem',
-                lineHeight: 0.98,
-                letterSpacing: '-0.03em',
-                color: mergedMeta.accentColor || custom.accentColor,
-              }}
-            >
-              {mergedMeta.title || custom.title}
-            </h3>
-            {(mergedMeta.description || custom.body) && (
+            {!mergedMeta.hideTitle && (
+              <h3
+                style={{
+                  margin: 0,
+                  fontFamily: 'var(--font-display)',
+                  fontSize: '5.5rem',
+                  lineHeight: 0.98,
+                  letterSpacing: '-0.03em',
+                  color: mergedMeta.accentColor || custom.accentColor,
+                }}
+              >
+                {mergedMeta.title || custom.title}
+              </h3>
+            )}
+            {!mergedMeta.hideDescription && (mergedMeta.description || custom.body) && (
               <p style={{ margin: 0, fontSize: '1.5rem', maxWidth: '48ch', color: 'var(--color-ink-muted)' }}>
                 {mergedMeta.description || custom.body}
               </p>
@@ -1735,10 +1933,18 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           customization.links.instagramUrl?.trim() ||
           '';
         const stickerTransform = `translate(${customization.assets.portraitOffsetX ?? 0}%, ${customization.assets.portraitOffsetY ?? 0}%) scale(${customization.assets.portraitScale ?? 1})`;
+        const effectiveBioLines =
+          meta?.description && meta.description.trim() && meta.description !== customization.copy.heroSubtitle
+            ? meta.description
+                .split(/\r?\n/)
+                .map((s) => s.trim())
+                .filter(Boolean)
+            : bioLines;
 
         return (
           <TurntableSlot
             key="bio"
+            slideId="bio"
             slotIndex={slotIndex}
             activeIndex={activeIndex}
             stageScale={stageScale}
@@ -1747,10 +1953,12 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             cardWidth={cardWidth}
             cardHeight={cardHeight}
             variant="main"
-            label={customization.copy.heroEyebrow}
+            label={meta?.label || customization.copy.heroEyebrow}
             slideMeta={meta}
             isFinale={isFinaleSlide}
             fullscreenAll={isNearFullscreen}
+            doodleEditable={isDoodleEditable}
+            onMoveDoodle={handleMoveDoodle}
             onFocusFrame={handleFocusFrame}
           >
             <motion.div
@@ -1766,7 +1974,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
               }}
               className="folio-main-sheet"
             >
-              {customization.layout.showPortrait && (
+              {customization.layout.showPortrait && !meta?.hidePrimaryElement && (
                 <motion.div
                   className="folio-bio-circle"
                   style={meta?.accentColor ? { background: meta.accentColor } : undefined}
@@ -1842,23 +2050,40 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                 </motion.div>
               )}
 
-              <h1
-                className="folio-bio-lines"
-                style={{ textAlign: customization.layout.heroTextAlign ?? 'left' }}
-              >
-                {bioLines.map((line, i) => (
-                  <ClipReveal
-                    key={line}
-                    delay={i * 0.08}
-                    variant={i % 2 === 1 ? 'offset' : undefined}
+              <div className="folio-bio-left-col" style={{ textAlign: customization.layout.heroTextAlign ?? 'left' }}>
+                <HeroNameSequence
+                  active={!enableLandingIntro || !introActive}
+                  immediate={Boolean(isBannerEmbedded || isPreview)}
+                  darkSurface={isHexDark(meta?.bgColor?.trim() || customization.colors.surfaceColor || '#ffffff')}
+                  onSequenceComplete={() => setHeroBioTextReady(true)}
+                />
+                {!meta?.hideTitle && (
+                  <motion.h1
+                    className="folio-bio-lines"
+                    initial={false}
+                    animate={{
+                      opacity: heroBioTextReady || isBannerEmbedded || isPreview ? 1 : 0,
+                      y: heroBioTextReady || isBannerEmbedded || isPreview ? 0 : 14,
+                    }}
+                    transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+                    style={{ textAlign: customization.layout.heroTextAlign ?? 'left' }}
                   >
-                    {line}
-                  </ClipReveal>
-                ))}
-              </h1>
+                    {effectiveBioLines.map((line, i) => (
+                      <ClipReveal
+                        key={line}
+                        delay={i * 0.08}
+                        variant={i % 2 === 1 ? 'offset' : undefined}
+                      >
+                        {line}
+                      </ClipReveal>
+                    ))}
+                  </motion.h1>
+                )}
+              </div>
 
               {!isBannerEmbedded &&
                 !isCompactMobile &&
+                !meta?.hideSecondaryElement &&
                 (typeof navigator === 'undefined' ||
                   !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) && (
                   <a
@@ -1914,6 +2139,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         return (
           <TurntableSlot
             key="experience"
+            slideId="experience"
             slotIndex={slotIndex}
             activeIndex={activeIndex}
             stageScale={stageScale}
@@ -1922,49 +2148,59 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             cardWidth={cardWidth}
             cardHeight={cardHeight}
             variant="slide"
-            label={`${customization.copy.practiceEyebrow} — ${customization.copy.practiceOrg}`}
+            label={meta?.label || `${customization.copy.practiceEyebrow} — ${customization.copy.practiceOrg}`}
             slideMeta={meta}
             isFinale={isFinaleSlide}
             fullscreenAll={isNearFullscreen}
+            doodleEditable={isDoodleEditable}
+            onMoveDoodle={handleMoveDoodle}
             onFocusFrame={handleFocusFrame}
             onActivate={() => openRotaryForSection('experience')}
             slideMultiplier={customization.layout.physicsCursorForce}
           >
             <div className="folio-slide-inner-row">
-              <h3
-                className="folio-dolly-title"
-                style={{ fontSize: 224, color: meta?.accentColor || 'var(--color-ink)' }}
-                aria-hidden="true"
-              >
-                {meta?.title || 'Lab'}
-              </h3>
-              {showExpCircle ? (
-                <div
-                  className="folio-orange-circle"
-                  style={{
-                    height: isCompactMobile ? 148 : 310,
-                    marginLeft: 0,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    background: expAccent,
-                  }}
+              {!meta?.hideTitle && (
+                <h3
+                  className="folio-dolly-title"
+                  style={{ fontSize: 224, color: meta?.accentColor || 'var(--color-ink)' }}
+                  aria-hidden="true"
                 >
-                  <PixelBitmapIcon
-                    src={BUILTIN_SLIDE_BITMAP_ICONS.experience || '/slide-icons/icon_experience_clock.png'}
-                    size={isCompactMobile ? 88 : 172}
-                    color={expIconColor}
-                  />
-                </div>
-              ) : (
-                <PixelBitmapIcon
-                  src={BUILTIN_SLIDE_BITMAP_ICONS.experience || '/slide-icons/icon_experience_clock.png'}
-                  size={isCompactMobile ? 112 : 172}
-                  color={expIconColor}
-                />
+                  {meta?.title || 'Lab'}
+                </h3>
+              )}
+              {!meta?.hidePrimaryElement && (
+                showExpCircle ? (
+                  <div
+                    className="folio-orange-circle"
+                    style={{
+                      height: isCompactMobile ? 148 : 310,
+                      marginLeft: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      background: expAccent,
+                    }}
+                  >
+                    {!meta?.hideIcon && !usingDoodleAsIcon && (
+                      <PixelBitmapIcon
+                        src={BUILTIN_SLIDE_BITMAP_ICONS.experience || '/slide-icons/icon_experience_clock.png'}
+                        size={isCompactMobile ? 88 : 172}
+                        color={expIconColor}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  !meta?.hideIcon && !usingDoodleAsIcon && (
+                    <PixelBitmapIcon
+                      src={BUILTIN_SLIDE_BITMAP_ICONS.experience || '/slide-icons/icon_experience_clock.png'}
+                      size={isCompactMobile ? 112 : 172}
+                      color={expIconColor}
+                    />
+                  )
+                )
               )}
             </div>
-            {meta?.description && (
+            {!meta?.hideDescription && meta?.description && (
               <p style={{ position: 'absolute', bottom: 42, fontSize: '1.25rem', color: 'var(--color-ink-muted)', margin: 0 }}>
                 {meta.description}
               </p>
@@ -1983,6 +2219,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         return (
           <TurntableSlot
             key="projects"
+            slideId="projects"
             slotIndex={slotIndex}
             activeIndex={activeIndex}
             stageScale={stageScale}
@@ -1991,29 +2228,38 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             cardWidth={cardWidth}
             cardHeight={cardHeight}
             variant="slide"
-            label={customization.copy.projectsEyebrow}
+            label={meta?.label || customization.copy.projectsEyebrow}
             slideMeta={meta}
             isFinale={isFinaleSlide}
             fullscreenAll={isNearFullscreen}
+            doodleEditable={isDoodleEditable}
+            onMoveDoodle={handleMoveDoodle}
+            onTransformDoodle={handleTransformDoodle}
             onFocusFrame={handleFocusFrame}
             onActivate={() => openRotaryForSection('projects')}
             slideMultiplier={customization.layout.physicsCursorForce}
           >
-            <div className="folio-slide-inner-row">
-              <PixelBitmapIcon
-                src="/slide-icons/icon_projects_tools.png"
-                size={isCompactMobile ? 112 : 188}
-                color={projIconColor}
-              />
-              <h3
-                className="folio-dolly-title"
-                style={{ fontSize: 184, color: meta?.accentColor || 'var(--color-ink)' }}
-                aria-hidden="true"
-              >
-                {meta?.title || 'Projects'}
-              </h3>
-            </div>
-            {meta?.description && (
+            {!usingHanddrawnCenterpiece && (
+              <div className="folio-slide-inner-row">
+                {!meta?.hideIcon && !usingDoodleAsIcon && (
+                  <PixelBitmapIcon
+                    src="/slide-icons/icon_projects_tools.png"
+                    size={isCompactMobile ? 112 : 188}
+                    color={projIconColor}
+                  />
+                )}
+                {!meta?.hideTitle && (
+                  <h3
+                    className="folio-dolly-title"
+                    style={{ fontSize: 184, color: meta?.accentColor || 'var(--color-ink)' }}
+                    aria-hidden="true"
+                  >
+                    {meta?.title || 'Projects'}
+                  </h3>
+                )}
+              </div>
+            )}
+            {!meta?.hideDescription && meta?.description && (
               <p style={{ position: 'absolute', bottom: 42, fontSize: '1.25rem', color: 'var(--color-ink-muted)', margin: 0 }}>
                 {meta.description}
               </p>
@@ -2032,6 +2278,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         return (
           <TurntableSlot
             key="academics"
+            slideId="academics"
             slotIndex={slotIndex}
             activeIndex={activeIndex}
             stageScale={stageScale}
@@ -2039,25 +2286,32 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             thetaStep={thetaStep}
             cardWidth={cardWidth}
             cardHeight={cardHeight}
-            label={`${customization.copy.academicsEyebrow} — ${profile?.institution || 'SRM University AP'}`}
+            label={meta?.label || `${customization.copy.academicsEyebrow} — ${profile?.institution || 'SRM University AP'}`}
             slideMeta={meta}
             isFinale={isFinaleSlide}
             fullscreenAll={isNearFullscreen}
+            doodleEditable={isDoodleEditable}
+            onMoveDoodle={handleMoveDoodle}
+            onTransformDoodle={handleTransformDoodle}
             onFocusFrame={handleFocusFrame}
             onActivate={() => openRotaryForSection('academics')}
           >
-            <div className="folio-contents" style={{ justifyContent: 'center', flexDirection: 'column', gap: 18 }}>
-              <PixelBitmapIcon
-                src="/slide-icons/icon_academics_book.png"
-                size={244}
-                color={acadIconColor}
-              />
-              {(meta?.title || meta?.description) && (
-                <p style={{ margin: 0, fontSize: '1.35rem', color: 'var(--color-ink-muted)' }}>
-                  {meta.title || meta.description}
-                </p>
-              )}
-            </div>
+            {!usingHanddrawnCenterpiece && (
+              <div className="folio-contents" style={{ justifyContent: 'center', flexDirection: 'column', gap: 18 }}>
+                {!meta?.hideIcon && !usingDoodleAsIcon && (
+                  <PixelBitmapIcon
+                    src="/slide-icons/icon_academics_book.png"
+                    size={244}
+                    color={acadIconColor}
+                  />
+                )}
+                {!meta?.hideDescription && !meta?.hideTitle && (meta?.title || meta?.description) && (
+                  <p style={{ margin: 0, fontSize: '1.35rem', color: 'var(--color-ink-muted)' }}>
+                    {meta.description || meta.title}
+                  </p>
+                )}
+              </div>
+            )}
           </TurntableSlot>
         );
       }
@@ -2072,6 +2326,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         return (
           <TurntableSlot
             key="credentials"
+            slideId="credentials"
             slotIndex={slotIndex}
             activeIndex={activeIndex}
             stageScale={stageScale}
@@ -2080,29 +2335,38 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             cardWidth={cardWidth}
             cardHeight={cardHeight}
             variant="slide"
-            label={customization.copy.credentialsEyebrow}
+            label={meta?.label || customization.copy.credentialsEyebrow}
             slideMeta={meta}
             isFinale={isFinaleSlide}
             fullscreenAll={isNearFullscreen}
+            doodleEditable={isDoodleEditable}
+            onMoveDoodle={handleMoveDoodle}
+            onTransformDoodle={handleTransformDoodle}
             onFocusFrame={handleFocusFrame}
             onActivate={() => openRotaryForSection('credentials')}
             slideMultiplier={customization.layout.physicsCursorForce}
           >
-            <div className="folio-slide-inner-row">
-              <PixelBitmapIcon
-                src="/slide-icons/icon_credentials_lock_key.png"
-                size={isCompactMobile ? 112 : 184}
-                color={credIconColor}
-              />
-              <h3
-                className="folio-dolly-title"
-                style={{ fontSize: 144, color: meta?.accentColor || 'var(--color-ink)' }}
-                aria-hidden="true"
-              >
-                {meta?.title || 'Credentials'}
-              </h3>
-            </div>
-            {meta?.description && (
+            {!usingHanddrawnCenterpiece && (
+              <div className="folio-slide-inner-row">
+                {!meta?.hideIcon && !usingDoodleAsIcon && (
+                  <PixelBitmapIcon
+                    src="/slide-icons/icon_credentials_lock_key.png"
+                    size={isCompactMobile ? 112 : 184}
+                    color={credIconColor}
+                  />
+                )}
+                {!meta?.hideTitle && (
+                  <h3
+                    className="folio-dolly-title"
+                    style={{ fontSize: 144, color: meta?.accentColor || 'var(--color-ink)' }}
+                    aria-hidden="true"
+                  >
+                    {meta?.title || 'Credentials'}
+                  </h3>
+                )}
+              </div>
+            )}
+            {!meta?.hideDescription && meta?.description && (
               <p style={{ position: 'absolute', bottom: 42, fontSize: '1.25rem', color: 'var(--color-ink-muted)', margin: 0 }}>
                 {meta.description}
               </p>
@@ -2121,6 +2385,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         return (
           <TurntableSlot
             key="resume"
+            slideId="resume"
             slotIndex={slotIndex}
             activeIndex={activeIndex}
             stageScale={stageScale}
@@ -2129,29 +2394,38 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             cardWidth={cardWidth}
             cardHeight={cardHeight}
             variant="slide"
-            label="Resume"
+            label={meta?.label || 'Resume'}
             slideMeta={meta}
             isFinale={isFinaleSlide}
             fullscreenAll={isNearFullscreen}
+            doodleEditable={isDoodleEditable}
+            onMoveDoodle={handleMoveDoodle}
+            onTransformDoodle={handleTransformDoodle}
             onFocusFrame={handleFocusFrame}
             onActivate={() => openRotaryForSection('resume')}
             slideMultiplier={customization.layout.physicsCursorForce}
           >
-            <div className="folio-slide-inner-row">
-              <PixelBitmapIcon
-                src="/slide-icons/icon_resume_paper.png"
-                size={isCompactMobile ? 116 : 196}
-                color={resIconColor}
-              />
-              <h3
-                className="folio-dolly-title"
-                style={{ fontSize: 205, color: meta?.accentColor || 'var(--color-red)' }}
-                aria-hidden="true"
-              >
-                {meta?.title || 'Resume'}
-              </h3>
-            </div>
-            {meta?.description && (
+            {!usingHanddrawnCenterpiece && (
+              <div className="folio-slide-inner-row">
+                {!meta?.hideIcon && !usingDoodleAsIcon && (
+                  <PixelBitmapIcon
+                    src="/slide-icons/icon_resume_paper.png"
+                    size={isCompactMobile ? 116 : 196}
+                    color={resIconColor}
+                  />
+                )}
+                {!meta?.hideTitle && (
+                  <h3
+                    className="folio-dolly-title"
+                    style={{ fontSize: 205, color: meta?.accentColor || 'var(--color-red)' }}
+                    aria-hidden="true"
+                  >
+                    {meta?.title || 'Resume'}
+                  </h3>
+                )}
+              </div>
+            )}
+            {!meta?.hideDescription && meta?.description && (
               <p style={{ position: 'absolute', bottom: 42, fontSize: '1.25rem', color: 'var(--color-ink-muted)', margin: 0 }}>
                 {meta.description}
               </p>
@@ -2170,6 +2444,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         return (
           <TurntableSlot
             key="contact"
+            slideId="contact"
             slotIndex={slotIndex}
             activeIndex={activeIndex}
             stageScale={stageScale}
@@ -2177,69 +2452,114 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             thetaStep={thetaStep}
             cardWidth={cardWidth}
             cardHeight={cardHeight}
-            label="Contact"
+            label={meta?.label || 'Contact'}
             slideMeta={meta}
             isFinale={isFinaleSlide}
             fullscreenAll={isNearFullscreen}
+            doodleEditable={isDoodleEditable}
+            onMoveDoodle={handleMoveDoodle}
+            onTransformDoodle={handleTransformDoodle}
             onFocusFrame={handleFocusFrame}
           >
             <div className="folio-contact-sheet">
-              <ContactCorner
-                label="GitHub"
-                icon={<PixelBitmapIcon src="/slide-icons/icon_contact_github.png" size={48} color={contactIconColor} />}
-                position="top-left"
-                href={customization.links.githubUrl}
-              />
-              <ContactCorner
-                label="LinkedIn"
-                icon={<LinkedInBrandIcon size={44} />}
-                position="top-right"
-                href={
-                  customization.links.linkedinUrl?.trim() ||
-                  'https://www.linkedin.com/in/karthikeya-ganugula/'
-                }
-              />
-              <ContactCorner
-                label="Instagram"
-                icon={<PixelBitmapIcon src="/slide-icons/icon_contact_instagram.png" size={48} color={contactIconColor} />}
-                position="bottom-left"
-                href={customization.links.instagramUrl}
-              />
-              <ContactCorner
-                label="LeetCode"
-                icon={<PixelBitmapIcon src="/slide-icons/icon_contact_leetcode.png" size={48} color={contactIconColor} />}
-                position="bottom-right"
-                href={customization.links.leetcodeUrl}
-              />
+              {!meta?.hideSecondaryElement && (
+                <>
+                  <ContactCorner
+                    label="GitHub"
+                    icon={
+                      handdrawnActive ? (
+                        <img src="/doodles/github.png" alt="" style={{ width: 64, height: 64, objectFit: 'contain' }} />
+                      ) : (
+                        <PixelBitmapIcon src="/slide-icons/icon_contact_github.png" size={48} color={contactIconColor} />
+                      )
+                    }
+                    position="top-left"
+                    href={customization.links.githubUrl}
+                  />
+                  <ContactCorner
+                    label="LinkedIn"
+                    icon={
+                      handdrawnActive ? (
+                        <img src="/doodles/linkedin.png" alt="" style={{ width: 58, height: 58, objectFit: 'contain' }} />
+                      ) : (
+                        <LinkedInBrandIcon size={44} />
+                      )
+                    }
+                    position="top-right"
+                    href={
+                      customization.links.linkedinUrl?.trim() ||
+                      'https://www.linkedin.com/in/karthikeya-ganugula/'
+                    }
+                  />
+                  <ContactCorner
+                    label="Instagram"
+                    icon={
+                      handdrawnActive ? (
+                        <img src="/doodles/instagram.png" alt="" style={{ width: 58, height: 58, objectFit: 'contain' }} />
+                      ) : (
+                        <PixelBitmapIcon src="/slide-icons/icon_contact_instagram.png" size={48} color={contactIconColor} />
+                      )
+                    }
+                    position="bottom-left"
+                    href={customization.links.instagramUrl}
+                  />
+                  <ContactCorner
+                    label="LeetCode"
+                    icon={
+                      handdrawnActive ? (
+                        <img src="/doodles/leetcode.png" alt="" style={{ width: 62, height: 62, objectFit: 'contain' }} />
+                      ) : (
+                        <PixelBitmapIcon src="/slide-icons/icon_contact_leetcode.png" size={48} color={contactIconColor} />
+                      )
+                    }
+                    position="bottom-right"
+                    href={customization.links.leetcodeUrl}
+                  />
+                </>
+              )}
 
-              <button
-                ref={emailBtnRef}
-                type="button"
-                onClick={() => void handleCopyEmail()}
-                onMouseEnter={() => setEmailHovered(true)}
-                onMouseLeave={() => setEmailHovered(false)}
-                onFocus={() => setEmailHovered(true)}
-                onBlur={() => setEmailHovered(false)}
-                className="folio-email-center-btn"
-                aria-label="Copy email"
-                style={{ color: contactIconColor }}
-              >
-                <div className="folio-email-stack" aria-hidden="true">
-                  <MotionConfig
-                    transition={{ type: 'spring', stiffness: 280, damping: 32 }}
-                  >
-                    <motion.span
-                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                      animate={{ y: copied || emailHovered ? -96 : 0, opacity: copied || emailHovered ? 0 : 1 }}
+              {!meta?.hidePrimaryElement && (
+                <button
+                  ref={emailBtnRef}
+                  type="button"
+                  onClick={() => void handleCopyEmail()}
+                  onMouseEnter={() => setEmailHovered(true)}
+                  onMouseLeave={() => setEmailHovered(false)}
+                  onFocus={() => setEmailHovered(true)}
+                  onBlur={() => setEmailHovered(false)}
+                  className="folio-email-center-btn"
+                  aria-label="Copy email"
+                  style={{ color: contactIconColor }}
+                >
+                  <div className="folio-email-stack" aria-hidden="true">
+                    <MotionConfig
+                      transition={{ type: 'spring', stiffness: 280, damping: 32 }}
                     >
-                      <PixelBitmapIcon src="/slide-icons/icon_contact_mail.png" size={56} color={contactIconColor} />
-                    </motion.span>
-                    <motion.p animate={{ y: copied ? 0 : emailHovered ? 0 : 96, opacity: copied || emailHovered ? 1 : 0 }}>
-                      {copied ? 'Copied' : 'Email'}
-                    </motion.p>
-                  </MotionConfig>
-                </div>
-              </button>
+                      <motion.span
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        animate={{ y: copied || emailHovered ? -96 : 0, opacity: copied || emailHovered ? 0 : 1 }}
+                      >
+                        {!meta?.hideIcon && !usingDoodleAsIcon && (
+                          handdrawnActive ? (
+                            <img src="/doodles/mail.png" alt="" style={{ width: 92, height: 64, objectFit: 'contain' }} />
+                          ) : (
+                            <PixelBitmapIcon src="/slide-icons/icon_contact_mail.png" size={56} color={contactIconColor} />
+                          )
+                        )}
+                      </motion.span>
+                      <motion.p animate={{ y: copied ? 0 : emailHovered ? 0 : 96, opacity: copied || emailHovered ? 1 : 0 }}>
+                        {copied ? 'Copied' : meta?.title || 'Email'}
+                      </motion.p>
+                    </MotionConfig>
+                  </div>
+                </button>
+              )}
+
+              {!meta?.hideDescription && meta?.description && (
+                <p style={{ position: 'absolute', bottom: 44, fontSize: '1.15rem', color: 'var(--color-ink-muted)', margin: 0 }}>
+                  {meta.description}
+                </p>
+              )}
 
               <div role="region" aria-live="polite" className="vh">
                 {copied ? <h2>Copied email to clipboard</h2> : null}
@@ -2256,6 +2576,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         return (
           <TurntableSlot
             key="manifesto"
+            slideId="manifesto"
             slotIndex={slotIndex}
             activeIndex={activeIndex}
             stageScale={stageScale}
@@ -2264,71 +2585,128 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             cardWidth={cardWidth}
             cardHeight={cardHeight}
             color="var(--color-accent)"
-            label="Manifesto"
+            label={meta?.label || 'Manifesto'}
             slideMeta={meta}
             isFinale={isFinaleSlide}
             fullscreenAll={isNearFullscreen}
+            doodleEditable={isDoodleEditable}
+            onMoveDoodle={handleMoveDoodle}
+            onTransformDoodle={handleTransformDoodle}
             onFocusFrame={handleFocusFrame}
           >
             <div className="folio-manifesto-sheet">
-              <p className="folio-manifesto-copy">
-                {(meta?.description ? [meta.description] : manifestoLines).map((line) => (
-                  <span key={line} style={{ display: 'block' }}>
-                    {line}
-                  </span>
-                ))}
-              </p>
+              {!meta?.hideTitle && meta?.title && meta.title !== 'Manifesto' && (
+                <div className="mono" style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 8, opacity: 0.72 }}>
+                  {meta.title}
+                </div>
+              )}
+              {!meta?.hideDescription && !usingHanddrawnCenterpiece && (
+                <p className="folio-manifesto-copy">
+                  {(meta?.description ? [meta.description] : manifestoLines).map((line) => (
+                    <span key={line} style={{ display: 'block' }}>
+                      {line}
+                    </span>
+                  ))}
+                </p>
+              )}
 
               {/* Floating Bobbing Contact Pills on Fullscreen Finale */}
-              <div className="finale-floating-grid">
-                <FinaleFloatItem
-                  label="GitHub"
-                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_github.png" size={26} color="currentColor" />}
-                  delaySec={0}
-                  href={customization.links.githubUrl || 'https://github.com'}
-                />
-                <FinaleFloatItem
-                  label="Instagram"
-                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_instagram.png" size={26} color="currentColor" />}
-                  delaySec={0.8}
-                  href={customization.links.instagramUrl || 'https://instagram.com'}
-                />
-                <FinaleFloatItem
-                  label="LeetCode"
-                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_leetcode.png" size={26} color="currentColor" />}
-                  delaySec={1.6}
-                  href={customization.links.leetcodeUrl || 'https://leetcode.com'}
-                />
-                <FinaleFloatItem
-                  label="Kaggle"
-                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_kaggle.png" size={26} color="currentColor" />}
-                  delaySec={2.1}
-                  href={
-                    customization.links.kaggleUrl?.trim() ||
-                    (customization.links.websiteUrl?.includes('kaggle')
-                      ? customization.links.websiteUrl
-                      : 'https://www.kaggle.com')
-                  }
-                />
-                <FinaleFloatItem
-                  label="LinkedIn"
-                  icon={<LinkedInBrandIcon size={24} />}
-                  delaySec={2.7}
-                  href={customization.links.linkedinUrl || 'https://linkedin.com'}
-                />
-                <FinaleFloatItem
-                  label="Gmail Draft"
-                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_mail.png" size={26} color="currentColor" />}
-                  delaySec={3.3}
-                  href={gmailDraftUrl}
-                />
-                <FinaleFloatItem
-                  label={phoneCopiedMsg ? 'Copied!' : profile?.phone || 'Phone'}
-                  icon={<PixelBitmapIcon src="/slide-icons/icon_contact_phone.png" size={26} color="currentColor" />}
-                  delaySec={4.0}
-                  onClick={() => void handlePhoneAction()}
-                />
-              </div>
+              {!meta?.hidePrimaryElement && (
+                <div
+                  className="finale-floating-grid"
+                  style={usingHanddrawnCenterpiece ? { marginTop: 'auto', marginBottom: 8 } : undefined}
+                >
+                  <FinaleFloatItem
+                    label="GitHub"
+                    icon={
+                      handdrawnActive ? (
+                        <img src="/doodles/github.png" alt="" style={{ width: 30, height: 30, objectFit: 'contain' }} />
+                      ) : (
+                        <PixelBitmapIcon src="/slide-icons/icon_contact_github.png" size={26} color="currentColor" />
+                      )
+                    }
+                    delaySec={0}
+                    href={customization.links.githubUrl || 'https://github.com'}
+                  />
+                  <FinaleFloatItem
+                    label="Instagram"
+                    icon={
+                      handdrawnActive ? (
+                        <img src="/doodles/instagram.png" alt="" style={{ width: 30, height: 30, objectFit: 'contain' }} />
+                      ) : (
+                        <PixelBitmapIcon src="/slide-icons/icon_contact_instagram.png" size={26} color="currentColor" />
+                      )
+                    }
+                    delaySec={0.8}
+                    href={customization.links.instagramUrl || 'https://instagram.com'}
+                  />
+                  <FinaleFloatItem
+                    label="LeetCode"
+                    icon={
+                      handdrawnActive ? (
+                        <img src="/doodles/leetcode.png" alt="" style={{ width: 30, height: 30, objectFit: 'contain' }} />
+                      ) : (
+                        <PixelBitmapIcon src="/slide-icons/icon_contact_leetcode.png" size={26} color="currentColor" />
+                      )
+                    }
+                    delaySec={1.6}
+                    href={customization.links.leetcodeUrl || 'https://leetcode.com'}
+                  />
+                  <FinaleFloatItem
+                    label="Kaggle"
+                    icon={
+                      handdrawnActive ? (
+                        <img src="/doodles/kaggle.png" alt="" style={{ width: 42, height: 30, objectFit: 'contain' }} />
+                      ) : (
+                        <PixelBitmapIcon src="/slide-icons/icon_contact_kaggle.png" size={26} color="currentColor" />
+                      )
+                    }
+                    delaySec={2.1}
+                    href={
+                      customization.links.kaggleUrl?.trim() ||
+                      (customization.links.websiteUrl?.includes('kaggle')
+                        ? customization.links.websiteUrl
+                        : 'https://www.kaggle.com')
+                    }
+                  />
+                  <FinaleFloatItem
+                    label="LinkedIn"
+                    icon={
+                      handdrawnActive ? (
+                        <img src="/doodles/linkedin.png" alt="" style={{ width: 30, height: 30, objectFit: 'contain' }} />
+                      ) : (
+                        <LinkedInBrandIcon size={24} />
+                      )
+                    }
+                    delaySec={2.7}
+                    href={customization.links.linkedinUrl || 'https://linkedin.com'}
+                  />
+                  <FinaleFloatItem
+                    label="Gmail Draft"
+                    icon={
+                      handdrawnActive ? (
+                        <img src="/doodles/mail.png" alt="" style={{ width: 38, height: 28, objectFit: 'contain' }} />
+                      ) : (
+                        <PixelBitmapIcon src="/slide-icons/icon_contact_mail.png" size={26} color="currentColor" />
+                      )
+                    }
+                    delaySec={3.3}
+                    href={gmailDraftUrl}
+                  />
+                  <FinaleFloatItem
+                    label={phoneCopiedMsg ? 'Copied!' : profile?.phone || 'Phone'}
+                    icon={
+                      handdrawnActive ? (
+                        <img src="/doodles/phone.png" alt="" style={{ width: 30, height: 30, objectFit: 'contain' }} />
+                      ) : (
+                        <PixelBitmapIcon src="/slide-icons/icon_contact_phone.png" size={26} color="currentColor" />
+                      )
+                    }
+                    delaySec={4.0}
+                    onClick={() => void handlePhoneAction()}
+                  />
+                </div>
+              )}
 
               {phoneCopiedMsg && (
                 <div
@@ -2479,7 +2857,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       ref={rootRef}
       data-sheet="index"
       data-cancel-animation={cancelAnimation}
-      className="folio-root"
+      className={isBannerEmbedded ? 'folio-root v34-banner-embedded-root' : 'folio-root'}
       style={embeddedScopeStyle}
       onPointerDown={(e) => {
         if (e.pointerType === 'touch') {
@@ -2716,6 +3094,29 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           </motion.div>
         )}
       </AnimatePresence>
+
+      {!isBannerEmbedded && (!enableLandingIntro || !introActive) && (
+        <button
+          type="button"
+          className="v2-top-left-logo-btn"
+          aria-label="Scroll to top hero slide"
+          title="Karthikeya Ganugula"
+          onClick={() => {
+            if (isPreview) {
+              handleFocusFrame(0);
+              return;
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        >
+          <AnimatedLogoBadge
+            tubLogoUrl={customization.assets.tubLogoUrl || ''}
+            tubLogoText={customization.copy.tubLogoText || 'GK.'}
+            darkSurface={isHexDark(customization.colors.bgColor)}
+            sizePx={50}
+          />
+        </button>
+      )}
 
       {!isBannerEmbedded && customization.layout.showAvailabilityBadge && (!enableLandingIntro || !introActive) && (
         <Minimap

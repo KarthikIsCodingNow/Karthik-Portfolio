@@ -50,17 +50,17 @@ export const OCEAN_Y = -3.65;
 
 export const POND_ISLAND4_LOCAL = {
   islandId: 'island_04_education',
-  x: 1.60,
+  x: 0.46,
   y: 0.01,
-  z: 1.08,
+  z: 1.72,
   radius: 0.86,
 } as const;
 
 export const NEST_ISLAND4_LOCAL = {
   islandId: 'island_04_education',
-  x: 0.46,
-  y: 0.02,
-  z: 1.72,
+  x: 1.62,
+  y: 0.01,
+  z: 1.15,
 } as const;
 
 export const WATERFALL_ISLAND5_LOCAL = {

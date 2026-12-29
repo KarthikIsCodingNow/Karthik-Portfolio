@@ -40,7 +40,6 @@ import { PressurePlateSystem } from './pressurePlates';
 import type { IslandPhysicsState } from './rapierPhysics';
 import type { PocketQualityPreset } from '../settings/pocketSettings';
 import {
-  NEST_ISLAND4_LOCAL,
   OCEAN_Y,
   POCKET_BENCHES,
   POCKET_ISLANDS,
@@ -879,7 +878,7 @@ export function buildPocketWorldScene(
       rabbit = addAnimOnIsland('island_01_profile', '/models/v3_4/animals/rabbit_hop_animated.glb', -1.45, 0.0, 0.45, 0.8, 0.95, undefined, false, 0.35);
     }
     if (!frog) {
-      frog = addOnIsland('island_04_education', '/models/v3_4/animals/frog.glb', NEST_ISLAND4_LOCAL.x + 0.42, 0.02, NEST_ISLAND4_LOCAL.z - 0.16, -0.7, 0.92, false, 0.22);
+      frog = addOnIsland('island_04_education', '/models/v3_4/animals/frog.glb', POND_ISLAND4_LOCAL.x + 0.82, 0.02, POND_ISLAND4_LOCAL.z - 0.36, -0.7, 0.92, false, 0.22);
     }
     if (rabbit && frog) detailCrittersMounted = true;
   };
@@ -2180,8 +2179,16 @@ export function buildPocketWorldScene(
   });
 
   const bannerRoot = new THREE.Group();
-  bannerRoot.position.copy(BANNER_WORLD_POS);
+  const initialPortraitHide =
+    typeof window !== 'undefined' && window.innerHeight > window.innerWidth && window.innerWidth < 960;
+  let bannerPortraitLiftOffset = initialPortraitHide ? 22.0 : 0.0;
+  bannerRoot.position.set(
+    BANNER_WORLD_POS.x,
+    BANNER_WORLD_POS.y + bannerPortraitLiftOffset,
+    BANNER_WORLD_POS.z
+  );
   bannerRoot.rotation.x = BANNER_TILT_X;
+  bannerRoot.visible = bannerPortraitLiftOffset < 18.0;
   scene.add(bannerRoot);
 
   const bannerModel = clonePocketScene(BANNER_GLB);
@@ -2626,10 +2633,22 @@ export function buildPocketWorldScene(
         if (weatherInst.instanceColor) weatherInst.instanceColor.needsUpdate = true;
       }
 
-      // Gentle standby bob on the Elevated Banner; steady zero-jitter poise while awake in Presentation mode
+      // Gentle standby bob on the Elevated Banner; hide/push banner upward when in mobile portrait overview
       const isPresenting = latestBannerState.plateId !== null;
+      const camAspect =
+        activeCamera instanceof THREE.PerspectiveCamera
+          ? activeCamera.aspect
+          : typeof window !== 'undefined'
+            ? window.innerWidth / Math.max(1, window.innerHeight)
+            : 1.77;
+      const shouldHideBannerPortrait = !isPresenting && camAspect < 1.0;
+      const targetLiftOffset = shouldHideBannerPortrait ? 22.0 : 0.0;
+      const liftRate = isPresenting ? 13.0 : 7.5;
+      bannerPortraitLiftOffset +=
+        (targetLiftOffset - bannerPortraitLiftOffset) * Math.min(1, dt * liftRate);
+      bannerRoot.visible = isPresenting || bannerPortraitLiftOffset < 18.0;
       const tgtBob = isPresenting ? 0.0 : Math.sin(clk * 1.15) * 0.09;
-      bannerRoot.position.y = BANNER_WORLD_POS.y + tgtBob;
+      bannerRoot.position.y = BANNER_WORLD_POS.y + tgtBob + bannerPortraitLiftOffset;
       bannerScreenMat.color.setHex(isPresenting ? 0xebe6db : 0xdad4c7);
       for (const bm of bannerBeaconMats) {
         bm.emissive.setHex(isPresenting ? 0xffff44 : 0x46d7f5);

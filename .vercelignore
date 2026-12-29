@@ -1,0 +1,9 @@
+# Raw local tablet doodle sources (processed web PNGs live in public/doodles/)
+/doodles/
+storage/
+*.db
+*.db-shm
+*.db-wal
+logs/
+.env
+.env.*

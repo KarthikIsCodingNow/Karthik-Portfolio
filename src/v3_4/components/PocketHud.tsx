@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Moon, Sun, Volume2, VolumeX } from 'lucide-react';
+import { AnimatedLogoBadge } from '../../components/AnimatedLogoBadge';
 import type { PocketPlateId, PocketQualityPreset } from '../settings/pocketSettings';
 import {
   POCKET_PLATES,
@@ -122,11 +123,13 @@ export const PocketHud: React.FC<PocketHudProps> = ({
             aria-label="Return to Portfolio Home or hover for quick navigation"
             title={`Click to return to ${originVersion === 'v1' ? 'V1' : 'V2'} Portfolio`}
           >
-            {tubLogoUrl ? (
-              <img src={tubLogoUrl} alt={tubLogoText || 'Logo'} className="v2p-hud-logo-img" />
-            ) : (
-              <span className="v2p-hud-logo-mark">{tubLogoText || 'GK.'}</span>
-            )}
+            <AnimatedLogoBadge
+              tubLogoUrl={tubLogoUrl}
+              tubLogoText={tubLogoText || 'GK.'}
+              darkSurface={nightMode}
+              sizePx={46}
+              className="v2p-hud-logo-img"
+            />
           </a>
 
           <nav className="v2p-logo-cascade" aria-label="Quick islands & navigation">
@@ -233,27 +236,17 @@ export const PocketHud: React.FC<PocketHudProps> = ({
         </div>
       </div>
 
-      {/* BOTTOM CORNERS: TOUCH CONTROLS (MOBILE) + BOTTOM-RIGHT `?` LEGAL DOCK */}
-      <div className="v2p-hud-bottombar">
-        <div className="rpg-touch-controls" style={{ pointerEvents: 'auto' }}>
-          <div className="rpg-dpad">
-            <div />
-            <TouchBtn label="▲" onHold={(on) => onTouchMove(0, on ? -1 : 0)} />
-            <div />
-            <TouchBtn label="◀" onHold={(on) => onTouchMove(on ? -1 : 0, 0)} />
-            <TouchBtn label="▼" onHold={(on) => onTouchMove(0, on ? 1 : 0)} />
-            <TouchBtn label="▶" onHold={(on) => onTouchMove(on ? 1 : 0, 0)} />
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <TouchBtn label="FLY" wide onHold={onTouchFly} />
-            {(hoveredPlate || nearbyBench || isSitting) && (
-              <button type="button" onClick={onInteract} className="rpg-pill-btn yellow">
-                E • {hoveredPlate ? 'Open' : isSitting ? 'Stand' : 'Sit'}
-              </button>
-            )}
-          </div>
-        </div>
+      {/* Game Boy Advance Touch Controls (Bottom-Left Joystick + Bottom-Right Jump/Fly + NW Interact) */}
+      <GbaTouchControls
+        interactLabel={hoveredPlate ? 'Open' : isSitting ? 'Stand' : nearbyBench ? 'Sit' : null}
+        jetpackActive={jetpackThrottle > 0.08}
+        onTouchMove={onTouchMove}
+        onTouchFly={onTouchFly}
+        onInteract={onInteract}
+      />
 
+      {/* BOTTOM CORNERS: BOTTOM-RIGHT `?` LEGAL DOCK */}
+      <div className="v2p-hud-bottombar">
         {/* Bottom-Right Bare `?` Icon -> Hover expands cleanly for Legal & Privacy Notices only */}
         <div className="v2p-help-dock" tabIndex={0}>
           <div className="v2p-help-popover" role="tooltip">
@@ -412,23 +405,174 @@ export const PocketHud: React.FC<PocketHudProps> = ({
   );
 };
 
-const TouchBtn: React.FC<{
-  label: string;
-  wide?: boolean;
-  onHold: (holding: boolean) => void;
-}> = ({ label, wide, onHold }) => (
-  <button
-    type="button"
-    className="v2p-touch-btn"
-    style={wide ? { width: '74px', height: '44px', fontSize: '12px', fontWeight: 900 } : undefined}
-    onPointerDown={(e) => {
-      e.preventDefault();
-      onHold(true);
-    }}
-    onPointerUp={() => onHold(false)}
-    onPointerCancel={() => onHold(false)}
-    onPointerLeave={() => onHold(false)}
-  >
-    {label}
-  </button>
-);
+function GbaTouchControls({
+  interactLabel,
+  jetpackActive,
+  onTouchMove,
+  onTouchFly,
+  onInteract,
+}: {
+  interactLabel: string | null;
+  jetpackActive: boolean;
+  onTouchMove: (dx: number, dz: number) => void;
+  onTouchFly: (holding: boolean) => void;
+  onInteract: () => void;
+}) {
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const joyPointerIdRef = useRef<number | null>(null);
+  const flyPointerIdRef = useRef<number | null>(null);
+  const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [joyActive, setJoyActive] = useState(false);
+  const [flyHeld, setFlyHeld] = useState(false);
+
+  const MAX_RADIUS = 36;
+
+  const updateStickFromPointer = (clientX: number, clientY: number) => {
+    const el = padRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > MAX_RADIUS && dist > 0.0001) {
+      dx = (dx / dist) * MAX_RADIUS;
+      dy = (dy / dist) * MAX_RADIUS;
+    }
+    setKnobOffset({ x: dx, y: dy });
+    const nx = dx / MAX_RADIUS;
+    const ny = dy / MAX_RADIUS;
+    const mag = Math.hypot(nx, ny);
+    if (mag < 0.11) {
+      onTouchMove(0, 0);
+    } else {
+      onTouchMove(nx, ny);
+    }
+  };
+
+  const releaseStick = () => {
+    joyPointerIdRef.current = null;
+    setJoyActive(false);
+    setKnobOffset({ x: 0, y: 0 });
+    onTouchMove(0, 0);
+  };
+
+  const releaseFly = () => {
+    flyPointerIdRef.current = null;
+    setFlyHeld(false);
+    onTouchFly(false);
+  };
+
+  return (
+    <div
+      className="v34-gba-controls"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {/* Bottom-Left Analog GBA Thumbstick */}
+      <div
+        ref={padRef}
+        className={`v34-gba-joystick${joyActive ? ' is-active' : ''}`}
+        role="application"
+        aria-label="Movement joystick"
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          joyPointerIdRef.current = e.pointerId;
+          setJoyActive(true);
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // ignore unsupported synthetic pointer capture
+          }
+          updateStickFromPointer(e.clientX, e.clientY);
+        }}
+        onPointerMove={(e) => {
+          if (joyPointerIdRef.current !== e.pointerId) return;
+          e.preventDefault();
+          updateStickFromPointer(e.clientX, e.clientY);
+        }}
+        onPointerUp={(e) => {
+          if (joyPointerIdRef.current !== e.pointerId) return;
+          e.preventDefault();
+          releaseStick();
+        }}
+        onPointerCancel={releaseStick}
+        onLostPointerCapture={releaseStick}
+      >
+        <div className="v34-gba-joy-cross" aria-hidden="true" />
+        <div
+          className="v34-gba-joy-knob"
+          style={{
+            transform: `translate3d(${knobOffset.x.toFixed(1)}px, ${knobOffset.y.toFixed(1)}px, 0)`,
+          }}
+        />
+      </div>
+
+      {/* Bottom-Right Jump/Fly + Diagonally North-West Interact Action Cluster */}
+      <div
+        className="v34-gba-actions"
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {interactLabel && (
+          <button
+            type="button"
+            className="v34-gba-btn-interact"
+            aria-label={`Interact: ${interactLabel}`}
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onInteract();
+            }}
+          >
+            <span className="v34-gba-btn-key">E</span>
+            <span className="v34-gba-btn-sub">{interactLabel}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          className={`v34-gba-btn-jump${flyHeld || jetpackActive ? ' is-active' : ''}`}
+          aria-label="Jump or hold to fly"
+          onContextMenu={(e) => e.preventDefault()}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            flyPointerIdRef.current = e.pointerId;
+            setFlyHeld(true);
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore
+            }
+            onTouchFly(true);
+          }}
+          onPointerUp={(e) => {
+            if (flyPointerIdRef.current !== e.pointerId) return;
+            e.preventDefault();
+            releaseFly();
+          }}
+          onPointerCancel={releaseFly}
+          onLostPointerCapture={releaseFly}
+        >
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m18 15-6-6-6 6" />
+          </svg>
+          <span className="v34-gba-btn-sub">FLY</span>
+        </button>
+      </div>
+    </div>
+  );
+}

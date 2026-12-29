@@ -26,3 +26,4 @@ coverage/
 .neon
 .vercel
 .env*
+/doodles/

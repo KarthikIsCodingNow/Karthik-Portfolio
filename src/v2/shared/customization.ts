@@ -105,6 +105,135 @@ export interface SlideMetaConfig {
   bgColor?: string;
   accentColor?: string;
   element?: SlideVisualElement;
+  doodleUrl?: string;
+  doodleAsIcon?: boolean;
+  doodleX?: number;
+  doodleY?: number;
+  doodleScale?: number;
+  doodleRotation?: number;
+  doodleColor?: string;
+  doodleUseTint?: boolean;
+  doodleHueDeg?: number;
+  doodleOpacity?: number;
+  useHanddrawnArt?: boolean;
+  hideLabel?: boolean;
+  hideTitle?: boolean;
+  hideDescription?: boolean;
+  hideIcon?: boolean;
+  hideDecoration?: boolean;
+  hidePrimaryElement?: boolean;
+  hideSecondaryElement?: boolean;
+  extraCtaText?: string;
+  extraCtaUrl?: string;
+}
+
+export interface DoodleCatalogItem {
+  id: string;
+  label: string;
+  url: string;
+  category: 'slides' | 'identity' | 'contact' | 'ui';
+}
+
+export const DOODLE_ASSET_CATALOG: readonly DoodleCatalogItem[] = [
+  { id: 'projects', label: 'Projects Triangle', url: '/doodles/projects.png', category: 'slides' },
+  { id: 'academics', label: 'Academia Books', url: '/doodles/academics.png', category: 'slides' },
+  { id: 'credentials', label: 'Credentials Key', url: '/doodles/credentials.png', category: 'slides' },
+  { id: 'resume', label: 'Résumé Scroll', url: '/doodles/resume.png', category: 'slides' },
+  { id: 'last-slide-quote', label: 'Work / Beautiful Quote', url: '/doodles/last-slide-quote.png', category: 'slides' },
+  { id: 'beautiful', label: 'Beautiful Script', url: '/doodles/beautiful.png', category: 'slides' },
+  { id: 'logo-box', label: 'GK. Framed Box', url: '/doodles/logo-box.png', category: 'identity' },
+  { id: 'logo-animation', label: 'GK Animated Logo', url: '/doodles/logo-animation.png', category: 'identity' },
+  { id: 'me', label: 'me (Red Script)', url: '/doodles/me.png', category: 'identity' },
+  { id: 'arrow', label: 'Arrow (Red Curved)', url: '/doodles/arrow.png', category: 'identity' },
+  { id: 'name-neat', label: 'Name (Neat)', url: '/doodles/name-neat.png', category: 'identity' },
+  { id: 'name-bold', label: 'Name (Bold)', url: '/doodles/name-bold.png', category: 'identity' },
+  { id: 'signature', label: 'Signature Script', url: '/doodles/signature.png', category: 'identity' },
+  { id: 'name-signature', label: 'Name + Signature Stack', url: '/doodles/name-signature.png', category: 'identity' },
+  { id: 'github', label: 'GitHub Kitty', url: '/doodles/github.png', category: 'contact' },
+  { id: 'instagram', label: 'Instagram Camera', url: '/doodles/instagram.png', category: 'contact' },
+  { id: 'linkedin', label: 'LinkedIn Watercolor', url: '/doodles/linkedin.png', category: 'contact' },
+  { id: 'leetcode', label: 'LeetCode Emblem', url: '/doodles/leetcode.png', category: 'contact' },
+  { id: 'kaggle', label: 'Kaggle Paint', url: '/doodles/kaggle.png', category: 'contact' },
+  { id: 'mail', label: 'Mail Wax Envelope', url: '/doodles/mail.png', category: 'contact' },
+  { id: 'phone', label: 'Phone Handset', url: '/doodles/phone.png', category: 'contact' },
+  { id: 'click-here', label: 'Click Here Water', url: '/doodles/click-here.png', category: 'ui' },
+  { id: 'sound-on-btn', label: 'Sound On (Circle)', url: '/doodles/sound-on-button.png', category: 'ui' },
+  { id: 'sound-on-icon', label: 'Sound On (Horn)', url: '/doodles/sound-on-icon.png', category: 'ui' },
+  { id: 'sound-off-btn', label: 'Sound Off (Circle)', url: '/doodles/sound-off-button.png', category: 'ui' },
+  { id: 'sound-off-icon', label: 'Sound Off (Broken)', url: '/doodles/sound-off-icon.png', category: 'ui' },
+];
+
+export const DEFAULT_BUILTIN_SLIDE_DOODLES: Partial<
+  Record<
+    BuiltinSlideId,
+    {
+      doodleUrl: string;
+      doodleX: number;
+      doodleY: number;
+      doodleScale: number;
+      doodleRotation: number;
+      monochrome?: boolean;
+      replacesCenterpiece?: boolean;
+    }
+  >
+> = {
+  bio: {
+    doodleUrl: '/doodles/me.png',
+    doodleX: 83,
+    doodleY: 22,
+    doodleScale: 0.72,
+    doodleRotation: -8,
+    replacesCenterpiece: false,
+  },
+  projects: {
+    doodleUrl: '/doodles/projects.png',
+    doodleX: 50,
+    doodleY: 50,
+    doodleScale: 2.35,
+    doodleRotation: 0,
+    replacesCenterpiece: true,
+  },
+  academics: {
+    doodleUrl: '/doodles/academics.png',
+    doodleX: 50,
+    doodleY: 50,
+    doodleScale: 2.65,
+    doodleRotation: 0,
+    replacesCenterpiece: true,
+  },
+  credentials: {
+    doodleUrl: '/doodles/credentials.png',
+    doodleX: 50,
+    doodleY: 50,
+    doodleScale: 2.5,
+    doodleRotation: 0,
+    replacesCenterpiece: true,
+  },
+  resume: {
+    doodleUrl: '/doodles/resume.png',
+    doodleX: 50,
+    doodleY: 50,
+    doodleScale: 2.4,
+    doodleRotation: 0,
+    replacesCenterpiece: true,
+  },
+  manifesto: {
+    doodleUrl: '/doodles/last-slide-quote.png',
+    doodleX: 50,
+    doodleY: 34,
+    doodleScale: 2.8,
+    doodleRotation: 0,
+    replacesCenterpiece: true,
+  },
+};
+
+export interface ArchivedSlideRecord {
+  id: string;
+  deletedAt: string;
+  kind: 'builtin' | 'custom';
+  previousIndex?: number;
+  meta?: SlideMetaConfig;
+  customSlide?: CustomSlideItem;
 }
 
 export interface CustomSlideItem {
@@ -142,7 +271,7 @@ export const BUILTIN_SLIDE_BITMAP_ICONS: Partial<Record<BuiltinSlideId, string>>
 export function resolveBuiltinSlideDefaults(
   config: SiteCustomizationConfig,
   institution?: string
-): Record<BuiltinSlideId, Required<SlideMetaConfig>> {
+): Record<BuiltinSlideId, SlideMetaConfig> {
   const fullName = [config.copy.heroTitlePrimary, config.copy.heroTitleItalic]
     .filter(Boolean)
     .join(' ')
@@ -304,6 +433,7 @@ export interface SiteCustomizationConfig {
     slideOrder: SlideId[];
     customSlides: CustomSlideItem[];
     slideMeta: Record<string, SlideMetaConfig>;
+    archivedSlides?: ArchivedSlideRecord[];
     fullscreenSlides: boolean;
     slideFocusZoomPct: number;
     enableBackgroundSpheres: boolean;
@@ -312,7 +442,23 @@ export interface SiteCustomizationConfig {
     spheresRenderStyle: SpheresRenderStyle;
     v2LoaderMode?: V2LoaderMode;
     loaderNumberPosition?: LoaderNumberPosition;
+    loaderNumberPlacement?: LoaderNumberPosition;
     loaderNumberFont?: LoaderNumberFont;
+    loaderShowLogoAnimation?: boolean;
+    loaderWaterBlurPx?: number;
+    loaderNumberSizePx?: number;
+    loaderNumberRotation?: number;
+    loaderNumberColor?: string;
+    loaderLogoScale?: number;
+    loaderLogoRotation?: number;
+    loaderLogoColor?: string;
+    loaderLogoX?: number;
+    loaderLogoY?: number;
+    useHanddrawnTheme?: boolean;
+    soundButtonStyle?: 'circled' | 'icon' | 'minimal';
+    soundButtonScale?: number;
+    soundButtonRotation?: number;
+    soundButtonColor?: string;
     enableSandClockProgress: boolean;
     spheresCount: number;
     spheresOpacity: number;
@@ -925,6 +1071,7 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     slideOrder: [...DEFAULT_SLIDE_ORDER],
     customSlides: [],
     slideMeta: {},
+    archivedSlides: [],
     fullscreenSlides: false,
     slideFocusZoomPct: 74,
     enableBackgroundSpheres: true,
@@ -932,8 +1079,24 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     spheresPhysicsMode: 'magnet',
     spheresRenderStyle: '3d',
     v2LoaderMode: 'liquid',
-    loaderNumberPosition: 'center',
+    loaderNumberPosition: 'bottom-right',
+    loaderNumberPlacement: 'bottom-right',
     loaderNumberFont: 'helvetica',
+    loaderShowLogoAnimation: true,
+    loaderWaterBlurPx: 1.8,
+    loaderNumberSizePx: 144,
+    loaderNumberRotation: 0,
+    loaderNumberColor: '',
+    loaderLogoScale: 1,
+    loaderLogoRotation: 0,
+    loaderLogoColor: '',
+    loaderLogoX: 50,
+    loaderLogoY: 48,
+    useHanddrawnTheme: true,
+    soundButtonStyle: 'circled',
+    soundButtonScale: 1,
+    soundButtonRotation: 0,
+    soundButtonColor: '',
     enableSandClockProgress: true,
     spheresCount: 16,
     spheresOpacity: 0.78,
@@ -1441,20 +1604,173 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
   {
     id: 'loaderNumberPosition',
     category: 'layout',
-    label: 'Loading Number Position (V1 / V2 / V3)',
-    description: 'Move the bold loading progress numeral to Center, Top-Left, Top-Right, Bottom-Left, Bottom-Right, or Bottom-Center.',
-    path: 'layout.loaderNumberPosition',
+    label: 'Loading Number Corner (Default Bottom-Right)',
+    description: 'Move the loading progress numeral to Bottom Right, Bottom Left, Top Right, Top Left, Bottom Center, or Center.',
+    path: 'layout.loaderNumberPlacement',
     control: 'select',
     previewKind: 'spheres',
     options: [
-      { value: 'center', label: 'Center' },
-      { value: 'top-left', label: 'Top Left' },
-      { value: 'top-right', label: 'Top Right' },
+      { value: 'bottom-right', label: 'Bottom Right (Flush Corner)' },
       { value: 'bottom-left', label: 'Bottom Left' },
       { value: 'bottom-center', label: 'Bottom Center' },
-      { value: 'bottom-right', label: 'Bottom Right' },
+      { value: 'top-right', label: 'Top Right' },
+      { value: 'top-left', label: 'Top Left' },
+      { value: 'center', label: 'Center' },
     ],
-    keywords: ['loader', 'loading', 'number', 'position', 'corner', 'center', 'v1', 'v2', 'v3', 'alignment'],
+    keywords: ['loader', 'loading', 'number', 'position', 'corner', 'bottom right', 'v1', 'v2', 'v3', 'alignment'],
+  },
+  {
+    id: 'loaderShowLogoAnimation',
+    category: 'layout',
+    label: 'Loading Foreground GK Doodle Animation',
+    description: 'Play your animated hand-drawn GK stick-figure logo in the foreground above the blurred liquid water.',
+    path: 'layout.loaderShowLogoAnimation',
+    control: 'toggle',
+    previewKind: 'tub-3d',
+    keywords: ['loader', 'logo animation', 'doodle', 'stick figure', 'gk', 'loading screen'],
+  },
+  {
+    id: 'loaderWaterBlurPx',
+    category: 'layout',
+    label: 'Loading Water Background Blur',
+    description: 'Soft Gaussian blur applied behind the foreground logo animation during loading.',
+    path: 'layout.loaderWaterBlurPx',
+    control: 'range',
+    previewKind: 'spheres',
+    min: 0,
+    max: 18,
+    step: 0.5,
+    unit: 'px',
+    keywords: ['blur', 'water', 'liquid', 'loader', 'background'],
+  },
+  {
+    id: 'loaderNumberSizePx',
+    category: 'layout',
+    label: 'Loading Number Size (px)',
+    description: 'Size of the loading progress numeral (default 144px flush in bottom-right corner).',
+    path: 'layout.loaderNumberSizePx',
+    control: 'range',
+    previewKind: 'font-scale',
+    min: 48,
+    max: 240,
+    step: 4,
+    unit: 'px',
+    keywords: ['90', 'size', 'number', 'loader', 'progress'],
+  },
+  {
+    id: 'loaderNumberRotation',
+    category: 'layout',
+    label: 'Loading Number Rotation (deg)',
+    description: 'Rotate the corner loading numeral (e.g. 0°, 90°, -90°).',
+    path: 'layout.loaderNumberRotation',
+    control: 'range',
+    previewKind: 'font-scale',
+    min: -90,
+    max: 90,
+    step: 5,
+    unit: '°',
+    keywords: ['90', 'rotate', 'rotation', 'angle', 'loader', 'number'],
+  },
+  {
+    id: 'loaderNumberColor',
+    category: 'colors',
+    label: 'Loading Number Custom Color (Blank = Auto)',
+    description: 'Optional color override for the loading numeral in the corner.',
+    path: 'layout.loaderNumberColor',
+    control: 'color',
+    previewKind: 'color-ink',
+    keywords: ['loader', 'number', 'color', 'tint'],
+  },
+  {
+    id: 'loaderLogoScale',
+    category: 'layout',
+    label: 'Loader Animation Scale',
+    description: 'Scale the foreground GK stick-figure animation on the loading screen.',
+    path: 'layout.loaderLogoScale',
+    control: 'range',
+    previewKind: 'tub-3d',
+    min: 0.35,
+    max: 2.4,
+    step: 0.05,
+    unit: 'x',
+    keywords: ['loader', 'logo', 'scale', 'size', 'animation'],
+  },
+  {
+    id: 'loaderLogoRotation',
+    category: 'layout',
+    label: 'Loader Animation Rotation',
+    description: 'Rotate the foreground GK animation on the loading screen.',
+    path: 'layout.loaderLogoRotation',
+    control: 'range',
+    previewKind: 'tub-3d',
+    min: -180,
+    max: 180,
+    step: 2,
+    unit: '°',
+    keywords: ['loader', 'logo', 'rotation', 'angle', 'animation'],
+  },
+  {
+    id: 'loaderLogoColor',
+    category: 'colors',
+    label: 'Loader Animation Color Tint (Blank = Auto)',
+    description: 'Optional custom color tint for the foreground GK loading animation.',
+    path: 'layout.loaderLogoColor',
+    control: 'color',
+    previewKind: 'color-ink',
+    keywords: ['loader', 'logo', 'color', 'tint', 'animation'],
+  },
+  {
+    id: 'useHanddrawnTheme',
+    category: 'theme',
+    label: 'Hand-Drawn Doodles Artwork Mode',
+    description: 'Use your hand-drawn watercolor slides, handwritten badges, contact icons, and sound button doodles across V2.',
+    path: 'layout.useHanddrawnTheme',
+    control: 'toggle',
+    previewKind: 'preset',
+    keywords: ['doodle', 'handdrawn', 'hand drawn', 'sketch', 'watercolor', 'art'],
+  },
+  {
+    id: 'soundButtonStyle',
+    category: 'layout',
+    label: 'Sound Button Doodle Style',
+    description: 'Pick your circled megaphone doodle, bare speaker doodle, or minimal vector icon.',
+    path: 'layout.soundButtonStyle',
+    control: 'select',
+    previewKind: 'circle',
+    options: [
+      { value: 'circled', label: 'Hand-Drawn Circled Megaphone' },
+      { value: 'icon', label: 'Hand-Drawn Bare Megaphone' },
+      { value: 'minimal', label: 'Minimal Vector Speaker' },
+    ],
+    keywords: ['sound', 'mute', 'speaker', 'doodle', 'button'],
+  },
+  {
+    id: 'soundButtonScale',
+    category: 'layout',
+    label: 'Sound Button Size Scale',
+    description: 'Scale the floating bottom-right sound button doodle.',
+    path: 'layout.soundButtonScale',
+    control: 'range',
+    previewKind: 'circle',
+    min: 0.5,
+    max: 2.0,
+    step: 0.05,
+    unit: 'x',
+    keywords: ['sound', 'scale', 'size', 'doodle'],
+  },
+  {
+    id: 'soundButtonRotation',
+    category: 'layout',
+    label: 'Sound Button Rotation',
+    description: 'Rotate the floating bottom-right sound button doodle.',
+    path: 'layout.soundButtonRotation',
+    control: 'range',
+    previewKind: 'circle',
+    min: -45,
+    max: 45,
+    step: 1,
+    unit: '°',
+    keywords: ['sound', 'rotation', 'tilt', 'doodle'],
   },
   {
     id: 'loaderNumberFont',
@@ -1538,12 +1854,12 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
   {
     id: 'enableLandingIntro',
     category: 'layout',
-    label: 'Darkroom Spotlight & Tub Intro',
-    description: 'Start on the N-sided polygonal GK. tub under an overhead spotlight before bursting into the turntable.',
+    label: 'Landing Intro: 3D Balls Bucket Overlay (Off = Direct to Slide 1)',
+    description: 'Start inside the darkroom 3D GK. balls bucket before bursting into Slide 1. Turn off to go straight from loading water/balls into Slide 1.',
     path: 'layout.enableLandingIntro',
     control: 'toggle',
     previewKind: 'turntable-arc',
-    keywords: ['intro', 'spotlight', 'dark room', 'polygon', 'tub', 'gk', 'landing', 'noise'],
+    keywords: ['intro', 'spotlight', 'dark room', 'polygon', 'tub', 'bucket', 'balls bucket', 'gk', 'landing', 'direct', 'skip'],
   },
   {
     id: 'spheresSeed',
