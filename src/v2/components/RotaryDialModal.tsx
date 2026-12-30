@@ -178,8 +178,20 @@ function DialHingedCard({
               Open →
             </Link>
           ) : (
-            <span className="mono" style={{ fontSize: '0.62rem', opacity: 0.62 }}>
-              {item.meta ? item.meta.slice(0, 16) : 'ARCHIVE'}
+            <span
+              className="mono"
+              style={{
+                fontSize: '0.6rem',
+                opacity: 0.65,
+                maxWidth: '94px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                display: 'inline-block',
+              }}
+              title={item.meta || 'ARCHIVE'}
+            >
+              {item.meta || 'ARCHIVE'}
             </span>
           )}
 

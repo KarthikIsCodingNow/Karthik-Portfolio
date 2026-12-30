@@ -104,7 +104,9 @@ export function readLoaderThemeCache(): LoaderThemeColors {
     ink: '#ededed',
     accent: '#ff6100',
     surface: '#1c1c1c',
+    version: 'v2',
     v2LoaderMode: 'liquid',
+    loaderNumberSizePx: 216,
   };
 }
 
@@ -1282,7 +1284,7 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
               ? `clamp(${Math.max(64, Math.round(numSizePx * 0.34))}px, ${Math.min(20, Math.round(numSizePx * 0.14))}vw, ${numSizePx}px)`
               : 'clamp(72px, 16vw, 180px)',
             fontWeight: 700,
-            lineHeight: flushCorner ? 0.84 : 0.9,
+            lineHeight: flushCorner ? 0.92 : 0.94,
             letterSpacing: '-0.05em',
             fontVariantNumeric: 'tabular-nums',
             userSelect: 'none',

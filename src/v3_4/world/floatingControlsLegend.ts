@@ -11,7 +11,7 @@ export interface FloatingControlsConfig {
 }
 
 export const DEFAULT_CONTROLS_LEGEND_CONFIG: FloatingControlsConfig = {
-  position: new THREE.Vector3(7.9, OCEAN_Y + 0.03, 4.4),
+  position: new THREE.Vector3(9.25, OCEAN_Y + 0.03, 5.55),
   rotationY: -0.18,
   scale: 0.94,
   spacing: 0.68,

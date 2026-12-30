@@ -283,7 +283,7 @@ export const DEFAULT_BUILTIN_SLIDE_DOODLES: Partial<
     doodleUrl: '/doodles/skills-achievements.png',
     doodleX: 50,
     doodleY: 50,
-    doodleScale: 2.35,
+    doodleScale: 1.85,
     doodleRotation: 0,
     replacesCenterpiece: true,
   },

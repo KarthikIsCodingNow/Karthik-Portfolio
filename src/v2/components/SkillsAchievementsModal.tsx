@@ -11,7 +11,7 @@ function splitStackItems(raw: string): string[] {
     .filter(Boolean);
 }
 
-const DISC_STEP_DEG = 48;
+const DISC_STEP_DEG = 40;
 
 export function SkillsAchievementsModal({
   skills,
@@ -191,7 +191,7 @@ export function SkillsAchievementsModal({
                       type="button"
                       className={`skills-disc-node${isSel ? ' is-selected' : ''}`}
                       style={{
-                        transform: `rotate(${spokeAngle}deg) translateX(132px) rotate(${-spokeAngle}deg)`,
+                        transform: `rotate(${spokeAngle}deg) translateX(122px) rotate(${-spokeAngle}deg)`,
                       }}
                       onClick={() => {
                         playUiClick();

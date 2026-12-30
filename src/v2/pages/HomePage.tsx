@@ -270,18 +270,31 @@ function TurntableSlot({
               />
             </div>
           )}
-        {variant === 'slide' ? (
-          <motion.div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              pointerEvents: doodleEditable ? 'auto' : 'none',
-              scale: dollyScale,
-              x: dollyX,
-              transformOrigin: 'center center',
-              zIndex: doodleEditable ? 25 : 6,
-            }}
-          >
+        {!(slideId === 'manifesto' && !doodleEditable) && (
+          variant === 'slide' ? (
+            <motion.div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                pointerEvents: doodleEditable ? 'auto' : 'none',
+                scale: dollyScale,
+                x: dollyX,
+                transformOrigin: 'center center',
+                zIndex: doodleEditable ? 25 : 6,
+              }}
+            >
+              <SlideDoodleLayer
+                slideId={slideId}
+                meta={metaRecord}
+                baseSizePx={Math.max(96, Math.round(cardWidth * 0.16))}
+                surfaceIsDark={surfaceIsDark}
+                editable={doodleEditable}
+                parentHovered={slotHovered}
+                onMove={onMoveDoodle}
+                onTransform={onTransformDoodle}
+              />
+            </motion.div>
+          ) : (
             <SlideDoodleLayer
               slideId={slideId}
               meta={metaRecord}
@@ -292,18 +305,7 @@ function TurntableSlot({
               onMove={onMoveDoodle}
               onTransform={onTransformDoodle}
             />
-          </motion.div>
-        ) : (
-          <SlideDoodleLayer
-            slideId={slideId}
-            meta={metaRecord}
-            baseSizePx={Math.max(96, Math.round(cardWidth * 0.16))}
-            surfaceIsDark={surfaceIsDark}
-            editable={doodleEditable}
-            parentHovered={slotHovered}
-            onMove={onMoveDoodle}
-            onTransform={onTransformDoodle}
-          />
+          )
         )}
         {metaRecord?.extraCtaText?.trim() && (
           metaRecord.extraCtaUrl?.trim() ? (
@@ -2663,20 +2665,35 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           >
             <div className="folio-manifesto-sheet">
               <div className="folio-manifesto-top-row">
-                {!meta?.hideTitle && meta?.title && meta.title !== 'Manifesto' && (
-                  <div className="mono" style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 8, opacity: 0.72 }}>
-                    {meta.title}
-                  </div>
-                )}
-                {!meta?.hideDescription && !usingHanddrawnCenterpiece && (
-                  <p className="folio-manifesto-copy">
-                    {(meta?.description ? [meta.description] : manifestoLines).map((line) => (
-                      <span key={line} style={{ display: 'block' }}>
-                        {line}
-                      </span>
-                    ))}
-                  </p>
-                )}
+                <div className="folio-manifesto-quote-slot">
+                  {!meta?.hideTitle && meta?.title && meta.title !== 'Manifesto' && (
+                    <div className="mono" style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 8, opacity: 0.72 }}>
+                      {meta.title}
+                    </div>
+                  )}
+                  {!meta?.hideDescription && usingHanddrawnCenterpiece && !isDoodleEditable && (
+                    <img
+                      src={meta?.doodleUrl || '/doodles/last-slide-quote.png'}
+                      alt="First make it work, then make it beautiful"
+                      draggable={false}
+                      className="folio-manifesto-quote-doodle"
+                      style={
+                        isHexDark(meta?.bgColor?.trim() || customization.colors.accentColor)
+                          ? { filter: 'invert(1) contrast(1.08)' }
+                          : undefined
+                      }
+                    />
+                  )}
+                  {!meta?.hideDescription && !usingHanddrawnCenterpiece && (
+                    <p className="folio-manifesto-copy">
+                      {(meta?.description ? [meta.description] : manifestoLines).map((line) => (
+                        <span key={line} style={{ display: 'block' }}>
+                          {line}
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                </div>
                 {handdrawnActive && !meta?.hideSecondaryElement && (
                   <img
                     src="/doodles/signature.png"

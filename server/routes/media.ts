@@ -14,6 +14,7 @@ import {
 
 export function buildMediaRouter(db: DbClient, config: AppConfig) {
   const router = express.Router();
+  const memAssetCache = new Map<string, { buf: Buffer; mime: string }>();
 
   async function serveAsset(
     folder: StorageFolder,
@@ -32,14 +33,33 @@ export function buildMediaRouter(db: DbClient, config: AppConfig) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('Content-Disposition', 'inline');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+
+    const cacheKey = `${folder}/${requested}`;
+    const cached = memAssetCache.get(cacheKey);
+    if (cached) {
+      res.setHeader('Content-Type', cached.mime);
+      res.send(cached.buf);
+      return;
+    }
+
+    const cacheAndSend = (buf: Buffer) => {
+      if (buf.length > 0 && buf.length <= 2 * 1024 * 1024) {
+        if (memAssetCache.size > 48) {
+          const oldest = memAssetCache.keys().next().value;
+          if (oldest) memAssetCache.delete(oldest);
+        }
+        memAssetCache.set(cacheKey, { buf, mime: contentType });
+      }
+      res.send(buf);
+    };
 
     // 1. Neon Object Storage when configured
     if (isNeonObjectStorageConfigured()) {
       try {
         const buf = await downloadStoredObject(folder, requested);
         if (buf) {
-          res.send(buf);
+          cacheAndSend(buf);
           return;
         }
       } catch {
@@ -53,7 +73,7 @@ export function buildMediaRouter(db: DbClient, config: AppConfig) {
       [requested]
     );
     if (assetRow?.data && assetRow.data.length > 0) {
-      res.send(Buffer.from(assetRow.data));
+      cacheAndSend(Buffer.from(assetRow.data));
       return;
     }
 
@@ -63,7 +83,7 @@ export function buildMediaRouter(db: DbClient, config: AppConfig) {
         [requested]
       );
       if (legacyRow?.data) {
-        res.send(Buffer.from(legacyRow.data));
+        cacheAndSend(Buffer.from(legacyRow.data));
         return;
       }
     }

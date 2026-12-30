@@ -284,19 +284,19 @@ export function buildPocketWorldScene(
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        float edgeY = smoothstep(0.04, 0.44, vBgUv.y);
+        float edgeY = smoothstep(0.08, 0.54, vBgUv.y);
         float edgeX = smoothstep(0.0, 0.12, vBgUv.x) * smoothstep(1.0, 0.88, vBgUv.x);
         diffuseColor.a *= edgeY * edgeX;`
       );
   };
   const backdropMesh = new THREE.Mesh(backdropGeo, backdropMat);
-  backdropMesh.position.set(0.6, 24.4, -38.5);
+  backdropMesh.position.set(0.6, 25.0, -38.5);
   backdropMesh.rotation.y = 0.04;
   backdropMesh.renderOrder = -2;
   backdropMesh.visible = Boolean(backdropMat.map);
   scene.add(backdropMesh);
 
-  // Soft blurry horizon mist gradient card smoothing sky-to-ocean junction on tall mobile aspect ratios
+  // Wide vertical foggy horizon veil blending the sky photo into coastal ocean on tall mobile viewports
   const horizonMistTex = (() => {
     if (typeof document === 'undefined') return null;
     const c = document.createElement('canvas');
@@ -305,10 +305,11 @@ export function buildPocketWorldScene(
     const gctx = c.getContext('2d');
     if (!gctx) return null;
     const grad = gctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0.0, 'rgba(182, 236, 240, 0)');
-    grad.addColorStop(0.35, 'rgba(182, 236, 240, 0.56)');
-    grad.addColorStop(0.62, 'rgba(182, 236, 240, 0.72)');
-    grad.addColorStop(1.0, 'rgba(182, 236, 240, 0)');
+    grad.addColorStop(0.0, 'rgba(156, 228, 234, 0)');
+    grad.addColorStop(0.32, 'rgba(166, 232, 238, 0.65)');
+    grad.addColorStop(0.55, 'rgba(130, 212, 224, 0.88)');
+    grad.addColorStop(0.78, 'rgba(84, 178, 194, 0.52)');
+    grad.addColorStop(1.0, 'rgba(17, 126, 145, 0)');
     gctx.fillStyle = grad;
     gctx.fillRect(0, 0, 64, 256);
     const tex = new THREE.CanvasTexture(c);
@@ -319,13 +320,15 @@ export function buildPocketWorldScene(
     map: horizonMistTex ?? undefined,
     color: 0xffffff,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.92,
     depthWrite: false,
+    depthTest: false,
     fog: false,
   });
-  const horizonMistMesh = new THREE.Mesh(new THREE.PlaneGeometry(165, 28), horizonMistMat);
-  horizonMistMesh.position.set(0, OCEAN_Y + 3.2, -33.5);
-  horizonMistMesh.renderOrder = -1;
+  const horizonMistMesh = new THREE.Mesh(new THREE.PlaneGeometry(220, 36), horizonMistMat);
+  horizonMistMesh.position.set(0, OCEAN_Y + 3.6, -26);
+  horizonMistMesh.rotation.x = -0.22;
+  horizonMistMesh.renderOrder = 6;
   scene.add(horizonMistMesh);
 
   let activeBackdropUrl = SEASON_BACKGROUND_URLS.summer as string;
@@ -335,7 +338,7 @@ export function buildPocketWorldScene(
   let nightMix = 0;
   let curQualityPreset: PocketQualityPreset = 'medium';
 
-  // 1. Live Translucent Ocean (`OCEAN_Y`), Deep Seafloor Topography (rocks, high/low points, fish & sharks) + Anti-Glitch Ripples
+  // 1. Live Translucent Ocean (`OCEAN_Y`), Deep Seafloor Topography (rocks, high/low points, fish & sharks) + Far-Horizon Fade
   const oceanTimeUniform = { value: 0 };
   const lagoonGeo = new THREE.PlaneGeometry(240, 240, 68, 68);
   const lagoonMat = new THREE.MeshStandardMaterial({
@@ -349,14 +352,23 @@ export function buildPocketWorldScene(
   lagoonMat.onBeforeCompile = (shader) => {
     shader.uniforms.uOceanTime = oceanTimeUniform;
     shader.vertexShader =
-      `uniform float uOceanTime;\n` +
+      `uniform float uOceanTime;\nvarying vec3 vOceanWPos;\n` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         float distC = length(position.xy);
         float swell = sin(position.x * 0.24 + uOceanTime * 1.15) * cos(position.y * 0.22 - uOceanTime * 0.92);
         float chop = sin(distC * 0.55 - uOceanTime * 1.65) * 0.016;
-        transformed.z += swell * 0.035 + chop;`
+        transformed.z += swell * 0.035 + chop;
+        vOceanWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+    shader.fragmentShader =
+      `varying vec3 vOceanWPos;\n` +
+      shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `float horizonAlpha = smoothstep(-52.0, -14.0, vOceanWPos.z);
+        gl_FragColor.a *= horizonAlpha;
+        #include <dithering_fragment>`
       );
   };
   const lagoon = new THREE.Mesh(lagoonGeo, lagoonMat);

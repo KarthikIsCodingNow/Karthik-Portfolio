@@ -11,7 +11,7 @@ export function buildSecurityMiddleware(config: AppConfig) {
         scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'blob:', 'https://va.vercel-scripts.com'],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:', 'blob:'],
-        fontSrc: ["'self'"],
+        fontSrc: ["'self'", 'data:'],
         mediaSrc: ["'self'", 'blob:'],
         workerSrc: ["'self'", 'blob:'],
         connectSrc: ["'self'", 'data:', 'blob:', 'https://vitals.vercel-insights.com'],

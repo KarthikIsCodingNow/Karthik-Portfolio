@@ -3,12 +3,12 @@ import path from 'node:path';
 
 export interface ValidatedUpload {
   safeFilename: string;
-  mimeType: 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp';
-  ext: 'pdf' | 'png' | 'jpg' | 'webp';
+  mimeType: 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' | 'image/svg+xml';
+  ext: 'pdf' | 'png' | 'jpg' | 'webp' | 'svg';
   sizeBytes: number;
 }
 
-const SAFE_FILENAME_RE = /^[a-f0-9-]{36}\.(pdf|png|jpg|webp)$/;
+const SAFE_FILENAME_RE = /^[a-f0-9-]{36}\.(pdf|png|jpg|webp|svg)$/;
 
 function detectMagicType(
   buffer: Buffer
@@ -151,6 +151,8 @@ export function mimeFromSafeFilename(filename: string): string {
       return 'image/jpeg';
     case '.webp':
       return 'image/webp';
+    case '.svg':
+      return 'image/svg+xml';
     default:
       return 'application/octet-stream';
   }
