@@ -3318,10 +3318,10 @@ html.has-viscous-cursor * {
 .skills-disc-stage {
   position: relative;
   display: grid;
-  grid-template-columns: 274px 1fr;
+  grid-template-columns: 248px 1fr;
   align-items: center;
-  gap: 38px;
-  min-height: clamp(320px, 54vh, 430px);
+  gap: 36px;
+  min-height: clamp(340px, 56vh, 440px);
   padding: 18px 20px 18px 0;
   border-radius: 16px;
   border: 1px solid var(--color-border);
@@ -3331,17 +3331,18 @@ html.has-viscous-cursor * {
 
 .skills-disc-left-anchor {
   position: relative;
-  width: 266px;
-  height: 340px;
+  width: 248px;
+  height: 364px;
   display: flex;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .skills-semicircle-disc {
   position: absolute;
-  left: -124px;
-  width: 348px;
-  height: 348px;
+  left: -120px;
+  width: 340px;
+  height: 340px;
   border-radius: 50%;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -3355,7 +3356,7 @@ html.has-viscous-cursor * {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 148px;
+  width: 146px;
   appearance: none;
   border: none;
   background: color-mix(in srgb, var(--color-surface) 74%, transparent);
@@ -3365,14 +3366,14 @@ html.has-viscous-cursor * {
   border-radius: 999px;
   text-align: right;
   font-family: var(--font-display);
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--color-ink-muted);
   opacity: 0.62;
   white-space: nowrap;
   cursor: pointer;
-  transform-origin: -74px center;
+  transform-origin: 0px center;
   transition: color 200ms ease, opacity 200ms ease, background-color 200ms ease, font-weight 200ms ease, box-shadow 200ms ease;
 }
 

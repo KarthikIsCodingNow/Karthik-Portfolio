@@ -223,13 +223,15 @@ export function SkillsAchievementsModal({
                 {categories.map((cat, idx) => {
                   const spokeAngle = idx * DISC_STEP_DEG;
                   const isSel = idx === activeIdx;
+                  const distNotches = Math.abs(idx - activeIdx);
                   return (
                     <button
                       key={cat.id}
                       type="button"
                       className={`skills-disc-etched-label${isSel ? ' is-selected' : ''}`}
                       style={{
-                        transform: `translateY(-50%) rotate(${spokeAngle}deg) translateX(74px)`,
+                        transform: `translateY(-50%) rotate(${spokeAngle}deg) translateX(14px)`,
+                        opacity: distNotches >= 2 ? 0.18 : undefined,
                       }}
                       onClick={() => {
                         playUiClick();
