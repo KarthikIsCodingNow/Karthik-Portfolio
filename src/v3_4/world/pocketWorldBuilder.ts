@@ -320,7 +320,7 @@ export function buildPocketWorldScene(
     map: horizonMistTex ?? undefined,
     color: 0xffffff,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.62,
     depthWrite: false,
     depthTest: false,
     fog: false,
@@ -366,7 +366,7 @@ export function buildPocketWorldScene(
       `varying vec3 vOceanWPos;\n` +
       shader.fragmentShader.replace(
         '#include <dithering_fragment>',
-        `float horizonAlpha = smoothstep(-86.0, -2.0, vOceanWPos.z);
+        `float horizonAlpha = smoothstep(-74.0, -4.0, vOceanWPos.z);
         gl_FragColor.a *= horizonAlpha;
         #include <dithering_fragment>`
       );
@@ -396,7 +396,26 @@ export function buildPocketWorldScene(
     roughness: 0.95,
     metalness: 0.02,
     flatShading: true,
+    transparent: true,
+    depthWrite: false,
   });
+  seafloorMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `varying vec3 vFloorWPos;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vFloorWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+    shader.fragmentShader =
+      `varying vec3 vFloorWPos;\n` +
+      shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `float floorAlpha = smoothstep(-72.0, -6.0, vFloorWPos.z);
+        gl_FragColor.a *= floorAlpha;
+        #include <dithering_fragment>`
+      );
+  };
   const seafloorMesh = new THREE.Mesh(seafloorGeo, seafloorMat);
   seafloorMesh.rotation.x = -Math.PI / 2;
   seafloorMesh.position.y = OCEAN_Y - 5.4;

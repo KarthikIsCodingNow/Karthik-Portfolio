@@ -232,7 +232,7 @@ export class FloatingControlsLegend {
         pressed: false,
         phase: li * 0.62,
         rippleBoost: 0,
-        driftDir: new THREE.Vector2((li - 3.5) * 0.24, -0.58 - (li % 2) * 0.14).normalize(),
+        driftDir: new THREE.Vector2((li - 3.5) * 0.28, -0.82 - (li % 2) * 0.16).normalize(),
         baseEmissive: 0.42,
       });
     }
@@ -381,21 +381,23 @@ export class FloatingControlsLegend {
     dt: number,
     paused: boolean,
     driftFactor: number,
-    vesselWorldPositions: readonly THREE.Vector3[]
+    vesselWorldPositions: readonly THREE.Vector3[],
+    isNoodle = false
   ): void {
     // Only surface craft (boats/swimmers near OCEAN_Y) nudge keys temporarily; ignore submerged sea life!
     if (!paused && vesselWorldPositions.length > 0) {
       unit.pivot.getWorldPosition(this._tileWorld);
+      const pushScale = isNoodle ? 0.16 : 1.0;
       for (const vp of vesselWorldPositions) {
         if (Math.abs(vp.y - OCEAN_Y) > 0.35) continue;
         const dx = this._tileWorld.x - vp.x;
         const dz = this._tileWorld.z - vp.z;
         const d = Math.hypot(dx, dz);
         if (d < 1.15 && d > 0.01) {
-          const push = (1.15 - d) * 1.35;
+          const push = (1.15 - d) * 1.35 * pushScale;
           unit.velXZ.x += (dx / d) * push * dt * 4.2;
           unit.velXZ.y += (dz / d) * push * dt * 4.2;
-          unit.vYaw += (dx > 0 ? 1 : -1) * 0.25 * dt;
+          unit.vYaw += (dx > 0 ? 1 : -1) * 0.25 * pushScale * dt;
           unit.rippleBoost = Math.max(unit.rippleBoost, 0.85);
         }
       }
@@ -403,9 +405,10 @@ export class FloatingControlsLegend {
 
     // Hold ordered formation for first 10 seconds, then gently begin drifting outward across the water
     if (driftFactor > 0.005 && !paused) {
-      unit.velXZ.x += unit.driftDir.x * 0.14 * driftFactor * dt;
-      unit.velXZ.y += unit.driftDir.y * 0.14 * driftFactor * dt;
-      unit.vYaw += Math.sin(unit.phase) * 0.045 * driftFactor * dt;
+      const accel = isNoodle ? 0.085 : 0.14;
+      unit.velXZ.x += unit.driftDir.x * accel * driftFactor * dt;
+      unit.velXZ.y += unit.driftDir.y * accel * driftFactor * dt;
+      unit.vYaw += Math.sin(unit.phase) * (isNoodle ? 0.025 : 0.045) * driftFactor * dt;
     } else {
       unit.velXZ.x -= unit.offsetXZ.x * 2.8 * dt;
       unit.velXZ.y -= unit.offsetXZ.y * 2.8 * dt;
@@ -414,7 +417,7 @@ export class FloatingControlsLegend {
     const seaDrag = Math.exp(-2.4 * dt);
     unit.velXZ.multiplyScalar(seaDrag);
     unit.offsetXZ.addScaledVector(unit.velXZ, dt);
-    const maxDrift = driftFactor > 0.005 ? 1.85 : 0.14;
+    const maxDrift = driftFactor > 0.005 ? (isNoodle ? 0.92 : 1.85) : 0.14;
     if (unit.offsetXZ.length() > maxDrift) {
       unit.offsetXZ.setLength(maxDrift);
       unit.velXZ.multiplyScalar(0.5);
@@ -469,40 +472,66 @@ export class FloatingControlsLegend {
       this.stepFloatingUnit(k, safeDt, paused, driftFactor, vesselWorldPositions);
     }
     for (const nd of this.noodles) {
-      this.stepFloatingUnit(nd, safeDt, paused, driftFactor, vesselWorldPositions);
+      this.stepFloatingUnit(nd, safeDt, paused, driftFactor, vesselWorldPositions, true);
     }
 
-    // Keep floating keys and CONTROLS letters from bunching or overlapping after drift/vessel nudges
+    // Keep floating keys and CONTROLS letters readable without overlapping after drift/vessel nudges
+    const keyList = Array.from(this.keys.values());
     const enforceMinSpacing = (units: readonly FloatingBodyUnit[], minDist: number) => {
       for (let i = 0; i < units.length; i += 1) {
-        const a = units[i];
+        const a = units[i]!;
         const ax = a.homeLocalPos.x + a.offsetXZ.x;
         const az = a.homeLocalPos.y + a.offsetXZ.y;
         for (let j = i + 1; j < units.length; j += 1) {
-          const b = units[j];
+          const b = units[j]!;
           const bx = b.homeLocalPos.x + b.offsetXZ.x;
           const bz = b.homeLocalPos.y + b.offsetXZ.y;
           const dx = bx - ax;
           const dz = bz - az;
           const dist = Math.hypot(dx, dz);
           if (dist < minDist && dist > 0.0001) {
-            const push = (minDist - dist) * 0.5;
+            const push = (minDist - dist) * 0.52;
             const nx = dx / dist;
             const nz = dz / dist;
             a.offsetXZ.x -= nx * push;
             a.offsetXZ.y -= nz * push;
             b.offsetXZ.x += nx * push;
             b.offsetXZ.y += nz * push;
-            a.pivot.position.x = a.homeLocalPos.x + a.offsetXZ.x;
-            a.pivot.position.z = a.homeLocalPos.y + a.offsetXZ.y;
-            b.pivot.position.x = b.homeLocalPos.x + b.offsetXZ.x;
-            b.pivot.position.z = b.homeLocalPos.y + b.offsetXZ.y;
           }
         }
       }
     };
-    enforceMinSpacing(this.noodles, 0.36);
-    enforceMinSpacing(Array.from(this.keys.values()), 0.58);
+    const separateNoodlesFromKeys = (minDist: number) => {
+      for (const nd of this.noodles) {
+        for (const k of keyList) {
+          const nxPos = nd.homeLocalPos.x + nd.offsetXZ.x;
+          const nzPos = nd.homeLocalPos.y + nd.offsetXZ.y;
+          const kx = k.homeLocalPos.x + k.offsetXZ.x;
+          const kz = k.homeLocalPos.y + k.offsetXZ.y;
+          const dx = nxPos - kx;
+          const dz = nzPos - kz;
+          const dist = Math.hypot(dx, dz);
+          if (dist < minDist && dist > 0.0001) {
+            const push = minDist - dist;
+            nd.offsetXZ.x += (dx / dist) * push * 0.85;
+            nd.offsetXZ.y += Math.min(0, dz / dist) * push * 0.95 - 0.08 * push;
+          }
+        }
+      }
+    };
+    for (let pass = 0; pass < 3; pass += 1) {
+      enforceMinSpacing(this.noodles, 0.34);
+      enforceMinSpacing(keyList, 0.60);
+      separateNoodlesFromKeys(0.64);
+    }
+    for (const nd of this.noodles) {
+      nd.pivot.position.x = nd.homeLocalPos.x + nd.offsetXZ.x;
+      nd.pivot.position.z = nd.homeLocalPos.y + nd.offsetXZ.y;
+    }
+    for (const k of keyList) {
+      k.pivot.position.x = k.homeLocalPos.x + k.offsetXZ.x;
+      k.pivot.position.z = k.homeLocalPos.y + k.offsetXZ.y;
+    }
 
     const tgtHalogen = (this.nightMode ? 2.75 : 1.75) + (anyPressed ? 0.95 : Math.sin(this.elapsed * 2.5) * 0.18);
     this.halogenLight.intensity += (tgtHalogen - this.halogenLight.intensity) * Math.min(1, safeDt * 10);
