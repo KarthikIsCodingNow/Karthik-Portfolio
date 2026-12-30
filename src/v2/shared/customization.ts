@@ -207,7 +207,7 @@ export const DOODLE_ASSET_CATALOG: readonly DoodleCatalogItem[] = [
   { id: 'projects', label: 'Projects Triangle', url: '/doodles/projects.png', category: 'slides' },
   { id: 'academics', label: 'Academia Books', url: '/doodles/academics.png', category: 'slides' },
   { id: 'credentials', label: 'Credentials Key', url: '/doodles/credentials.png', category: 'slides' },
-  { id: 'skills-achievements', label: 'Skills & Achievements Trophy', url: '/doodles/skills-achievements.png', category: 'slides' },
+  { id: 'skills-achievements', label: 'Skills & Achievements Banner', url: '/doodles/skills-achievements-banner.png', category: 'slides' },
   { id: 'resume', label: 'Résumé Scroll', url: '/doodles/resume.png', category: 'slides' },
   { id: 'last-slide-quote', label: 'Work / Beautiful Quote', url: '/doodles/last-slide-quote.png', category: 'slides' },
   { id: 'beautiful', label: 'Beautiful Script', url: '/doodles/beautiful.png', category: 'slides' },
@@ -247,14 +247,6 @@ export const DEFAULT_BUILTIN_SLIDE_DOODLES: Partial<
     }
   >
 > = {
-  bio: {
-    doodleUrl: '/doodles/me.png',
-    doodleX: 83,
-    doodleY: 22,
-    doodleScale: 0.72,
-    doodleRotation: -8,
-    replacesCenterpiece: false,
-  },
   projects: {
     doodleUrl: '/doodles/projects.png',
     doodleX: 50,
@@ -280,10 +272,10 @@ export const DEFAULT_BUILTIN_SLIDE_DOODLES: Partial<
     replacesCenterpiece: true,
   },
   skills: {
-    doodleUrl: '/doodles/skills-achievements.png',
+    doodleUrl: '/doodles/skills-achievements-banner.png',
     doodleX: 50,
     doodleY: 50,
-    doodleScale: 1.85,
+    doodleScale: 1.92,
     doodleRotation: 0,
     replacesCenterpiece: true,
   },
@@ -328,7 +320,6 @@ export interface CustomSlideItem {
 
 export const DEFAULT_SLIDE_ORDER: SlideId[] = [
   'bio',
-  'experience',
   'projects',
   'academics',
   'credentials',
@@ -343,7 +334,7 @@ export const BUILTIN_SLIDE_BITMAP_ICONS: Partial<Record<BuiltinSlideId, string>>
   projects: '/slide-icons/icon_projects_tools.png',
   academics: '/slide-icons/icon_academics_book.png',
   credentials: '/slide-icons/icon_credentials_lock_key.png',
-  skills: '/doodles/skills-achievements.png',
+  skills: '/doodles/skills-achievements-banner.png',
   resume: '/slide-icons/icon_resume_paper.png',
   contact: '/slide-icons/icon_contact_mail.png',
 };
@@ -1225,10 +1216,10 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     portraitOutline: 'thin',
     portraitOutlineColor: '',
     objectListMode: 'flat-circle',
-    dialRadiusProjects: 240,
-    dialRadiusCredentials: 280,
+    dialRadiusProjects: 270,
+    dialRadiusCredentials: 310,
     dialRadiusAcademics: 220,
-    dialCardForwardZ: 130,
+    dialCardForwardZ: 150,
     heroTextAlign: 'left',
     scrollAnimationMode: 'normal',
     v3SkinOverlay: { hat: true, jacket: true, sleeves: true, pants: true },
@@ -1239,7 +1230,7 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
       projects: 'projects',
       certifications: 'credentials',
       education: 'academics',
-      skills: 'experience',
+      skills: 'skills',
       resume: 'resume',
     },
   },

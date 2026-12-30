@@ -82,7 +82,7 @@ function mapPlateToSlideIndex(
     case 'education':
       return findFirst(['academics', 'experience'], 3);
     case 'skills':
-      return findFirst(['experience', 'skills', 'manifesto'], 1);
+      return findFirst(['skills', 'manifesto'], 4);
     case 'resume':
       return findFirst(['resume', 'contact'], 5);
     default:

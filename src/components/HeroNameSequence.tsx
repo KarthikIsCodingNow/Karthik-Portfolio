@@ -1,12 +1,12 @@
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { DEFAULT_HERO_NAME_DRAWINGS } from '../v2/shared/customization';
 
 /**
  * Inline hero headline Line 0 replacement ("Karthikeya Ganugula"):
  * Cycles rapidly through [drawing1, drawing2, drawing3, ..., actualText] x 3 loops
- * when entering the bio slide, lands & rests on the actual headline text, and replays
- * across the drawings whenever hovered/focused.
+ * when entering the bio slide, then stops permanently on the actual headline text.
+ * Replays only while actively hovered by a fine pointer, and immediately resets on leave.
  */
 export function HeroNameSequence({
   text,
@@ -26,54 +26,69 @@ export function HeroNameSequence({
       ? drawings.filter(Boolean)
       : DEFAULT_HERO_NAME_DRAWINGS;
 
-  // Frame sequence for 1 loop: [drawing0, drawing1, ..., text]
   const loopLength = validDrawings.length + 1;
-  // 3 rapid iterations ending on `text`: last frame index = 3 * loopLength - 1
   const totalAutoFrames = 3 * loopLength;
 
-  const [stepIdx, setStepIdx] = useState<number>(() =>
-    immediate ? -1 : 0
-  );
+  const [stepIdx, setStepIdx] = useState<number>(() => (immediate ? -1 : 0));
   const [hovered, setHovered] = useState(false);
 
-  // Auto-play 3 fast cycles on initial hero entrance, then lock on actual headline text (-1)
+  // Stop any active hover loop cleanly if slide deactivates or window loses focus
+  useEffect(() => {
+    if (!active) {
+      setHovered(false);
+    }
+    const onWindowBlur = () => setHovered(false);
+    window.addEventListener('blur', onWindowBlur);
+    return () => window.removeEventListener('blur', onWindowBlur);
+  }, [active]);
+
+  // Auto-play 3 fast cycles on initial hero entrance, then lock strictly onto text (-1)
   useEffect(() => {
     if (!active || immediate) {
       setStepIdx(-1);
       return;
     }
 
+    let cancelled = false;
     let frame = 0;
     setStepIdx(0);
     const interval = window.setInterval(() => {
+      if (cancelled) return;
       frame += 1;
       if (frame >= totalAutoFrames - 1) {
         window.clearInterval(interval);
-        setStepIdx(-1); // Rest on actual headline text ("Karthikeya Ganugula")
+        setStepIdx(-1);
       } else {
         setStepIdx(frame);
       }
     }, 185);
 
-    return () => window.clearInterval(interval);
-  }, [active, immediate, totalAutoFrames]);
-
-  // Continuous cycling across drawings while hovered; lands back on actual text on blur/leave
-  useEffect(() => {
-    if (!hovered) {
-      return;
-    }
-    let hFrame = 0;
-    setStepIdx(0);
-    const interval = window.setInterval(() => {
-      hFrame += 1;
-      setStepIdx(hFrame % loopLength);
-    }, 240);
     return () => {
+      cancelled = true;
       window.clearInterval(interval);
       setStepIdx(-1);
     };
-  }, [hovered, loopLength]);
+  }, [active, immediate, totalAutoFrames]);
+
+  // Play cycle ONLY while pointer hovers inside this span; resets immediately on leave
+  useEffect(() => {
+    if (!hovered || !active) {
+      return;
+    }
+    let cancelled = false;
+    let hFrame = 0;
+    setStepIdx(0);
+    const interval = window.setInterval(() => {
+      if (cancelled) return;
+      hFrame += 1;
+      setStepIdx(hFrame % loopLength);
+    }, 235);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      setStepIdx(-1);
+    };
+  }, [hovered, active, loopLength]);
 
   const showingText = stepIdx < 0 || stepIdx % loopLength === validDrawings.length;
   const activeImgSrc = showingText
@@ -83,49 +98,45 @@ export function HeroNameSequence({
   return (
     <span
       className="folio-hero-name-inline"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onFocus={() => setHovered(true)}
-      onBlur={() => setHovered(false)}
-      tabIndex={0}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'touch' && active) setHovered(true);
+      }}
+      onPointerLeave={() => setHovered(false)}
+      onPointerCancel={() => setHovered(false)}
       aria-label={text}
       title="Hover to animate handwritten name drawings"
     >
-      <AnimatePresence mode="wait" initial={false}>
-        {showingText || !activeImgSrc ? (
-          <motion.span
-            key="hero-name-text"
-            className="folio-hero-name-text"
-            initial={{ opacity: 0.25, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0.15, y: -6 }}
-            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {text}
-          </motion.span>
-        ) : (
-          <motion.span
-            key={`hero-drawing-${activeImgSrc}`}
-            className="folio-hero-name-drawing-wrap"
-            initial={{ opacity: 0.3, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0.15, scale: 0.97 }}
-            transition={{ duration: 0.12, ease: 'easeOut' }}
-          >
-            <img
-              src={activeImgSrc}
-              alt={text}
-              draggable={false}
-              className="folio-hero-name-inline-img"
-              style={
-                darkSurface
-                  ? { filter: 'invert(1) contrast(1.08)' }
-                  : undefined
-              }
-            />
-          </motion.span>
-        )}
-      </AnimatePresence>
+      {showingText || !activeImgSrc ? (
+        <motion.span
+          key="hero-name-text"
+          className="folio-hero-name-text"
+          initial={{ opacity: 0.55 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.09, ease: 'easeOut' }}
+        >
+          {text}
+        </motion.span>
+      ) : (
+        <motion.span
+          key={`hero-drawing-${activeImgSrc}`}
+          className="folio-hero-name-drawing-wrap"
+          initial={{ opacity: 0.45, scale: 0.98 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.08, ease: 'easeOut' }}
+        >
+          <img
+            src={activeImgSrc}
+            alt={text}
+            draggable={false}
+            className="folio-hero-name-inline-img"
+            style={
+              darkSurface
+                ? { filter: 'invert(1) contrast(1.08)' }
+                : undefined
+            }
+          />
+        </motion.span>
+      )}
     </span>
   );
 }

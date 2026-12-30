@@ -320,15 +320,15 @@ export function buildPocketWorldScene(
     map: horizonMistTex ?? undefined,
     color: 0xffffff,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.44,
     depthWrite: false,
-    depthTest: false,
+    depthTest: true,
     fog: false,
   });
-  const horizonMistMesh = new THREE.Mesh(new THREE.PlaneGeometry(220, 46), horizonMistMat);
-  horizonMistMesh.position.set(0, OCEAN_Y + 5.2, -30);
+  const horizonMistMesh = new THREE.Mesh(new THREE.PlaneGeometry(220, 44), horizonMistMat);
+  horizonMistMesh.position.set(0, OCEAN_Y + 4.4, -46);
   horizonMistMesh.rotation.x = -0.22;
-  horizonMistMesh.renderOrder = 6;
+  horizonMistMesh.renderOrder = 0;
   scene.add(horizonMistMesh);
 
   let activeBackdropUrl = SEASON_BACKGROUND_URLS.summer as string;

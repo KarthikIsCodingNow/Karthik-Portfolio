@@ -30,23 +30,23 @@ interface ResumeSheetPreviewProps {
 }
 
 const SECTION_HEADING_STYLE: React.CSSProperties = {
-  fontSize: '10.5px',
+  fontSize: '11px',
   fontWeight: 700,
-  letterSpacing: '0.07em',
+  letterSpacing: '0.075em',
   textTransform: 'uppercase',
-  color: '#374151',
-  borderBottom: '1px solid #d1d5db',
-  paddingBottom: '3px',
-  margin: '12px 0 6px',
+  color: '#1e3a8a',
+  borderBottom: '1.5px solid #cbd5e1',
+  paddingBottom: '4px',
+  margin: '16px 0 8px',
 };
 
 const ROW_STYLE: React.CSSProperties = {
   display: 'flex',
   justifyContent: 'space-between',
   alignItems: 'baseline',
-  gap: '12px',
-  fontSize: '11px',
-  lineHeight: 1.4,
+  gap: '14px',
+  fontSize: '11.2px',
+  lineHeight: 1.48,
 };
 
 /**
@@ -86,10 +86,17 @@ export const ResumeSheetPreview: React.FC<ResumeSheetPreviewProps> = ({
       aria-label="A4 resume preview sheet"
       style={{
         fontFamily: "'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-        fontSize: '11px',
-        lineHeight: 1.45,
+        fontSize: '11.2px',
+        lineHeight: 1.5,
         color: '#1f2937',
         background: '#ffffff',
+        padding: 'clamp(28px, 4.2vw, 48px)',
+        maxWidth: '210mm',
+        margin: '0 auto',
+        border: '1px solid #d1d5db',
+        borderRadius: '6px',
+        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.08)',
+        boxSizing: 'border-box',
       }}
     >
       <header style={{ marginBottom: '10px' }}>

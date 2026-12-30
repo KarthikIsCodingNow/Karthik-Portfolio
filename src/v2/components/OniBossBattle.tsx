@@ -223,7 +223,8 @@ export function OniBossBattle({
       height = Math.max(320, window.innerHeight);
       canvas.width = width;
       canvas.height = height;
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       if (g.phase === 'descend' || g.phase === 'anger') {
         g.bossX = width / 2;
       }
@@ -260,7 +261,8 @@ export function OniBossBattle({
 
     let rafId = 0;
     const step = () => {
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.clearRect(0, 0, width, height);
 
       // During celebration, fade out dark backdrop cleanly to reveal the portfolio beneath
@@ -571,7 +573,10 @@ export function OniBossBattle({
         ctx.globalAlpha = 1;
 
         const orbSprite = orb.reflected ? pack?.orbDeflected : pack?.orb;
-        const drawD = Math.round(orb.r * 2.15);
+        const drawD = Math.round(orb.r * 2.55);
+        ctx.save();
+        ctx.shadowColor = orb.reflected ? 'rgba(250, 204, 21, 0.85)' : 'rgba(168, 85, 247, 0.85)';
+        ctx.shadowBlur = orb.reflected ? 18 : 14;
         if (orbSprite) {
           ctx.drawImage(
             orbSprite.canvas,
@@ -584,6 +589,7 @@ export function OniBossBattle({
           ctx.fillStyle = orb.reflected ? '#ffff02' : '#ff2a43';
           ctx.fillRect(Math.round(orb.x - 16), Math.round(orb.y - 16), 32, 32);
         }
+        ctx.restore();
       }
 
       // Advance dying clock even before/during sprite decode so fight never hangs
@@ -615,7 +621,8 @@ export function OniBossBattle({
             dc.height = drawH;
             const dctx = dc.getContext('2d');
             if (dctx) {
-              dctx.imageSmoothingEnabled = false;
+              dctx.imageSmoothingEnabled = true;
+              dctx.imageSmoothingQuality = 'high';
               dctx.clearRect(0, 0, drawW, drawH);
               dctx.drawImage(pack.death.canvas, 0, 0, drawW, drawH);
               if (evapProgress > 0) {
@@ -656,6 +663,13 @@ export function OniBossBattle({
         } else {
           ctx.save();
           if (g.phase === 'defeated') ctx.globalAlpha = 0.58;
+          ctx.shadowColor =
+            g.bossSprite === 'damaged'
+              ? 'rgba(239, 68, 68, 0.92)'
+              : g.phase === 'anger' || g.bossSprite === 'shooting'
+                ? 'rgba(168, 85, 247, 0.72)'
+                : 'rgba(220, 38, 38, 0.48)';
+          ctx.shadowBlur = g.phase === 'anger' ? 28 : 18;
           const sx = Math.round(
             g.bossX + (g.phase === 'anger' ? g.bossShake : (Math.random() - 0.5) * g.bossShake)
           );
@@ -718,7 +732,7 @@ export function OniBossBattle({
           display: 'block',
           width: '100%',
           height: '100%',
-          imageRendering: 'pixelated',
+          imageRendering: 'auto',
         }}
       />
 
@@ -759,11 +773,12 @@ export function OniBossBattle({
                 alt=""
                 draggable={false}
                 style={{
-                  width: 34,
-                  height: 34,
+                  width: 36,
+                  height: 36,
                   display: 'block',
-                  imageRendering: 'pixelated',
-                  opacity: alive ? 1 : 0.72,
+                  imageRendering: 'auto',
+                  filter: alive ? 'drop-shadow(0 2px 6px rgba(239, 68, 68, 0.5))' : undefined,
+                  opacity: alive ? 1 : 0.78,
                 }}
               />
             );

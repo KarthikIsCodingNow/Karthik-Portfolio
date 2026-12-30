@@ -620,10 +620,17 @@
 }
 
 .v2p-hud-logo-img {
-  height: 58px;
-  width: 58px;
+  height: 96px !important;
+  width: 96px !important;
   object-fit: contain;
   display: block;
+}
+
+@media (max-width: 768px) {
+  .v2p-hud-logo-img {
+    height: 64px !important;
+    width: 64px !important;
+  }
 }
 
 .v2p-hud-logo-mark {

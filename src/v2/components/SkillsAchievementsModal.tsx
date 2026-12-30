@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useSpring } from 'framer-motion';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AchievementItem, SiteCustomizationConfig } from '../shared/customization';
 import { playUiClick, playUiTick } from '../../utils/soundHaptics';
@@ -11,7 +11,7 @@ function splitStackItems(raw: string): string[] {
     .filter(Boolean);
 }
 
-const DISC_STEP_DEG = 40;
+const DISC_STEP_DEG = 38;
 
 export function SkillsAchievementsModal({
   skills,
@@ -25,19 +25,16 @@ export function SkillsAchievementsModal({
   const categories = [
     {
       id: 'languages',
-      indexLabel: '01',
       label: skills.categoryLabels?.languages?.trim() || 'Languages',
       items: splitStackItems(skills.languages),
     },
     {
       id: 'fullStack',
-      indexLabel: '02',
       label: skills.categoryLabels?.fullStack?.trim() || 'Full Stack',
       items: splitStackItems(skills.systemsAndWeb),
     },
     {
       id: 'coreMl',
-      indexLabel: '03',
       label: skills.categoryLabels?.coreMl?.trim() || 'Core + ML',
       items: splitStackItems(skills.aiAndData),
     },
@@ -59,20 +56,28 @@ export function SkillsAchievementsModal({
           }));
 
   const [activeIdx, setActiveIdx] = useState(0);
+  const activeIdxRef = useRef(0);
   const discSpring = useSpring(0, { stiffness: 320, damping: 28, mass: 0.9 });
-  const scrollCooldownRef = useRef(0);
+  const scrollCooldownUntilRef = useRef(0);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
-  const discStageRef = useRef<HTMLDivElement | null>(null);
 
-  const selectPosition = (nextIdx: number) => {
-    const clamped = Math.max(0, Math.min(2, nextIdx));
-    if (clamped !== activeIdx) {
-      playUiTick();
-    }
-    setActiveIdx(clamped);
-    // Counter-clockwise rotation brings lower spokes (index 1, 2) up into the 3-o'clock notch!
-    discSpring.set(-clamped * DISC_STEP_DEG);
-  };
+  const selectPosition = useCallback(
+    (nextIdx: number) => {
+      const clamped = Math.max(0, Math.min(2, nextIdx));
+      if (clamped !== activeIdxRef.current) {
+        playUiTick();
+        // Reset top stage position whenever stepping between disc topics
+        if (bodyScrollRef.current && bodyScrollRef.current.scrollTop > 0) {
+          bodyScrollRef.current.scrollTop = 0;
+        }
+      }
+      activeIdxRef.current = clamped;
+      setActiveIdx(clamped);
+      discSpring.set(-clamped * DISC_STEP_DEG);
+    },
+    [discSpring]
+  );
 
   useEffect(() => {
     const prevOverflow = document.documentElement.style.overflow;
@@ -86,55 +91,80 @@ export function SkillsAchievementsModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
         e.preventDefault();
-        selectPosition(activeIdx + 1);
+        e.stopPropagation();
+        selectPosition(activeIdxRef.current + 1);
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
         e.preventDefault();
-        selectPosition(activeIdx - 1);
+        e.stopPropagation();
+        selectPosition(activeIdxRef.current - 1);
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [activeIdx, onClose]);
+  }, [onClose, selectPosition]);
 
-  // Detented counter-clockwise disc wheel inside top showcase stage:
-  // Scrolling down steps 0 -> 1 -> 2, and once at Core + ML (2) hands off cleanly to Achievements scroll below.
+  // Strictly isolate wheel events from background slides:
+  // Scroll 1: 0 -> 1, Scroll 2: 1 -> 2, and ONLY once settled on final notch (2) does scroll move down to Achievements.
   useEffect(() => {
-    const stageEl = discStageRef.current;
-    if (!stageEl) return;
+    const rootEl = backdropRef.current;
+    if (!rootEl) return;
 
     const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const dy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (Math.abs(dy) < 3) return;
+
       const scroller = bodyScrollRef.current;
       const scrollTop = scroller?.scrollTop ?? 0;
-      const dy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      if (Math.abs(dy) < 4) return;
+      const currIdx = activeIdxRef.current;
+      const now = performance.now();
 
-      const atTopStage = scrollTop <= 18;
-      if (!atTopStage) return;
-
-      const scrollingDown = dy > 0;
-      const scrollingUp = dy < 0;
-
-      if ((scrollingDown && activeIdx < 2) || (scrollingUp && activeIdx > 0)) {
-        e.preventDefault();
-        e.stopPropagation();
-        const now = performance.now();
-        if (now - scrollCooldownRef.current < 240) return;
-        scrollCooldownRef.current = now;
-        selectPosition(activeIdx + (scrollingDown ? 1 : -1));
+      if (dy > 0) {
+        if (currIdx < 2) {
+          if (now < scrollCooldownUntilRef.current) return;
+          scrollCooldownUntilRef.current = now + 280;
+          selectPosition(currIdx + 1);
+          return;
+        }
+        // Only unlock downward scroll to Achievements once final notch has settled
+        if (now < scrollCooldownUntilRef.current) return;
+        if (scroller) {
+          scroller.scrollTop = Math.min(
+            scroller.scrollHeight - scroller.clientHeight,
+            scrollTop + dy
+          );
+        }
+      } else {
+        if (scrollTop > 4 && scroller) {
+          scroller.scrollTop = Math.max(0, scrollTop + dy);
+          if (scroller.scrollTop <= 4) {
+            scrollCooldownUntilRef.current = now + 220;
+          }
+          return;
+        }
+        if (currIdx > 0) {
+          if (now < scrollCooldownUntilRef.current) return;
+          scrollCooldownUntilRef.current = now + 280;
+          selectPosition(currIdx - 1);
+        }
       }
     };
 
-    stageEl.addEventListener('wheel', onWheel, { passive: false });
-    return () => stageEl.removeEventListener('wheel', onWheel);
-  }, [activeIdx]);
+    rootEl.addEventListener('wheel', onWheel, { passive: false });
+    return () => rootEl.removeEventListener('wheel', onWheel);
+  }, [selectPosition]);
 
   const currentCat = categories[activeIdx] ?? categories[0]!;
 
   return (
     <div
+      ref={backdropRef}
       className="rotary-modal-backdrop"
       role="dialog"
       aria-modal="true"
@@ -144,13 +174,12 @@ export function SkillsAchievementsModal({
       <div
         className="rotary-modal-shell skills-ach-modal-shell"
         onClick={(e) => e.stopPropagation()}
-        onWheel={(e) => e.stopPropagation()}
       >
         <header className="rotary-modal-header">
           <div className="rotary-modal-title-group">
-            <h2 className="rotary-modal-heading">Skills &amp; Achievements</h2>
+            <h2 className="rotary-modal-heading">Skills</h2>
             <span className="mono rotary-modal-counter">
-              ({activeIdx + 1}/3 · {currentCat.label})
+              {currentCat.label}
             </span>
           </div>
 
@@ -172,16 +201,13 @@ export function SkillsAchievementsModal({
         </header>
 
         <div ref={bodyScrollRef} className="skills-ach-scroll-body">
-          {/* Interactive Left Semi-Circular Rotating Disc + Floating Tech Pills */}
-          <section ref={discStageRef} className="skills-disc-stage" aria-label="Interactive Tech Stack Disc">
+          {/* Top Stage: Plain Left Rotating Disc + Etched Topic Names + Right Floating Topic Pills */}
+          <section className="skills-disc-stage" aria-label="Interactive Tech Stack Disc">
             <div className="skills-disc-left-anchor">
               <motion.div
                 className="skills-semicircle-disc"
                 style={{ rotate: discSpring }}
               >
-                <div className="skills-disc-hub" aria-hidden="true">
-                  <span className="mono skills-disc-hub-idx">{currentCat.indexLabel}</span>
-                </div>
                 {categories.map((cat, idx) => {
                   const spokeAngle = idx * DISC_STEP_DEG;
                   const isSel = idx === activeIdx;
@@ -189,77 +215,69 @@ export function SkillsAchievementsModal({
                     <button
                       key={cat.id}
                       type="button"
-                      className={`skills-disc-node${isSel ? ' is-selected' : ''}`}
+                      className={`skills-disc-etched-label${isSel ? ' is-selected' : ''}`}
                       style={{
-                        transform: `rotate(${spokeAngle}deg) translateX(122px) rotate(${-spokeAngle}deg)`,
+                        transform: `translateY(-50%) rotate(${spokeAngle}deg) translateX(74px)`,
                       }}
                       onClick={() => {
                         playUiClick();
                         selectPosition(idx);
                       }}
                     >
-                      <span className="mono skills-disc-node-num">{cat.indexLabel}</span>
-                      <span className="skills-disc-node-text">{cat.label}</span>
+                      <span>{cat.label}</span>
                     </button>
                   );
                 })}
               </motion.div>
-
-              {/* Fixed horizontal pointer notch on the right edge of the semi-circle */}
-              <div className="skills-disc-pointer" aria-hidden="true" />
             </div>
 
             <div className="skills-floating-panel">
-              <div className="skills-floating-header">
-                <div className="skills-step-pips">
-                  {categories.map((cat, idx) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      className={`skills-step-pip${idx === activeIdx ? ' is-active' : ''}`}
-                      onClick={() => {
-                        playUiClick();
-                        selectPosition(idx);
-                      }}
-                    >
-                      <span className="mono">{cat.indexLabel}</span>
-                      <span>{cat.label}</span>
-                    </button>
-                  ))}
-                </div>
-                <span className="mono skills-scroll-cue">
-                  Scroll or pick notch ↻
-                </span>
+              <div className="skills-mobile-tabs" role="tablist" aria-label="Skill categories">
+                {categories.map((cat, idx) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={idx === activeIdx}
+                    className={`skills-step-pip${idx === activeIdx ? ' is-active' : ''}`}
+                    onClick={() => {
+                      playUiClick();
+                      selectPosition(idx);
+                    }}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
               </div>
 
               <AnimatePresence mode="wait">
                 <motion.div
                   key={currentCat.id}
                   className="skills-floating-pills-wrap"
-                  initial={{ opacity: 0, x: 20, scale: 0.96 }}
+                  initial={{ opacity: 0, x: 16, scale: 0.97 }}
                   animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: -16, scale: 0.96 }}
-                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  exit={{ opacity: 0, x: -12, scale: 0.97 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 >
                   {currentCat.items.map((tech, idx) => (
                     <motion.span
                       key={`${currentCat.id}-${tech}`}
                       className="skills-floating-pill"
-                      initial={{ opacity: 0, y: 12 }}
+                      initial={{ opacity: 0, y: 10 }}
                       animate={{
                         opacity: 1,
-                        y: [0, idx % 2 === 0 ? -5 : 4, 0],
+                        y: [0, idx % 2 === 0 ? -4 : 3.5, 0],
                       }}
                       transition={{
-                        opacity: { duration: 0.22, delay: idx * 0.025 },
+                        opacity: { duration: 0.2, delay: idx * 0.02 },
                         y: {
-                          duration: 3.1 + (idx % 4) * 0.45,
+                          duration: 3.2 + (idx % 4) * 0.4,
                           repeat: Infinity,
                           ease: 'easeInOut',
                           delay: idx * 0.14,
                         },
                       }}
-                      whileHover={{ scale: 1.07, y: -4 }}
+                      whileHover={{ scale: 1.06, y: -3 }}
                     >
                       {tech}
                     </motion.span>
@@ -269,7 +287,7 @@ export function SkillsAchievementsModal({
             </div>
           </section>
 
-          {/* Achievements Section peeking cleanly at the bottom edge of initial fold */}
+          {/* Bottom Achievements Section */}
           <section className="skills-achievements-section" aria-label="Achievements">
             <h3 className="skills-achievements-heading">Achievements</h3>
             <div className="skills-achievements-list">

@@ -115,7 +115,7 @@ const ELEMENT_OPTIONS: { value: SlideVisualElement; label: string }[] = [
 
 const SLIDE_LABELS: Record<SlideId, string> = {
   bio: '01. Bio Specimen',
-  experience: '02. Work Experience (Lab)',
+  experience: '02. Work Experience',
   projects: '03. Projects',
   academics: '04. Academics',
   credentials: '05. Credentials',
@@ -3657,13 +3657,14 @@ export function CustomizerView({
             ).map((isl) => {
               const allSlideChoices: Array<{ id: string; label: string }> = [
                 { id: 'bio', label: '01 · Profile / Bio' },
-                { id: 'experience', label: '02 · Experience / Skills' },
-                { id: 'projects', label: '03 · Projects' },
-                { id: 'academics', label: '04 · Education / Academics' },
-                { id: 'credentials', label: '05 · Certifications' },
+                { id: 'projects', label: '02 · Projects' },
+                { id: 'academics', label: '03 · Education / Academics' },
+                { id: 'credentials', label: '04 · Certifications' },
+                { id: 'skills', label: '05 · Skills & Achievements' },
                 { id: 'resume', label: '06 · Resume' },
                 { id: 'contact', label: '07 · Contact' },
                 { id: 'manifesto', label: '08 · Manifesto / Finale' },
+                { id: 'experience', label: 'Legacy · Work Experience' },
                 ...(draft.layout.customSlides ?? []).map((cs) => ({
                   id: cs.id,
                   label: `Custom · ${cs.label || cs.title}`,
@@ -3674,7 +3675,7 @@ export function CustomizerView({
                 projects: 'projects',
                 certifications: 'credentials',
                 education: 'academics',
-                skills: 'experience',
+                skills: 'skills',
                 resume: 'resume',
               };
               return (

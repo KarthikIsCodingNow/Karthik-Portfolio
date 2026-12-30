@@ -15,6 +15,8 @@ import {
 } from '../components/PortfolioLoaderScreen';
 import { CLOUD_TEXTURE_URLS, SEASON_BACKGROUND_URLS } from './world/waterVfxSpritesheet';
 import { soundEngine } from '../v3_3/audio/soundEngine';
+import { ViscousCursor } from '../v2/components/ViscousCursor';
+import { DEFAULT_SITE_CUSTOMIZATION, type SiteCustomizationConfig } from '../v2/shared/customization';
 import '../v3_3/styles/rpg.css';
 import './styles/v2Popups.css';
 import { PocketSettingsModal } from './components/PocketModals';
@@ -737,7 +739,7 @@ export const V3_4App: React.FC = () => {
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x95e3e9);
-    scene.fog = new THREE.FogExp2(0x9ee7ec, 0.0038);
+    scene.fog = new THREE.FogExp2(0x9ee7ec, 0.0014);
 
     // Subtle soft DaySkyHDRI IBL reflections + warm sunlit ambiance without metallic glare
     let skyEnvTex: THREE.Texture | null = null;
@@ -915,7 +917,7 @@ export const V3_4App: React.FC = () => {
       }
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.copy(cDayFog).lerp(cNightFog, mix);
-        scene.fog.density = 0.0038 + mix * 0.0006;
+        scene.fog.density = 0.0014 + mix * 0.0005;
       }
       skyDomeMat.uniforms.uTop.value.copy(bgTmpCol.copy(cDayTop).lerp(cNightTop, mix));
       skyDomeMat.uniforms.uHorizon.value.copy(bgTmpCol.copy(cDayHor).lerp(cNightHor, mix));
@@ -1543,7 +1545,7 @@ export const V3_4App: React.FC = () => {
       );
 
       shadowRefreshAccum += dt;
-      if (shadowRefreshAccum >= 0.042) {
+      if (shadowRefreshAccum >= 0.065) {
         shadowRefreshAccum = 0;
         renderer.shadowMap.needsUpdate = true;
       }
@@ -1790,6 +1792,15 @@ export const V3_4App: React.FC = () => {
             setSaveState(fresh);
           }}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {assetsReady && curtainDone && (
+        <ViscousCursor
+          enabled={Boolean((data?.customizationV2 as SiteCustomizationConfig | undefined)?.layout?.enableViscousCursor ?? true)}
+          activeSlideId={activePlate || 'skies'}
+          colors={(data?.customizationV2 as SiteCustomizationConfig | undefined)?.colors ?? DEFAULT_SITE_CUSTOMIZATION.colors}
+          fallbackBgHex={isNightMode ? '#0f1a33' : '#117e91'}
         />
       )}
     </div>

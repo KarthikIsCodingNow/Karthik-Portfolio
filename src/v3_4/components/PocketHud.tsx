@@ -127,7 +127,7 @@ export const PocketHud: React.FC<PocketHudProps> = ({
               tubLogoUrl={tubLogoUrl}
               tubLogoText={tubLogoText || 'GK.'}
               darkSurface={nightMode}
-              sizePx={60}
+              sizePx={96}
               className="v2p-hud-logo-img"
             />
           </a>

@@ -8,15 +8,59 @@ interface ViscousCursorProps {
   enabled: boolean;
   activeSlideId: string;
   colors: SiteCustomizationConfig['colors'];
+  fallbackBgHex?: string;
 }
 
-export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorProps) {
+function parseCssColorLuminance(raw: string): number | null {
+  if (!raw || raw === 'transparent') return null;
+  const rgbaMatch = raw.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)/i);
+  if (rgbaMatch) {
+    const alpha = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) : 1;
+    if (alpha < 0.12) return null;
+    const r = Number(rgbaMatch[1]) / 255;
+    const g = Number(rgbaMatch[2]) / 255;
+    const b = Number(rgbaMatch[3]) / 255;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  const clean = raw.replace('#', '').trim();
+  if (clean.length === 3 || clean.length === 6) {
+    const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+    const r = parseInt(full.slice(0, 2), 16) / 255;
+    const g = parseInt(full.slice(2, 4), 16) / 255;
+    const b = parseInt(full.slice(4, 6), 16) / 255;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  return null;
+}
+
+function hexLuminance(hex?: string): number {
+  return parseCssColorLuminance(hex || '') ?? 0.9;
+}
+
+function sampleSurfaceLuminanceAt(x: number, y: number, fallbackHex?: string): number {
+  if (typeof document === 'undefined') return hexLuminance(fallbackHex);
+  const stack = document.elementsFromPoint(x, y);
+  for (const el of stack) {
+    if (el.classList.contains('viscous-cursor-layer')) continue;
+    let cur: Element | null = el;
+    while (cur && cur !== document.documentElement) {
+      const style = window.getComputedStyle(cur);
+      const lum = parseCssColorLuminance(style.backgroundColor);
+      if (lum !== null) return lum;
+      cur = cur.parentElement;
+    }
+  }
+  return hexLuminance(fallbackHex);
+}
+
+export function ViscousCursor({ enabled, activeSlideId, colors, fallbackBgHex }: ViscousCursorProps) {
   const [finePointer, setFinePointer] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(pointer: fine)').matches : false
   );
   const [visible, setVisible] = useState(false);
   const [isScrolling, setIsScrolling] = useState(false);
   const [hoverKind, setHoverKind] = useState<'idle' | 'hovering' | 'clickable'>('idle');
+  const [surfaceLum, setSurfaceLum] = useState<number>(() => hexLuminance(fallbackBgHex || colors.bgColor));
   const [ballContrastColors, setBallContrastColors] = useState<{
     orbit: string;
     core: string;
@@ -25,11 +69,9 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
   const rawX = useMotionValue(-100);
   const rawY = useMotionValue(-100);
 
-  // Crisp inertial core locked closely inside the orbit ring
   const coreX = useSpring(rawX, { stiffness: 820, damping: 38, mass: 0.18 });
   const coreY = useSpring(rawY, { stiffness: 820, damping: 38, mass: 0.18 });
 
-  // Smooth trailing orbit ring (tight enough so the core never leaves the ring)
   const ringX = useSpring(rawX, { stiffness: 430, damping: 30, mass: 0.32 });
   const ringY = useSpring(rawY, { stiffness: 430, damping: 30, mass: 0.32 });
 
@@ -42,6 +84,8 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
   const velMagRef = useRef(0);
   const magnetTargetRef = useRef<{ center: Point; radius: number } | null>(null);
   const lastColorCheckRef = useRef(0);
+  const fallbackRef = useRef(fallbackBgHex || colors.bgColor);
+  fallbackRef.current = fallbackBgHex || colors.bgColor;
 
   useEffect(() => {
     const mq = window.matchMedia('(pointer: fine)');
@@ -61,7 +105,6 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
     let settleTimer: number | undefined;
     let rafId = 0;
 
-    // Unified 60/120Hz display-link frame loop for target magnetism & sphere contrast sampling
     const pollFrame = (ts: number) => {
       const { x, y } = prevRef.current;
       if (x > 0 && y > 0) {
@@ -85,6 +128,8 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
 
         if (ts - lastColorCheckRef.current > 48) {
           lastColorCheckRef.current = ts;
+          const lum = sampleSurfaceLuminanceAt(x, y, fallbackRef.current);
+          setSurfaceLum((prevLum) => (Math.abs(prevLum - lum) > 0.04 ? lum : prevLum));
           const next = findContrastingCursorColors(x, y, 150);
           setBallContrastColors((prev) => {
             if (!next && !prev) return prev;
@@ -125,7 +170,6 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
 
       if (magnetEl) {
         const r = magnetEl.getBoundingClientRect();
-        // Exclude giant slide frames so only crisp small/medium interactive buttons act as targets
         if (r.width > 0 && r.width < 320 && r.height > 0 && r.height < 180) {
           const center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
           const radius = Math.max(38, Math.min(72, Math.max(r.width, r.height) * 0.72));
@@ -214,36 +258,52 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
 
   if (!enabled || !finePointer || !visible) return null;
 
-  // Determine reactive orbit ring & core colors:
-  // Nearest sphere takes priority with contrasting complementary hue so cursor stays vivid and never camouflages!
-  let orbitColor = colors.inkColor;
-  let coreColor = colors.inkColor;
+  const overLightSurface = surfaceLum >= 0.45;
+  const inkIsLight = hexLuminance(colors.inkColor) >= 0.45;
+  const highContrastInk = overLightSurface
+    ? inkIsLight
+      ? '#111111'
+      : colors.inkColor
+    : inkIsLight
+      ? colors.inkColor
+      : '#f8fafc';
+  const accentLum = hexLuminance(colors.accentColor);
+  const accentSafe =
+    overLightSurface && accentLum > 0.55
+      ? '#111111'
+      : !overLightSurface && accentLum < 0.35
+        ? '#facc15'
+        : colors.accentColor;
+
+  let orbitColor = highContrastInk;
+  let coreColor = highContrastInk;
 
   if (ballContrastColors) {
-    orbitColor = ballContrastColors.orbit;
-    coreColor = ballContrastColors.core;
-  } else if (isScrolling) {
-    orbitColor = colors.ballPrimaryColor;
-    coreColor = colors.inkColor;
+    const orbLum = hexLuminance(ballContrastColors.orbit);
+    const coreLum = hexLuminance(ballContrastColors.core);
+    orbitColor = overLightSurface && orbLum > 0.52 ? '#111111' : ballContrastColors.orbit;
+    coreColor = overLightSurface && coreLum > 0.52 ? '#111111' : ballContrastColors.core;
   } else if (hoverKind === 'clickable') {
-    orbitColor = activeSlideId === 'manifesto' ? colors.inkColor : colors.accentColor;
-    coreColor = orbitColor;
-  } else if (hoverKind === 'hovering') {
-    orbitColor = colors.ballSecondaryColor;
-    coreColor = colors.inkColor;
-  } else {
-    if (activeSlideId === 'experience') orbitColor = colors.ballPrimaryColor;
-    else if (activeSlideId === 'academics') orbitColor = colors.ballSecondaryColor;
-    else if (activeSlideId === 'resume') orbitColor = colors.ballAccentColor;
-    else orbitColor = colors.inkColor;
-    coreColor = colors.inkColor;
+    orbitColor = activeSlideId === 'manifesto' ? '#111111' : accentSafe;
+    coreColor = highContrastInk;
+  } else if (isScrolling || hoverKind === 'hovering') {
+    const candLum = hexLuminance(colors.ballSecondaryColor);
+    orbitColor =
+      overLightSurface && candLum > 0.52
+        ? highContrastInk
+        : !overLightSurface && candLum < 0.38
+          ? highContrastInk
+          : colors.ballSecondaryColor;
+    coreColor = highContrastInk;
   }
 
+  const ringHalo = overLightSurface
+    ? '0 0 0 1.5px rgba(255, 255, 255, 0.88), 0 2px 6px rgba(0, 0, 0, 0.16)'
+    : '0 0 0 1.5px rgba(0, 0, 0, 0.82), 0 2px 8px rgba(0, 0, 0, 0.42)';
   const ringScale = isScrolling ? 1.32 : hoverKind === 'clickable' ? 0.78 : hoverKind === 'hovering' ? 1.14 : 1;
 
   return (
     <div className="viscous-cursor-layer" aria-hidden="true">
-      {/* Trailing Reactive Orbit Ring */}
       <motion.div
         className="viscous-cursor-orbit"
         style={{
@@ -252,6 +312,7 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
           translateX: '-50%',
           translateY: '-50%',
           borderColor: orbitColor,
+          boxShadow: ringHalo,
         }}
         animate={{
           scale: ringScale,
@@ -260,7 +321,6 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
         transition={{ type: 'spring', stiffness: 280, damping: 24 }}
       />
 
-      {/* Viscous Liquid Droplet Core */}
       <motion.div
         className="viscous-cursor-core"
         style={{
@@ -272,6 +332,7 @@ export function ViscousCursor({ enabled, activeSlideId, colors }: ViscousCursorP
           scaleY: stretchY,
           rotate: stretchAngle,
           backgroundColor: coreColor,
+          boxShadow: ringHalo,
         }}
       />
     </div>

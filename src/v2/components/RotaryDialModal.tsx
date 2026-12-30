@@ -424,7 +424,7 @@ export function RotaryDialModal({
 
   const isNarrowStage = stageDims.width <= 540;
   const effectiveInnerRadius = isNarrowStage
-    ? Math.min(innerRadius, 114)
+    ? Math.min(innerRadius, 152)
     : innerRadius;
   // Fit the standing front card cleanly inside the stage without clipping top headers or overflowing the bottom edge
   const dialScale = Math.min(

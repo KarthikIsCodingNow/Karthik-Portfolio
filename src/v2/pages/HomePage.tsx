@@ -20,6 +20,7 @@ import {
   resolveBuiltinSlideDefaults,
   type BuiltinSlideId,
   type CustomSlideItem,
+  type ObjectListMode,
   type SlideId,
   type SlideMetaConfig,
 } from '../shared/customization';
@@ -576,7 +577,13 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     title: string;
     route?: string;
     innerRadius?: number;
+    displayMode?: ObjectListMode;
     items: RotaryDialItem[];
+  } | null>(null);
+  const [manifestoLogoDest, setManifestoLogoDest] = useState<{
+    left: number;
+    top: number;
+    size: number;
   } | null>(null);
 
   // 3D Darkroom Tub + Pull String Intro state
@@ -634,6 +641,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const emailBtnRef = useRef<HTMLButtonElement | null>(null);
   const heroStickerImgRef = useRef<HTMLImageElement | null>(null);
   const heroStickerMaskRef = useRef<Uint8Array | null>(null);
+  const manifestoLogoTargetRef = useRef<HTMLDivElement | null>(null);
   const overscrollAccumRef = useRef(0);
   const overscrollValue = useMotionValue(0);
   const overscrollAnimRef = useRef<{ stop: () => void } | null>(null);
@@ -927,7 +935,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     };
 
     const onWheel = (e: WheelEvent) => {
-      if (rotaryTarget || bossFightOpen) return;
+      if (rotaryTarget || skillsModalOpen || resumeModalOpen || policyOpen || bossFightOpen) return;
 
       if (introActive || performance.now() < introCooldownUntilRef.current) {
         if (Math.abs(e.deltaY) > 2 || Math.abs(e.deltaX) > 2) {
@@ -1069,7 +1077,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       window.clearTimeout(wheelIdleTimer);
       overscrollAnimRef.current?.stop();
     };
-  }, [introActive, introLaunching, rotaryTarget, bossFightOpen, maxScroll, totalFrames]);
+  }, [introActive, introLaunching, rotaryTarget, skillsModalOpen, resumeModalOpen, policyOpen, bossFightOpen, maxScroll, totalFrames]);
 
   useEffect(() => {
     let alive = true;
@@ -1239,6 +1247,38 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     customization.layout.showPortrait,
     customization.assets.portraitUrl,
   ]);
+
+  // Measure target dock above Manifesto signature so top-left GK logo flies down cleanly
+  useEffect(() => {
+    if (isBannerEmbedded || activeSlideId !== 'manifesto' || (enableLandingIntro && introActive)) {
+      setManifestoLogoDest(null);
+      return;
+    }
+    const syncDock = () => {
+      const el = manifestoLogoTargetRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width > 12 && r.height > 12) {
+        setManifestoLogoDest((prev) =>
+          prev &&
+          Math.abs(prev.left - r.left) < 1 &&
+          Math.abs(prev.top - r.top) < 1 &&
+          Math.abs(prev.size - Math.round(r.width)) < 1
+            ? prev
+            : { left: r.left, top: r.top, size: Math.round(r.width) }
+        );
+      }
+    };
+    const settleId = window.setInterval(syncDock, 45);
+    const stopSettleTimer = window.setTimeout(() => window.clearInterval(settleId), 900);
+    window.addEventListener('resize', syncDock);
+    syncDock();
+    return () => {
+      window.clearInterval(settleId);
+      window.clearTimeout(stopSettleTimer);
+      window.removeEventListener('resize', syncDock);
+    };
+  }, [isBannerEmbedded, activeSlideId, enableLandingIntro, introActive, viewportDims.width, viewportDims.height]);
 
   useEffect(() => {
     if (!bossFightOpen && !bossBlackout && darkVeilRef.current && resetShardsNonce > 0) {
@@ -1504,7 +1544,8 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       setRotaryTarget({
         title: customization.copy.projectsEyebrow || 'Projects',
         route: '/projects',
-        innerRadius: customization.layout.dialRadiusProjects ?? 128,
+        innerRadius: customization.layout.dialRadiusProjects ?? 270,
+        displayMode: customization.layout.objectListMode ?? 'flat-circle',
         items: projects.map((p) => ({
           id: `proj-${p.id}`,
           tag: p.category || 'SYSTEM',
@@ -1534,7 +1575,8 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       setRotaryTarget({
         title: customization.copy.credentialsEyebrow || 'Credentials',
         route: '/credentials',
-        innerRadius: customization.layout.dialRadiusCredentials ?? 152,
+        innerRadius: customization.layout.dialRadiusCredentials ?? 310,
+        displayMode: customization.layout.objectListMode ?? 'flat-circle',
         items: groupedCerts.map((c) => ({
           id: `cert-${c.id}`,
           tag: c.kind.toUpperCase(),
@@ -1659,7 +1701,8 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       setRotaryTarget({
         title: 'Academics',
         route: '/academics',
-        innerRadius: customization.layout.dialRadiusAcademics ?? 128,
+        innerRadius: customization.layout.dialRadiusAcademics ?? 184,
+        displayMode: 'list',
         items: academicItems,
       });
     } else if (slideId === 'skills') {
@@ -1812,9 +1855,11 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     const useHanddrawnTheme = customization.layout.useHanddrawnTheme ?? true;
     const defaultDoodle = DEFAULT_BUILTIN_SLIDE_DOODLES[slideId as BuiltinSlideId];
     const handdrawnActive = useHanddrawnTheme && rawMeta?.useHanddrawnArt !== false;
+    const rawDoodleUrl =
+      slideId === 'bio' && rawMeta?.doodleUrl === '/doodles/me.png' ? '' : rawMeta?.doodleUrl;
     const effectiveDoodleUrl =
-      rawMeta?.doodleUrl !== undefined
-        ? rawMeta.doodleUrl
+      rawDoodleUrl !== undefined
+        ? rawDoodleUrl
         : handdrawnActive && defaultDoodle
           ? defaultDoodle.doodleUrl
           : undefined;
@@ -2418,10 +2463,10 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
               <div className="folio-slide-inner-row">
                 {!meta?.hideIcon && !usingDoodleAsIcon && (
                   <img
-                    src="/doodles/skills-achievements.png"
+                    src="/doodles/skills-achievements-banner.png"
                     alt="Skills & Achievements"
                     draggable={false}
-                    style={{ width: isCompactMobile ? 112 : 184, height: 'auto', objectFit: 'contain' }}
+                    style={{ width: isCompactMobile ? 168 : 280, height: 'auto', objectFit: 'contain' }}
                   />
                 )}
                 {!meta?.hideTitle && (
@@ -2694,19 +2739,28 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                     </p>
                   )}
                 </div>
-                {handdrawnActive && !meta?.hideSecondaryElement && (
-                  <img
-                    src="/doodles/signature.png"
-                    alt="Karthikeya Signature"
-                    draggable={false}
-                    className="folio-manifesto-signature"
-                    style={
-                      isHexDark(meta?.bgColor?.trim() || customization.colors.accentColor)
-                        ? { filter: 'invert(1) contrast(1.08)' }
-                        : undefined
-                    }
-                  />
-                )}
+                <div className="folio-manifesto-right-col">
+                  {!isBannerEmbedded && (
+                    <div
+                      ref={manifestoLogoTargetRef}
+                      className="folio-manifesto-logo-dock"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {handdrawnActive && !meta?.hideSecondaryElement && (
+                    <img
+                      src="/doodles/signature.png"
+                      alt="Karthikeya Signature"
+                      draggable={false}
+                      className="folio-manifesto-signature"
+                      style={
+                        isHexDark(meta?.bgColor?.trim() || customization.colors.accentColor)
+                          ? { filter: 'invert(1) contrast(1.08)' }
+                          : undefined
+                      }
+                    />
+                  )}
+                </div>
               </div>
 
               {/* Floating Bobbing Contact Pills on Fullscreen Finale (single horizontal line on desktop) */}
@@ -2881,12 +2935,6 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                     )}
                   </span>
                 )}
-
-                <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                  <Link to="/skills" style={{ textDecoration: 'underline' }}>
-                    Skills &amp; Achievements
-                  </Link>
-                </div>
               </div>
             </div>
           </TurntableSlot>
@@ -3171,28 +3219,56 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         )}
       </AnimatePresence>
 
-      {!isBannerEmbedded && (!enableLandingIntro || !introActive) && (
-        <button
-          type="button"
-          className="v2-top-left-logo-btn"
-          aria-label="Scroll to top hero slide"
-          title="Karthikeya Ganugula"
-          onClick={() => {
-            if (isPreview) {
-              handleFocusFrame(0);
-              return;
-            }
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        >
-          <AnimatedLogoBadge
-            tubLogoUrl={customization.assets.tubLogoUrl || ''}
-            tubLogoText={customization.copy.tubLogoText || 'GK.'}
-            darkSurface={isHexDark(customization.colors.bgColor)}
-            sizePx={isCompactMobile ? 54 : 74}
-          />
-        </button>
-      )}
+      {!isBannerEmbedded && (!enableLandingIntro || !introActive) && (() => {
+        const restSize = isCompactMobile ? 64 : 96;
+        const dockedOnManifesto =
+          activeSlideId === 'manifesto' &&
+          Boolean(manifestoLogoDest) &&
+          !rotaryTarget &&
+          !skillsModalOpen &&
+          !resumeModalOpen &&
+          !policyOpen &&
+          !bossFightOpen;
+        const manifestoSurfaceHex =
+          customization.layout.slideMeta?.manifesto?.bgColor?.trim() ||
+          customization.colors.accentColor;
+        const logoDarkSurface = dockedOnManifesto
+          ? isHexDark(manifestoSurfaceHex)
+          : isHexDark(customization.colors.bgColor);
+        const destLeft = dockedOnManifesto && manifestoLogoDest ? manifestoLogoDest.left : 20;
+        const destTop = dockedOnManifesto && manifestoLogoDest ? manifestoLogoDest.top : 16;
+        const destSize = dockedOnManifesto && manifestoLogoDest ? manifestoLogoDest.size : restSize;
+        return (
+          <motion.button
+            type="button"
+            className="v2-top-left-logo-btn"
+            aria-label="Scroll to top hero slide"
+            title="Karthikeya Ganugula"
+            initial={false}
+            animate={{
+              left: destLeft,
+              top: destTop,
+              width: destSize,
+              height: destSize,
+            }}
+            transition={{ type: 'spring', stiffness: 210, damping: 25, mass: 0.85 }}
+            onClick={() => {
+              if (isPreview) {
+                handleFocusFrame(0);
+                return;
+              }
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          >
+            <AnimatedLogoBadge
+              tubLogoUrl={customization.assets.tubLogoUrl || ''}
+              tubLogoText={customization.copy.tubLogoText || 'GK.'}
+              darkSurface={logoDarkSurface}
+              sizePx={destSize}
+            />
+          </motion.button>
+        );
+      })()}
 
       {!isBannerEmbedded && customization.layout.showAvailabilityBadge && (!enableLandingIntro || !introActive) && (
         <Minimap
@@ -3242,7 +3318,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             innerRadius={rotaryTarget.innerRadius ?? 128}
             cardForwardZ={customization.layout.dialCardForwardZ ?? 65}
             adaptiveImageRatio={customization.layout.adaptiveImageRatio ?? true}
-            displayMode={customization.layout.objectListMode ?? 'flat-circle'}
+            displayMode={rotaryTarget.displayMode ?? customization.layout.objectListMode ?? 'flat-circle'}
             onClose={() => setRotaryTarget(null)}
           />
         )}
