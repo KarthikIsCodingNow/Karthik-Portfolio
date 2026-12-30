@@ -620,8 +620,8 @@
 }
 
 .v2p-hud-logo-img {
-  height: 44px;
-  width: 44px;
+  height: 58px;
+  width: 58px;
   object-fit: contain;
   display: block;
 }
@@ -2318,47 +2318,39 @@
   position: fixed;
   left: max(18px, env(safe-area-inset-left, 18px));
   bottom: max(20px, env(safe-area-inset-bottom, 20px));
-  width: 108px;
-  height: 108px;
+  width: 102px;
+  height: 102px;
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 32%, rgba(255, 255, 255, 0.34), rgba(22, 34, 42, 0.36));
-  border: 2px solid rgba(255, 255, 255, 0.62);
-  box-shadow:
-    inset 0 4px 12px rgba(8, 18, 24, 0.34),
-    0 10px 26px rgba(6, 18, 24, 0.28);
-  backdrop-filter: blur(8px);
+  background: rgba(251, 247, 238, 0.88);
+  border: 2px solid #231f20;
+  box-shadow: 0 4px 0 #231f20;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+  transition: transform 0.12s ease, background-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .v34-gba-joystick.is-active {
-  border-color: rgba(255, 245, 170, 0.92);
-  box-shadow:
-    inset 0 4px 12px rgba(8, 18, 24, 0.42),
-    0 0 0 3px rgba(255, 232, 128, 0.26),
-    0 12px 28px rgba(6, 18, 24, 0.32);
+  background: #fff7d6;
+  box-shadow: 0 4px 0 #231f20, 0 0 0 3px rgba(246, 212, 56, 0.35);
 }
 
 .v34-gba-joy-cross {
   position: absolute;
-  width: 58px;
-  height: 58px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  border: 1.5px dashed rgba(255, 255, 255, 0.36);
+  border: 1.5px dashed rgba(35, 31, 32, 0.25);
   pointer-events: none;
 }
 
 .v34-gba-joy-knob {
-  width: 46px;
-  height: 46px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  background: linear-gradient(145deg, #fbf7ee 0%, #ddd5c3 100%);
+  background: #f6d438;
   border: 2px solid #231f20;
-  box-shadow:
-    0 6px 14px rgba(10, 20, 26, 0.36),
-    inset 0 2px 3px rgba(255, 255, 255, 0.9);
+  box-shadow: 0 3px 0 #231f20;
   pointer-events: none;
   will-change: transform;
   transition: transform 0.05s linear;
@@ -2373,8 +2365,8 @@
   position: fixed;
   right: max(18px, env(safe-area-inset-right, 18px));
   bottom: max(20px, env(safe-area-inset-bottom, 20px));
-  width: 146px;
-  height: 146px;
+  width: 142px;
+  height: 142px;
 }
 
 .v34-gba-btn-jump {
@@ -2384,30 +2376,23 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 78px;
-  height: 78px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   border: 2px solid #231f20;
-  background: linear-gradient(155deg, rgba(252, 248, 240, 0.96), rgba(226, 219, 204, 0.94));
+  background: #fbf7ee;
   color: #231f20;
-  box-shadow:
-    0 8px 20px rgba(8, 20, 26, 0.34),
-    inset 0 2px 4px rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 0 #231f20;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
-  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
-  transition: transform 0.1s ease, background 0.14s ease, box-shadow 0.14s ease;
+  transition: transform 0.1s ease, background-color 0.14s ease, box-shadow 0.1s ease;
 }
 
 .v34-gba-btn-jump.is-active {
-  transform: scale(0.93);
-  background: linear-gradient(155deg, #ffe270 0%, #ffb732 100%);
-  box-shadow:
-    0 4px 12px rgba(8, 20, 26, 0.36),
-    0 0 0 4px rgba(255, 214, 72, 0.35);
+  transform: translateY(3px);
+  background: #f6d438;
+  box-shadow: 0 1px 0 #231f20;
 }
 
 .v34-gba-btn-interact {
@@ -2415,39 +2400,31 @@
   touch-action: none;
   appearance: none;
   position: absolute;
-  right: 76px;
-  bottom: 72px;
-  width: 58px;
-  height: 58px;
+  right: 72px;
+  bottom: 68px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   border: 2px solid #231f20;
-  background: linear-gradient(155deg, #fff196 0%, #f5c933 100%);
+  background: #f6d438;
   color: #231f20;
-  box-shadow: 0 8px 18px rgba(8, 20, 26, 0.3);
+  box-shadow: 0 4px 0 #231f20;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
   font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
   animation: v34PopInGba 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .v34-gba-btn-interact:active {
-  transform: scale(0.92);
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #231f20;
 }
 
-.v34-gba-btn-key {
-  font-size: 14px;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.v34-gba-btn-sub {
-  font-size: 9.5px;
+.v34-gba-btn-sit {
+  font-size: 13px;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   line-height: 1;
 }
 

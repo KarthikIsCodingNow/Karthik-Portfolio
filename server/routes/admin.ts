@@ -1939,6 +1939,18 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         }
       }
     }
+    for (const meta of Object.values(configV2.layout?.slideMeta ?? {})) {
+      if (meta?.doodleUrl) {
+        const fn = extractManagedSiteFileName(meta.doodleUrl);
+        if (fn) out.push(fn);
+      }
+    }
+    for (const ach of configV2.skills?.achievements ?? []) {
+      if (ach?.imageUrl) {
+        const fn = extractManagedSiteFileName(ach.imageUrl);
+        if (fn) out.push(fn);
+      }
+    }
     return out;
   }
 
@@ -2010,7 +2022,12 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         return;
       }
 
-      if (kind === 'slideDoodle') {
+      if (
+        kind === 'slideDoodle' ||
+        kind === 'heroNameDrawing' ||
+        kind === 'achievementMedia' ||
+        kind === 'customBallSprite'
+      ) {
         if (!req.file) {
           res.status(400).json({ error: 'File upload is required.' });
           return;
@@ -2033,7 +2050,7 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
           res.status(201).json({ url, kind });
         } catch (err) {
           res.status(400).json({
-            error: err instanceof Error ? err.message : 'Slide PNG doodle upload failed.',
+            error: err instanceof Error ? err.message : 'Asset upload failed.',
           });
         }
         return;

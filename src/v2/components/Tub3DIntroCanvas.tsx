@@ -6,6 +6,7 @@ import {
   type ScreenBallSample,
 } from '../lib/ballCursorBridge';
 import { drawLogoOnSphere, type LoadedSphereLogo } from '../lib/sphereLogoBake';
+import { drawHanddrawnBall, loadHanddrawnBallSprites } from '../lib/handdrawnBalls';
 
 interface TubBall3D {
   x: number;
@@ -42,6 +43,8 @@ interface Tub3DIntroCanvasProps {
   tubLogoFont?: TubLogoFontId;
   renderStyle: SpheresRenderStyle;
   enableBallLogos?: boolean;
+  useHanddrawnBalls?: boolean;
+  customBallSprites?: string[];
   enableGyro?: boolean;
   skillLogos?: string[];
   bakedSkillLogos?: Record<string, string>;
@@ -149,6 +152,8 @@ export function Tub3DIntroCanvas({
   tubLogoFont = 'sf-rounded',
   renderStyle,
   enableBallLogos = false,
+  useHanddrawnBalls = true,
+  customBallSprites,
   enableGyro = true,
   skillLogos = [],
   bakedSkillLogos = {},
@@ -165,6 +170,8 @@ export function Tub3DIntroCanvas({
   const tubColorRef = useRef(tubColor);
   const renderStyleRef = useRef(renderStyle);
   const enableLogosRef = useRef(enableBallLogos);
+  const useHanddrawnBallsRef = useRef(useHanddrawnBalls);
+  const ballSpritesRef = useRef<HTMLImageElement[]>([]);
   const enableGyroRef = useRef(enableGyro);
   const tubLogoTextRef = useRef(tubLogoText);
   const tubLogoFontRef = useRef(tubLogoFont);
@@ -180,6 +187,7 @@ export function Tub3DIntroCanvas({
   tubColorRef.current = tubColor;
   renderStyleRef.current = renderStyle;
   enableLogosRef.current = enableBallLogos;
+  useHanddrawnBallsRef.current = useHanddrawnBalls;
   enableGyroRef.current = enableGyro;
   tubLogoTextRef.current = tubLogoText;
   tubLogoFontRef.current = tubLogoFont;
@@ -230,6 +238,17 @@ export function Tub3DIntroCanvas({
       loadedLogosRef.current = [];
     };
   }, [tubSkillLogosKey, tubBakedLogosKey]);
+
+  const tubBallSpritesKey = (customBallSprites ?? []).filter(Boolean).join('|');
+  useEffect(() => {
+    let active = true;
+    void loadHanddrawnBallSprites(customBallSprites).then((imgs) => {
+      if (active) ballSpritesRef.current = imgs;
+    });
+    return () => {
+      active = false;
+    };
+  }, [tubBallSpritesKey]);
 
   useEffect(() => {
     if (launching && !launchImpulseAppliedRef.current) {
@@ -379,6 +398,34 @@ export function Tub3DIntroCanvas({
       is3D: boolean,
       logoIndex: number
     ) => {
+      const imgs = loadedLogosRef.current;
+      const hdSprites = ballSpritesRef.current;
+      const canHanddrawn =
+        useHanddrawnBallsRef.current && hdSprites.length > 0 && sr >= 9;
+
+      if (canHanddrawn) {
+        const sprite = hdSprites[logoIndex % hdSprites.length]!;
+        const entry =
+          enableLogosRef.current && imgs.length > 0
+            ? imgs[logoIndex % imgs.length]
+            : undefined;
+        const spin = animTime * (logoIndex % 2 === 0 ? 0.9 : -0.9) + logoIndex;
+        const yaw = Math.sin(animTime * 0.75 + logoIndex * 1.3) * 0.95;
+        drawHanddrawnBall({
+          ctx,
+          sprite,
+          hexColor: hex,
+          x: sx,
+          y: sy,
+          r: sr,
+          spinAngle: spin,
+          yawAngle: yaw,
+          is3D,
+          logoEntry: entry,
+        });
+        return;
+      }
+
       ctx.beginPath();
       ctx.arc(sx, sy, sr, 0, Math.PI * 2);
       if (!is3D) {
@@ -405,7 +452,6 @@ export function Tub3DIntroCanvas({
         ctx.fill();
       }
 
-      const imgs = loadedLogosRef.current;
       if (enableLogosRef.current && imgs.length > 0 && sr >= 9) {
         const entry = imgs[logoIndex % imgs.length];
         if (entry) {

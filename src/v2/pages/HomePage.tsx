@@ -33,6 +33,7 @@ import { OniBossBattle } from '../components/OniBossBattle';
 import { PixelBitmapIcon } from '../components/PixelBitmapIcon';
 import { PullStringSwitch } from '../components/PullStringSwitch';
 import { RotaryDialModal, type RotaryDialItem } from '../components/RotaryDialModal';
+import { SkillsAchievementsModal } from '../components/SkillsAchievementsModal';
 import { SlideDoodleLayer } from '../components/SlideDoodleLayer';
 import { SlideIconGlyph, SlidePresetDecoration } from '../components/SlideVisualDecoration';
 import { Tub3DIntroCanvas } from '../components/Tub3DIntroCanvas';
@@ -568,6 +569,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   const [phoneCopiedMsg, setPhoneCopiedMsg] = useState('');
   const [policyOpen, setPolicyOpen] = useState(false);
   const [resumeModalOpen, setResumeModalOpen] = useState(false);
+  const [skillsModalOpen, setSkillsModalOpen] = useState(false);
   const [rotaryTarget, setRotaryTarget] = useState<{
     title: string;
     route?: string;
@@ -597,9 +599,6 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
   >('top-right');
   const [roamerVisible, setRoamerVisible] = useState(false);
   const [roamerHammerUrl, setRoamerHammerUrl] = useState('/doodles/hammer.png');
-  const [heroBioTextReady, setHeroBioTextReady] = useState(() =>
-    Boolean(previewProps?.embeddedBanner || previewProps?.showIntro === false)
-  );
   const [activeSlideId, setActiveSlideId] = useState<string>('bio');
   const [activeSlideIdxState, setActiveSlideIdxState] = useState(0);
   const [viewportDims, setViewportDims] = useState<{ width: number; height: number }>(() => ({
@@ -845,6 +844,10 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         setRotaryTarget(null);
         return true;
       }
+      if (skillsModalOpen) {
+        setSkillsModalOpen(false);
+        return true;
+      }
       if (resumeModalOpen) {
         setResumeModalOpen(false);
         return true;
@@ -856,12 +859,12 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       return false;
     });
     return () => previewProps.registerDismissStep?.(null);
-  }, [previewProps?.registerDismissStep, rotaryTarget, resumeModalOpen, policyOpen]);
+  }, [previewProps?.registerDismissStep, rotaryTarget, skillsModalOpen, resumeModalOpen, policyOpen]);
 
   useEffect(() => {
     if (!isBannerEmbedded) return;
     const onKey = (e: KeyboardEvent) => {
-      if (rotaryTarget || resumeModalOpen || policyOpen) return;
+      if (rotaryTarget || skillsModalOpen || resumeModalOpen || policyOpen) return;
       if (e.key === 'ArrowRight') {
         const next = Math.min(totalFrames - 1, activeSlideIdxState + 1);
         const ratio = totalFrames > 1 ? next / (totalFrames - 1) : 0;
@@ -891,6 +894,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
     maxTrackPx,
     slideOrder,
     rotaryTarget,
+    skillsModalOpen,
     resumeModalOpen,
     policyOpen,
   ]);
@@ -1656,6 +1660,8 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         innerRadius: customization.layout.dialRadiusAcademics ?? 128,
         items: academicItems,
       });
+    } else if (slideId === 'skills') {
+      setSkillsModalOpen(true);
     } else if (slideId === 'resume') {
       setResumeModalOpen(true);
     }
@@ -1718,15 +1724,18 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       loaderNumberPlacement: customization.layout.loaderNumberPlacement ?? 'bottom-right',
       loaderNumberFont: customization.layout.loaderNumberFont ?? 'helvetica',
       loaderShowLogoAnimation: customization.layout.loaderShowLogoAnimation ?? true,
-      loaderWaterBlurPx: customization.layout.loaderWaterBlurPx ?? 4.5,
-      loaderNumberSizePx: customization.layout.loaderNumberSizePx ?? 90,
+      loaderWaterBlurPx: customization.layout.loaderWaterBlurPx ?? 1.8,
+      loaderNumberSizePx: customization.layout.loaderNumberSizePx ?? 216,
       loaderNumberRotation: customization.layout.loaderNumberRotation ?? 0,
       loaderNumberColor: customization.layout.loaderNumberColor ?? '',
+      loaderBgColor: customization.colors.loaderBgColor ?? '',
       loaderLogoScale: customization.layout.loaderLogoScale ?? 1,
       loaderLogoRotation: customization.layout.loaderLogoRotation ?? 0,
       loaderLogoColor: customization.layout.loaderLogoColor ?? '',
       loaderLogoX: customization.layout.loaderLogoX ?? 50,
       loaderLogoY: customization.layout.loaderLogoY ?? 48,
+      useHanddrawnBalls: customization.layout.useHanddrawnBalls ?? true,
+      customBallSprites: customization.assets.customBallSprites,
     };
     reportLoaderProgress({ pct: 38, label: 'PRELOADING STAGE & MEDIA', colors });
 
@@ -1746,7 +1755,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
 
     const waitFonts =
       typeof document !== 'undefined' && document.fonts?.ready
-        ? Promise.race([document.fonts.ready, new Promise((r) => window.setTimeout(r, 900))])
+        ? Promise.race([document.fonts.ready, new Promise((r) => window.setTimeout(r, 600))])
         : Promise.resolve();
 
     void Promise.all([
@@ -1755,7 +1764,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         if (!alive) return;
         const pct = 42 + Math.round((loaded / Math.max(1, total)) * 52);
         reportLoaderProgress({ pct, label: 'LOADING STAGE & PORTRAIT' });
-      }, 1500),
+      }, 1100),
     ]).then(() => {
       if (alive) {
         reportLoaderProgress({ pct: 100, label: 'READY', colors, ready: true });
@@ -2051,21 +2060,9 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
               )}
 
               <div className="folio-bio-left-col" style={{ textAlign: customization.layout.heroTextAlign ?? 'left' }}>
-                <HeroNameSequence
-                  active={!enableLandingIntro || !introActive}
-                  immediate={Boolean(isBannerEmbedded || isPreview)}
-                  darkSurface={isHexDark(meta?.bgColor?.trim() || customization.colors.surfaceColor || '#ffffff')}
-                  onSequenceComplete={() => setHeroBioTextReady(true)}
-                />
                 {!meta?.hideTitle && (
-                  <motion.h1
+                  <h1
                     className="folio-bio-lines"
-                    initial={false}
-                    animate={{
-                      opacity: heroBioTextReady || isBannerEmbedded || isPreview ? 1 : 0,
-                      y: heroBioTextReady || isBannerEmbedded || isPreview ? 0 : 14,
-                    }}
-                    transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
                     style={{ textAlign: customization.layout.heroTextAlign ?? 'left' }}
                   >
                     {effectiveBioLines.map((line, i) => (
@@ -2074,10 +2071,20 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                         delay={i * 0.08}
                         variant={i % 2 === 1 ? 'offset' : undefined}
                       >
-                        {line}
+                        {i === 0 ? (
+                          <HeroNameSequence
+                            text={line}
+                            drawings={customization.assets.heroNameDrawings}
+                            active={!enableLandingIntro || !introActive}
+                            immediate={Boolean(isBannerEmbedded || isPreview)}
+                            darkSurface={isHexDark(meta?.bgColor?.trim() || customization.colors.surfaceColor || '#ffffff')}
+                          />
+                        ) : (
+                          line
+                        )}
                       </ClipReveal>
                     ))}
-                  </motion.h1>
+                  </h1>
                 )}
               </div>
 
@@ -2375,6 +2382,66 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         );
       }
 
+      case 'skills': {
+        const skillsSurface = meta?.bgColor || customization.colors.surfaceColor;
+        const skillsIconColor = ensureIconContrast(
+          meta?.accentColor || customization.colors.accentColor,
+          skillsSurface,
+          customization.colors
+        );
+        return (
+          <TurntableSlot
+            key="skills"
+            slideId="skills"
+            slotIndex={slotIndex}
+            activeIndex={activeIndex}
+            stageScale={stageScale}
+            turntableRadius={turntableRadius}
+            thetaStep={thetaStep}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            variant="slide"
+            label={meta?.label || 'Skills & Achievements'}
+            slideMeta={meta}
+            isFinale={isFinaleSlide}
+            fullscreenAll={isNearFullscreen}
+            doodleEditable={isDoodleEditable}
+            onMoveDoodle={handleMoveDoodle}
+            onTransformDoodle={handleTransformDoodle}
+            onFocusFrame={handleFocusFrame}
+            onActivate={() => openRotaryForSection('skills')}
+            slideMultiplier={customization.layout.physicsCursorForce}
+          >
+            {!usingHanddrawnCenterpiece && (
+              <div className="folio-slide-inner-row">
+                {!meta?.hideIcon && !usingDoodleAsIcon && (
+                  <img
+                    src="/doodles/skills-achievements.png"
+                    alt="Skills & Achievements"
+                    draggable={false}
+                    style={{ width: isCompactMobile ? 112 : 184, height: 'auto', objectFit: 'contain' }}
+                  />
+                )}
+                {!meta?.hideTitle && (
+                  <h3
+                    className="folio-dolly-title"
+                    style={{ fontSize: 122, color: skillsIconColor }}
+                    aria-hidden="true"
+                  >
+                    {meta?.title || 'Skills'}
+                  </h3>
+                )}
+              </div>
+            )}
+            {!meta?.hideDescription && meta?.description && (
+              <p style={{ position: 'absolute', bottom: 42, fontSize: '1.25rem', color: 'var(--color-ink-muted)', margin: 0 }}>
+                {meta.description}
+              </p>
+            )}
+          </TurntableSlot>
+        );
+      }
+
       case 'resume': {
         const resSurface = meta?.bgColor || customization.colors.surfaceColor;
         const resIconColor = ensureIconContrast(
@@ -2595,27 +2662,39 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             onFocusFrame={handleFocusFrame}
           >
             <div className="folio-manifesto-sheet">
-              {!meta?.hideTitle && meta?.title && meta.title !== 'Manifesto' && (
-                <div className="mono" style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 8, opacity: 0.72 }}>
-                  {meta.title}
-                </div>
-              )}
-              {!meta?.hideDescription && !usingHanddrawnCenterpiece && (
-                <p className="folio-manifesto-copy">
-                  {(meta?.description ? [meta.description] : manifestoLines).map((line) => (
-                    <span key={line} style={{ display: 'block' }}>
-                      {line}
-                    </span>
-                  ))}
-                </p>
-              )}
+              <div className="folio-manifesto-top-row">
+                {!meta?.hideTitle && meta?.title && meta.title !== 'Manifesto' && (
+                  <div className="mono" style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 8, opacity: 0.72 }}>
+                    {meta.title}
+                  </div>
+                )}
+                {!meta?.hideDescription && !usingHanddrawnCenterpiece && (
+                  <p className="folio-manifesto-copy">
+                    {(meta?.description ? [meta.description] : manifestoLines).map((line) => (
+                      <span key={line} style={{ display: 'block' }}>
+                        {line}
+                      </span>
+                    ))}
+                  </p>
+                )}
+                {handdrawnActive && !meta?.hideSecondaryElement && (
+                  <img
+                    src="/doodles/signature.png"
+                    alt="Karthikeya Signature"
+                    draggable={false}
+                    className="folio-manifesto-signature"
+                    style={
+                      isHexDark(meta?.bgColor?.trim() || customization.colors.accentColor)
+                        ? { filter: 'invert(1) contrast(1.08)' }
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
 
-              {/* Floating Bobbing Contact Pills on Fullscreen Finale */}
+              {/* Floating Bobbing Contact Pills on Fullscreen Finale (single horizontal line on desktop) */}
               {!meta?.hidePrimaryElement && (
-                <div
-                  className="finale-floating-grid"
-                  style={usingHanddrawnCenterpiece ? { marginTop: 'auto', marginBottom: 8 } : undefined}
-                >
+                <div className="finale-floating-grid">
                   <FinaleFloatItem
                     label="GitHub"
                     icon={
@@ -2727,101 +2806,69 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                 </div>
               )}
 
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '16px',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '15px',
-                  position: 'relative',
-                  zIndex: 2,
-                }}
-              >
-                <span>
-                  {profile?.location || 'Vijayawada, Andhra Pradesh'} · {emailAddr}
-                </span>
-                {isFinaleSlide && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    {Boolean(customization.assets.backgroundWallpaperUrl) && (
-                      <button
-                        type="button"
-                        className="folio-inline-action"
-                        style={{ fontSize: '12px', opacity: 0.85 }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPolicyOpen(true);
-                        }}
-                      >
-                        Fair-Use &amp; Background Image Policy ↗
-                      </button>
-                    )}
-                    {!isBannerEmbedded && (
-                      <span
-                        className="finale-easter-taunt"
-                        style={{
-                          fontFamily: 'var(--font-mono)',
-                          fontSize: '13px',
-                          opacity: 0.85,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '10px',
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        {defeatedOni ? (
-                          <>
-                            <span>Seems like you like games too!</span>
-                            <a
-                              href="/skies"
-                              onClick={(e) => {
-                                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-                                  e.preventDefault();
-                                  window.history.pushState({}, '', '/skies');
-                                }
-                              }}
-                              style={{
-                                padding: '4px 11px',
-                                borderRadius: '999px',
-                                background: 'var(--color-accent)',
-                                color: 'var(--color-ink)',
-                                border: '1px solid var(--color-ink)',
-                                fontWeight: 700,
-                                textDecoration: 'none',
-                              }}
-                            >
-                              Try the Interactive Version →
-                            </a>
-                          </>
-                        ) : !foundHammer ? (
-                          'P.S. Seems like you missed an easter egg peeking around the edges.'
-                        ) : (
-                          'P.S. You found the hammer — finish shattering the spheres to awaken what sleeps below.'
-                        )}
-                      </span>
-                    )}
-                  </div>
-                )}
-                <div style={{ display: 'flex', gap: '18px' }}>
-                  <Link to="/skills" style={{ textDecoration: 'underline' }}>
-                    Skills &amp; Records
-                  </Link>
+              <div className="folio-manifesto-bottom-row">
+                <div className="folio-manifesto-policies-slot">
                   <button
                     type="button"
-                    onClick={() => setPolicyOpen(true)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      font: 'inherit',
-                      cursor: 'pointer',
-                      textDecoration: 'underline',
+                    className="folio-inline-action folio-manifesto-policies-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPolicyOpen(true);
                     }}
                   >
-                    Privacy &amp; Repository Policy
+                    Policies
                   </button>
+                </div>
+
+                {isFinaleSlide && !isBannerEmbedded && (
+                  <span
+                    className="finale-easter-taunt"
+                    style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '12.5px',
+                      opacity: 0.86,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    {defeatedOni ? (
+                      <>
+                        <span>Seems like you like games too!</span>
+                        <a
+                          href="/skies"
+                          onClick={(e) => {
+                            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                              e.preventDefault();
+                              window.history.pushState({}, '', '/skies');
+                            }
+                          }}
+                          style={{
+                            padding: '4px 11px',
+                            borderRadius: '999px',
+                            background: 'var(--color-accent)',
+                            color: 'var(--color-ink)',
+                            border: '1px solid var(--color-ink)',
+                            fontWeight: 700,
+                            textDecoration: 'none',
+                          }}
+                        >
+                          Try the Interactive Version →
+                        </a>
+                      </>
+                    ) : !foundHammer ? (
+                      'P.S. Seems like you missed an easter egg peeking around the edges.'
+                    ) : (
+                      'P.S. You found the hammer — finish shattering the spheres to awaken what sleeps below.'
+                    )}
+                  </span>
+                )}
+
+                <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+                  <Link to="/skills" style={{ textDecoration: 'underline' }}>
+                    Skills &amp; Achievements
+                  </Link>
                 </div>
               </div>
             </div>
@@ -2968,6 +3015,8 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         renderStyle={customization.layout.spheresRenderStyle ?? '3d'}
         enableSandClockProgress={customization.layout.enableSandClockProgress ?? true}
         enableBallLogos={customization.layout.enableBallLogos ?? true}
+        useHanddrawnBalls={customization.layout.useHanddrawnBalls ?? true}
+        customBallSprites={customization.assets.customBallSprites}
         skillLogos={customization.assets.skillLogos ?? []}
         bakedSkillLogos={customization.assets.bakedSkillLogos ?? {}}
         totalSlides={totalFrames}
@@ -3007,13 +3056,17 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             setBossBlackout(false);
           }, 820);
         }}
-        palette={[
-          customization.colors.inkColor,
-          customization.colors.ballPrimaryColor,
-          customization.colors.ballSecondaryColor,
-          customization.colors.ballAccentColor,
-          customization.colors.accentColor,
-        ]}
+        palette={
+          customization.layout.ballCustomColors && customization.layout.ballCustomColors.length > 0
+            ? [...customization.layout.ballCustomColors, customization.colors.accentColor]
+            : [
+                customization.colors.inkColor,
+                customization.colors.ballPrimaryColor,
+                customization.colors.ballSecondaryColor,
+                customization.colors.ballAccentColor,
+                customization.colors.accentColor,
+              ]
+        }
       />
 
       {/* Subtle Persistent Darkness if User Failed Oni Boss Fight */}
@@ -3076,6 +3129,8 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
               tubLogoFont={customization.typography.tubLogoFont || 'sf-rounded'}
               renderStyle={customization.layout.spheresRenderStyle ?? '3d'}
               enableBallLogos={customization.layout.enableBallLogos ?? true}
+              useHanddrawnBalls={customization.layout.useHanddrawnBalls ?? true}
+              customBallSprites={customization.assets.customBallSprites}
               enableGyro={customization.layout.enableTubGyro ?? true}
               skillLogos={customization.assets.skillLogos ?? []}
               bakedSkillLogos={customization.assets.bakedSkillLogos ?? {}}
@@ -3083,13 +3138,17 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
               roomLit={roomLit}
               onTriggerLaunch={triggerIntroExit}
               viewportSize={previewProps?.viewportSize}
-              palette={[
-                customization.colors.ballPrimaryColor,
-                customization.colors.ballSecondaryColor,
-                customization.colors.ballAccentColor,
-                customization.colors.accentColor,
-                '#ffffff',
-              ]}
+              palette={
+                customization.layout.ballCustomColors && customization.layout.ballCustomColors.length > 0
+                  ? [...customization.layout.ballCustomColors, '#ffffff']
+                  : [
+                      customization.colors.ballPrimaryColor,
+                      customization.colors.ballSecondaryColor,
+                      customization.colors.ballAccentColor,
+                      customization.colors.accentColor,
+                      '#ffffff',
+                    ]
+              }
             />
           </motion.div>
         )}
@@ -3113,7 +3172,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             tubLogoUrl={customization.assets.tubLogoUrl || ''}
             tubLogoText={customization.copy.tubLogoText || 'GK.'}
             darkSurface={isHexDark(customization.colors.bgColor)}
-            sizePx={50}
+            sizePx={isCompactMobile ? 54 : 74}
           />
         </button>
       )}
@@ -3171,6 +3230,15 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           />
         )}
       </AnimatePresence>
+
+      {/* Skills & Achievements Rotating Disc Showcase */}
+      {skillsModalOpen && (
+        <SkillsAchievementsModal
+          skills={customization.skills}
+          sectionRoute="/skills"
+          onClose={() => setSkillsModalOpen(false)}
+        />
+      )}
 
       {/* Direct Site-Style Resume Popup with PDF Download Only */}
       {resumeModalOpen && (

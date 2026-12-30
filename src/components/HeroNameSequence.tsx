@@ -1,107 +1,131 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
-
-const NAME_ITERATIONS = [
-  { src: '/doodles/name-neat.png', alt: 'Karthikeya Ganugula (handwritten 1)' },
-  { src: '/doodles/name-bold.png', alt: 'Karthikeya Ganugula (handwritten 2)' },
-  { src: '/doodles/signature.png', alt: 'Karthikeya Signature' },
-] as const;
+import { DEFAULT_HERO_NAME_DRAWINGS } from '../v2/shared/customization';
 
 /**
- * Top-left hero name animation: reveals the three processed handwritten
- * name variations sequentially on initial hero arrival, notifies parent so the
- * bio lines appear right afterward, and cycles cleanly through all three on hover.
+ * Inline hero headline Line 0 replacement ("Karthikeya Ganugula"):
+ * Cycles rapidly through [drawing1, drawing2, drawing3, ..., actualText] x 3 loops
+ * when entering the bio slide, lands & rests on the actual headline text, and replays
+ * across the drawings whenever hovered/focused.
  */
 export function HeroNameSequence({
+  text,
+  drawings,
   active,
   immediate = false,
   darkSurface = false,
-  onSequenceComplete,
 }: {
+  text: string;
+  drawings?: string[];
   active: boolean;
   immediate?: boolean;
   darkSurface?: boolean;
-  onSequenceComplete?: () => void;
 }) {
-  const [phaseIdx, setPhaseIdx] = useState<number>(immediate ? 2 : 0);
-  const [sequenceFinished, setSequenceFinished] = useState<boolean>(immediate);
+  const validDrawings =
+    drawings && drawings.filter(Boolean).length > 0
+      ? drawings.filter(Boolean)
+      : DEFAULT_HERO_NAME_DRAWINGS;
+
+  // Frame sequence for 1 loop: [drawing0, drawing1, ..., text]
+  const loopLength = validDrawings.length + 1;
+  // 3 rapid iterations ending on `text`: last frame index = 3 * loopLength - 1
+  const totalAutoFrames = 3 * loopLength;
+
+  const [stepIdx, setStepIdx] = useState<number>(() =>
+    immediate ? -1 : 0
+  );
   const [hovered, setHovered] = useState(false);
 
-  // Initial 3-step sequential play once hero enters viewport
+  // Auto-play 3 fast cycles on initial hero entrance, then lock on actual headline text (-1)
   useEffect(() => {
-    if (!active) return;
-    if (immediate) {
-      setPhaseIdx(2);
-      setSequenceFinished(true);
-      onSequenceComplete?.();
+    if (!active || immediate) {
+      setStepIdx(-1);
       return;
     }
 
-    setPhaseIdx(0);
-    setSequenceFinished(false);
+    let frame = 0;
+    setStepIdx(0);
+    const interval = window.setInterval(() => {
+      frame += 1;
+      if (frame >= totalAutoFrames - 1) {
+        window.clearInterval(interval);
+        setStepIdx(-1); // Rest on actual headline text ("Karthikeya Ganugula")
+      } else {
+        setStepIdx(frame);
+      }
+    }, 185);
 
-    const t1 = window.setTimeout(() => setPhaseIdx(1), 540);
-    const t2 = window.setTimeout(() => setPhaseIdx(2), 1080);
-    const t3 = window.setTimeout(() => {
-      setSequenceFinished(true);
-      onSequenceComplete?.();
-    }, 1520);
+    return () => window.clearInterval(interval);
+  }, [active, immediate, totalAutoFrames]);
 
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-    };
-  }, [active, immediate]);
-
-  // Continuous cycling across the 3 writings while hovered (just like the animated GK logo)
+  // Continuous cycling across drawings while hovered; lands back on actual text on blur/leave
   useEffect(() => {
     if (!hovered) {
-      if (sequenceFinished) setPhaseIdx(2);
       return;
     }
-    const id = window.setInterval(() => {
-      setPhaseIdx((prev) => (prev + 1) % NAME_ITERATIONS.length);
-    }, 520);
-    return () => window.clearInterval(id);
-  }, [hovered, sequenceFinished]);
+    let hFrame = 0;
+    setStepIdx(0);
+    const interval = window.setInterval(() => {
+      hFrame += 1;
+      setStepIdx(hFrame % loopLength);
+    }, 240);
+    return () => {
+      window.clearInterval(interval);
+      setStepIdx(-1);
+    };
+  }, [hovered, loopLength]);
 
-  const current = NAME_ITERATIONS[phaseIdx] ?? NAME_ITERATIONS[2];
+  const showingText = stepIdx < 0 || stepIdx % loopLength === validDrawings.length;
+  const activeImgSrc = showingText
+    ? null
+    : validDrawings[stepIdx % loopLength] ?? validDrawings[0];
 
   return (
-    <div
-      className="folio-hero-name-sequence"
+    <span
+      className="folio-hero-name-inline"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
       tabIndex={0}
-      role="img"
-      aria-label="Karthikeya Ganugula"
-      title="Hover to replay handwritten name iterations"
+      aria-label={text}
+      title="Hover to animate handwritten name drawings"
     >
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={current.src}
-          className="folio-hero-name-frame"
-          initial={{ opacity: 0, clipPath: 'inset(0 100% 0 0)', scale: 0.96 }}
-          animate={{ opacity: 1, clipPath: 'inset(0 0% 0 0)', scale: hovered ? 1.04 : 1 }}
-          exit={{ opacity: 0, y: -4, scale: 0.97 }}
-          transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <img
-            src={current.src}
-            alt={current.alt}
-            draggable={false}
-            className="folio-hero-name-img"
-            style={
-              darkSurface
-                ? { filter: 'invert(1) contrast(1.08) drop-shadow(0 2px 8px rgba(0,0,0,0.4))' }
-                : undefined
-            }
-          />
-        </motion.div>
+      <AnimatePresence mode="wait" initial={false}>
+        {showingText || !activeImgSrc ? (
+          <motion.span
+            key="hero-name-text"
+            className="folio-hero-name-text"
+            initial={{ opacity: 0.25, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0.15, y: -6 }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {text}
+          </motion.span>
+        ) : (
+          <motion.span
+            key={`hero-drawing-${activeImgSrc}`}
+            className="folio-hero-name-drawing-wrap"
+            initial={{ opacity: 0.3, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0.15, scale: 0.97 }}
+            transition={{ duration: 0.12, ease: 'easeOut' }}
+          >
+            <img
+              src={activeImgSrc}
+              alt={text}
+              draggable={false}
+              className="folio-hero-name-inline-img"
+              style={
+                darkSurface
+                  ? { filter: 'invert(1) contrast(1.08)' }
+                  : undefined
+              }
+            />
+          </motion.span>
+        )}
       </AnimatePresence>
-    </div>
+    </span>
   );
 }

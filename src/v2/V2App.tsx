@@ -24,6 +24,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import type { SiteCustomizationConfig } from './shared/customization';
 import { ViscousCursor } from './components/ViscousCursor';
+import { reportLoaderProgress } from '../components/PortfolioLoaderScreen';
 import { usePortfolioData } from './lib/usePortfolioData';
 import { AcademicsPage } from './pages/AcademicsPage';
 import { AdminPage } from './pages/AdminPage';
@@ -100,6 +101,41 @@ function V2Telemetry() {
   );
 }
 
+function RouteLoaderCompleter() {
+  const location = useLocation();
+  const { loading, customization } = usePortfolioData();
+
+  useEffect(() => {
+    if (location.pathname === '/' || location.pathname.startsWith('/admin')) return;
+    if (!loading) {
+      reportLoaderProgress({
+        pct: 100,
+        label: 'READY',
+        colors: {
+          bg: customization.colors.bgColor,
+          ink: customization.colors.inkColor,
+          accent: customization.colors.accentColor,
+          surface: customization.colors.surfaceColor,
+          loaderBgColor: customization.colors.loaderBgColor ?? '',
+          version: 'v2',
+        },
+        ready: true,
+      });
+    }
+  }, [location.pathname, loading, customization]);
+
+  // Safety timeout for opened sub-tabs (/projects, /credentials, /skills, /academics, /resume)
+  useEffect(() => {
+    if (location.pathname === '/' || location.pathname.startsWith('/admin')) return;
+    const t = window.setTimeout(() => {
+      reportLoaderProgress({ pct: 100, label: 'READY', ready: true });
+    }, 950);
+    return () => window.clearTimeout(t);
+  }, [location.pathname]);
+
+  return null;
+}
+
 export function V2App({
   activeVersion,
   onVersionSaved,
@@ -120,6 +156,7 @@ export function V2App({
   return (
     <BrowserRouter>
       <V2Telemetry />
+      <RouteLoaderCompleter />
       <GlobalCursorLayer />
       <Routes>
         <Route path="/" element={<HomePage />} />

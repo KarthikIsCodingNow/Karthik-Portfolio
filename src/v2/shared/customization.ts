@@ -77,9 +77,78 @@ export type BuiltinSlideId =
   | 'projects'
   | 'academics'
   | 'credentials'
+  | 'skills'
   | 'resume'
   | 'contact'
   | 'manifesto';
+
+export interface AchievementItem {
+  id: string;
+  text: string;
+  imageUrl?: string;
+  linkUrl?: string;
+  linkLabel?: string;
+}
+
+export const DEFAULT_HERO_NAME_DRAWINGS: string[] = [
+  '/doodles/name-neat.png',
+  '/doodles/name-bold.png',
+  '/doodles/signature.png',
+];
+
+export const DEFAULT_HANDDRAWN_BALL_SPRITES: string[] = [
+  '/doodles/balls/ball-1.png',
+  '/doodles/balls/ball-2.png',
+  '/doodles/balls/ball-3.png',
+  '/doodles/balls/ball-4.png',
+  '/doodles/balls/ball-5.png',
+  '/doodles/balls/ball-6.png',
+  '/doodles/balls/ball-7.png',
+  '/doodles/balls/ball-8.png',
+  '/doodles/balls/ball-9.png',
+  '/doodles/balls/ball-10.png',
+];
+
+export const DEFAULT_HANDDRAWN_BALL_LOGOS: string[] = [
+  '/doodles/ball-logos/java.png',
+  '/doodles/ball-logos/c.png',
+  '/doodles/ball-logos/cpp.png',
+  '/doodles/ball-logos/python.png',
+  '/doodles/ball-logos/react.png',
+  '/doodles/ball-logos/sql.png',
+  '/doodles/ball-logos/swift.png',
+];
+
+export const DEFAULT_ACHIEVEMENTS: AchievementItem[] = [
+  {
+    id: 'ach-dbhps',
+    text: 'India book of records by completing all 8 levels of DBHPS at age 11',
+    imageUrl: '',
+    linkUrl: '',
+    linkLabel: '',
+  },
+  {
+    id: 'ach-martial-chess',
+    text: 'Competed in Chess & Karate at National Level (2nd in State Karate; 1st in AP Inter-School Taekwondo)',
+    imageUrl: '',
+    linkUrl: '',
+    linkLabel: '',
+  },
+  {
+    id: 'ach-olympiad',
+    text: 'Selected for International Olympiad & state-level quizzes',
+    imageUrl: '',
+    linkUrl: '',
+    linkLabel: '',
+  },
+  {
+    id: 'ach-marathon',
+    text: 'Completed 10K marathon at 8:12/km pace',
+    imageUrl: '',
+    linkUrl: '',
+    linkLabel: '',
+  },
+];
 
 export type SlideId = string;
 
@@ -138,6 +207,7 @@ export const DOODLE_ASSET_CATALOG: readonly DoodleCatalogItem[] = [
   { id: 'projects', label: 'Projects Triangle', url: '/doodles/projects.png', category: 'slides' },
   { id: 'academics', label: 'Academia Books', url: '/doodles/academics.png', category: 'slides' },
   { id: 'credentials', label: 'Credentials Key', url: '/doodles/credentials.png', category: 'slides' },
+  { id: 'skills-achievements', label: 'Skills & Achievements Trophy', url: '/doodles/skills-achievements.png', category: 'slides' },
   { id: 'resume', label: 'Résumé Scroll', url: '/doodles/resume.png', category: 'slides' },
   { id: 'last-slide-quote', label: 'Work / Beautiful Quote', url: '/doodles/last-slide-quote.png', category: 'slides' },
   { id: 'beautiful', label: 'Beautiful Script', url: '/doodles/beautiful.png', category: 'slides' },
@@ -209,6 +279,14 @@ export const DEFAULT_BUILTIN_SLIDE_DOODLES: Partial<
     doodleRotation: 0,
     replacesCenterpiece: true,
   },
+  skills: {
+    doodleUrl: '/doodles/skills-achievements.png',
+    doodleX: 50,
+    doodleY: 50,
+    doodleScale: 2.35,
+    doodleRotation: 0,
+    replacesCenterpiece: true,
+  },
   resume: {
     doodleUrl: '/doodles/resume.png',
     doodleX: 50,
@@ -220,8 +298,8 @@ export const DEFAULT_BUILTIN_SLIDE_DOODLES: Partial<
   manifesto: {
     doodleUrl: '/doodles/last-slide-quote.png',
     doodleX: 50,
-    doodleY: 34,
-    doodleScale: 2.8,
+    doodleY: 25,
+    doodleScale: 3.1,
     doodleRotation: 0,
     replacesCenterpiece: true,
   },
@@ -254,6 +332,7 @@ export const DEFAULT_SLIDE_ORDER: SlideId[] = [
   'projects',
   'academics',
   'credentials',
+  'skills',
   'resume',
   'contact',
   'manifesto',
@@ -264,6 +343,7 @@ export const BUILTIN_SLIDE_BITMAP_ICONS: Partial<Record<BuiltinSlideId, string>>
   projects: '/slide-icons/icon_projects_tools.png',
   academics: '/slide-icons/icon_academics_book.png',
   credentials: '/slide-icons/icon_credentials_lock_key.png',
+  skills: '/doodles/skills-achievements.png',
   resume: '/slide-icons/icon_resume_paper.png',
   contact: '/slide-icons/icon_contact_mail.png',
 };
@@ -322,6 +402,15 @@ export function resolveBuiltinSlideDefaults(
       accentColor: config.colors.inkColor,
       element: 'none',
     },
+    skills: {
+      label: config.copy.skillsEyebrow || 'Skills & Achievements',
+      title: 'Skills & Achievements',
+      description: '',
+      icon: 'cpu',
+      bgColor: config.colors.surfaceColor,
+      accentColor: config.colors.accentColor,
+      element: 'none',
+    },
     resume: {
       label: 'Resume',
       title: 'Resume',
@@ -365,6 +454,7 @@ export interface SiteCustomizationConfig {
     ballSecondaryColor: string;
     ballAccentColor: string;
     tubColor: string;
+    loaderBgColor?: string;
   };
   typography: {
     displayFont: DisplayFontId;
@@ -413,6 +503,12 @@ export interface SiteCustomizationConfig {
     systemsAndWeb: string;
     aiAndData: string;
     competitiveProgramming: string;
+    categoryLabels?: {
+      languages?: string;
+      fullStack?: string;
+      coreMl?: string;
+    };
+    achievements?: AchievementItem[];
   };
   layout: {
     enablePhysicsBalls: boolean;
@@ -438,6 +534,9 @@ export interface SiteCustomizationConfig {
     slideFocusZoomPct: number;
     enableBackgroundSpheres: boolean;
     enableBallLogos: boolean;
+    useHanddrawnBalls?: boolean;
+    useHanddrawnBallLogos?: boolean;
+    ballCustomColors?: string[];
     spheresPhysicsMode: SpheresPhysicsMode;
     spheresRenderStyle: SpheresRenderStyle;
     v2LoaderMode?: V2LoaderMode;
@@ -514,6 +613,8 @@ export interface SiteCustomizationConfig {
     };
     skillLogos: string[];
     bakedSkillLogos?: Record<string, string>;
+    heroNameDrawings?: string[];
+    customBallSprites?: string[];
     experienceImageUrl?: string;
     srmLogoUrl?: string;
     interLogoUrl?: string;
@@ -995,7 +1096,7 @@ export const THEME_PRESETS: Record<
 
 export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
   themePreset: 'studio-gallery',
-  colors: { ...THEME_PRESETS['studio-gallery'].colors },
+  colors: { ...THEME_PRESETS['studio-gallery'].colors, loaderBgColor: '' },
   typography: {
     displayFont: 'plus-jakarta',
     monoFont: 'jetbrains-mono',
@@ -1025,7 +1126,7 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     academicsEyebrow: 'Academics',
     academicsHeading: 'SRM University AP & foundational education',
     credentialsEyebrow: 'Credentials',
-    skillsEyebrow: 'Skills & Stack',
+    skillsEyebrow: 'Skills & Achievements',
     skillsHeading: 'Technical stack, tooling & achievements',
     footerHeadline:
       'Make it fast. Make it resilient. Make it intelligent. Make it end to end. Make it production-grade.',
@@ -1051,6 +1152,12 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
       'PyTorch, TensorFlow / TensorFlow.js, OpenCV, Computer Vision, Machine Learning, Prompt Design, Data Structures, Algorithms, UI/UX Design, Adobe After Effects',
     competitiveProgramming:
       'Competed in Chess & Karate at National Level (2nd in State Karate; 1st in AP Inter-School Taekwondo) | Completed all 8 levels of Hindi exams by age 11 (India Book of Records) | Selected for International Olympiad & state-level quizzes | Completed 10K marathon at 8:12/km pace',
+    categoryLabels: {
+      languages: 'Languages',
+      fullStack: 'Full Stack',
+      coreMl: 'Core + ML',
+    },
+    achievements: DEFAULT_ACHIEVEMENTS,
   },
   layout: {
     enablePhysicsBalls: true,
@@ -1076,6 +1183,9 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     slideFocusZoomPct: 74,
     enableBackgroundSpheres: true,
     enableBallLogos: true,
+    useHanddrawnBalls: true,
+    useHanddrawnBallLogos: true,
+    ballCustomColors: [],
     spheresPhysicsMode: 'magnet',
     spheresRenderStyle: '3d',
     v2LoaderMode: 'liquid',
@@ -1084,7 +1194,7 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     loaderNumberFont: 'helvetica',
     loaderShowLogoAnimation: true,
     loaderWaterBlurPx: 1.8,
-    loaderNumberSizePx: 144,
+    loaderNumberSizePx: 216,
     loaderNumberRotation: 0,
     loaderNumberColor: '',
     loaderLogoScale: 1,
@@ -1152,8 +1262,10 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
       summer: '/textures/v3_4/backgrounds/summer.jpg',
       night: '/textures/v3_4/backgrounds/night.jpg',
     },
-    skillLogos: [],
+    skillLogos: [...DEFAULT_HANDDRAWN_BALL_LOGOS],
     bakedSkillLogos: {},
+    heroNameDrawings: [...DEFAULT_HERO_NAME_DRAWINGS],
+    customBallSprites: [...DEFAULT_HANDDRAWN_BALL_SPRITES],
     experienceImageUrl: '',
     srmLogoUrl: '',
     interLogoUrl: '',
@@ -1647,15 +1759,25 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     id: 'loaderNumberSizePx',
     category: 'layout',
     label: 'Loading Number Size (px)',
-    description: 'Size of the loading progress numeral (default 144px flush in bottom-right corner).',
+    description: 'Size of the loading progress numeral (default 216px flush in bottom-right corner, proportional on mobile).',
     path: 'layout.loaderNumberSizePx',
     control: 'range',
     previewKind: 'font-scale',
     min: 48,
-    max: 240,
+    max: 340,
     step: 4,
     unit: 'px',
-    keywords: ['90', 'size', 'number', 'loader', 'progress'],
+    keywords: ['90', '216', 'size', 'number', 'loader', 'progress'],
+  },
+  {
+    id: 'loaderBgColor',
+    category: 'colors',
+    label: 'Loading Background Color (Blank = Theme BG)',
+    description: 'Optional custom background color behind the rising liquid wave or falling ballpit on the loading screen.',
+    path: 'colors.loaderBgColor',
+    control: 'color',
+    previewKind: 'color-bg',
+    keywords: ['loader', 'background', 'color', 'loading screen', 'canvas bg'],
   },
   {
     id: 'loaderNumberRotation',
@@ -2347,6 +2469,16 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     control: 'textarea',
     previewKind: 'text',
     keywords: ['pytorch', 'tensorflow', 'opencv', 'computer vision', 'ai', 'ml', 'skills'],
+  },
+  {
+    id: 'useHanddrawnBalls',
+    category: 'layout',
+    label: 'Hand-Drawn Grayscale Balls Art',
+    description: 'Render your 10 hand-drawn grayscale balls colored by theme or custom colors across V2 (background, tub, and loader).',
+    path: 'layout.useHanddrawnBalls',
+    control: 'toggle',
+    previewKind: 'spheres',
+    keywords: ['balls', 'handdrawn', 'grayscale', 'doodles', 'spheres', 'tub', 'drawn balls'],
   },
   {
     id: 'competitiveProgramming',

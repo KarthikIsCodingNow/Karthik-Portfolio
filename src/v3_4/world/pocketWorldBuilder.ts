@@ -265,8 +265,8 @@ export function buildPocketWorldScene(
   playerShadowDisc.rotation.x = -Math.PI / 2;
   scene.add(playerShadowDisc);
 
-  // Seasonal Illustrated Sky Panning Backdrop positioned in the upper sky window behind the Six Islands & Exhibition Banner
-  const backdropGeo = new THREE.PlaneGeometry(118, 66.375);
+  // Seasonal Illustrated Sky Panning Backdrop + Misty Gradient Horizon Skirt (prevents sharp mobile sea-to-sky cutoffs)
+  const backdropGeo = new THREE.PlaneGeometry(132, 74.25);
   const backdropMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     map: getSeasonBackgroundTexture(SEASON_BACKGROUND_URLS.summer) ?? undefined,
@@ -284,17 +284,49 @@ export function buildPocketWorldScene(
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        float edgeY = smoothstep(0.02, 0.24, vBgUv.y);
-        float edgeX = smoothstep(0.0, 0.14, vBgUv.x) * smoothstep(1.0, 0.86, vBgUv.x);
+        float edgeY = smoothstep(0.04, 0.44, vBgUv.y);
+        float edgeX = smoothstep(0.0, 0.12, vBgUv.x) * smoothstep(1.0, 0.88, vBgUv.x);
         diffuseColor.a *= edgeY * edgeX;`
       );
   };
   const backdropMesh = new THREE.Mesh(backdropGeo, backdropMat);
-  backdropMesh.position.set(0.6, 22.8, -38.5);
+  backdropMesh.position.set(0.6, 24.4, -38.5);
   backdropMesh.rotation.y = 0.04;
   backdropMesh.renderOrder = -2;
   backdropMesh.visible = Boolean(backdropMat.map);
   scene.add(backdropMesh);
+
+  // Soft blurry horizon mist gradient card smoothing sky-to-ocean junction on tall mobile aspect ratios
+  const horizonMistTex = (() => {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 256;
+    const gctx = c.getContext('2d');
+    if (!gctx) return null;
+    const grad = gctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.0, 'rgba(182, 236, 240, 0)');
+    grad.addColorStop(0.35, 'rgba(182, 236, 240, 0.56)');
+    grad.addColorStop(0.62, 'rgba(182, 236, 240, 0.72)');
+    grad.addColorStop(1.0, 'rgba(182, 236, 240, 0)');
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, 64, 256);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  })();
+  const horizonMistMat = new THREE.MeshBasicMaterial({
+    map: horizonMistTex ?? undefined,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+    fog: false,
+  });
+  const horizonMistMesh = new THREE.Mesh(new THREE.PlaneGeometry(165, 28), horizonMistMat);
+  horizonMistMesh.position.set(0, OCEAN_Y + 3.2, -33.5);
+  horizonMistMesh.renderOrder = -1;
+  scene.add(horizonMistMesh);
 
   let activeBackdropUrl = SEASON_BACKGROUND_URLS.summer as string;
   let curDayBackdropUrl = SEASON_BACKGROUND_URLS.summer as string;
@@ -2882,6 +2914,9 @@ export function buildPocketWorldScene(
           );
         }
       }
+      horizonMistMat.color.setHex(0xffffff).lerp(_wCol.setHex(0x162b3d), nightMix);
+      horizonMistMat.opacity = 0.78 - nightMix * 0.34;
+
       if (nightMix > 0.02) {
         starMat.opacity = (0.72 + Math.sin(clk * 1.8) * 0.14) * nightMix;
         mothMat.opacity = 0.86 * nightMix;
@@ -3373,6 +3408,9 @@ export function buildPocketWorldScene(
       seaRockMat.dispose();
       backdropGeo.dispose();
       backdropMat.dispose();
+      horizonMistMesh.geometry.dispose();
+      horizonMistMat.dispose();
+      horizonMistTex?.dispose();
       waterVfxPool.dispose();
       oceanLifeMgr.dispose();
       controlsLegend.dispose();

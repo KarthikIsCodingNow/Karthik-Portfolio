@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { drawHanddrawnBall, loadHanddrawnBallSprites } from '../v2/lib/handdrawnBalls';
 
 export type V2LoaderMode = 'liquid' | 'balls-3d' | 'balls-2d';
 export type LoaderNumberPosition =
@@ -32,11 +33,14 @@ export interface LoaderThemeColors {
   loaderNumberSizePx?: number;
   loaderNumberRotation?: number;
   loaderNumberColor?: string;
+  loaderBgColor?: string;
   loaderLogoScale?: number;
   loaderLogoRotation?: number;
   loaderLogoColor?: string;
   loaderLogoX?: number;
   loaderLogoY?: number;
+  useHanddrawnBalls?: boolean;
+  customBallSprites?: string[];
 }
 
 export type LoaderVariant = 'bar' | 'ballpit';
@@ -81,11 +85,14 @@ export function readLoaderThemeCache(): LoaderThemeColors {
           loaderNumberSizePx: parsed.loaderNumberSizePx,
           loaderNumberRotation: parsed.loaderNumberRotation,
           loaderNumberColor: parsed.loaderNumberColor,
+          loaderBgColor: parsed.loaderBgColor,
           loaderLogoScale: parsed.loaderLogoScale,
           loaderLogoRotation: parsed.loaderLogoRotation,
           loaderLogoColor: parsed.loaderLogoColor,
           loaderLogoX: parsed.loaderLogoX,
           loaderLogoY: parsed.loaderLogoY,
+          useHanddrawnBalls: parsed.useHanddrawnBalls,
+          customBallSprites: parsed.customBallSprites,
         };
       }
     }
@@ -108,6 +115,9 @@ export function reportLoaderProgress(detail: {
   ready?: boolean;
 }): void {
   if (typeof window === 'undefined') return;
+  if (detail.ready) {
+    (window as Window & { __portfolioLoaderReady?: boolean }).__portfolioLoaderReady = true;
+  }
   window.dispatchEvent(new CustomEvent('portfolio:loader-progress', { detail }));
 }
 
@@ -312,9 +322,21 @@ const BallpitLoaderCanvas: React.FC<{
   const pctRef = useRef(pct);
   const paletteRef = useRef(palette);
   const render2dRef = useRef(render2d);
+  const ballSpritesRef = useRef<HTMLImageElement[]>([]);
   pctRef.current = pct;
   paletteRef.current = palette;
   render2dRef.current = render2d;
+
+  const spriteUrlsKey = (palette.customBallSprites ?? []).filter(Boolean).join('|');
+  useEffect(() => {
+    let active = true;
+    void loadHanddrawnBallSprites(palette.customBallSprites).then((imgs) => {
+      if (active) ballSpritesRef.current = imgs;
+    });
+    return () => {
+      active = false;
+    };
+  }, [spriteUrlsKey]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -331,16 +353,18 @@ const BallpitLoaderCanvas: React.FC<{
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const resize = () => {
-      width = Math.max(320, window.innerWidth);
-      height = Math.max(320, window.innerHeight);
+      const pRect = canvas.parentElement?.getBoundingClientRect();
+      width = Math.max(320, Math.ceil(pRect?.width || window.innerWidth));
+      height = Math.max(320, Math.ceil(pRect?.height || window.innerHeight));
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
     };
     resize();
     window.addEventListener('resize', resize);
+    window.visualViewport?.addEventListener('resize', resize);
 
     const pointer = { x: -9999, y: -9999, vx: 0, vy: 0, active: false };
     const onPointerMove = (e: PointerEvent) => {
@@ -562,6 +586,20 @@ const BallpitLoaderCanvas: React.FC<{
 
         const baseHex = colors[b.colorIdx % colors.length] || p.accent;
         ctx.globalAlpha = 0.94 * easedEntry;
+        const hdSprites = ballSpritesRef.current;
+        if ((p.useHanddrawnBalls ?? true) && hdSprites.length > 0 && drawR >= 10) {
+          drawHanddrawnBall({
+            ctx,
+            sprite: hdSprites[b.colorIdx % hdSprites.length]!,
+            hexColor: baseHex,
+            x: b.x,
+            y: b.y,
+            r: drawR,
+            spinAngle: b.phase * 0.4,
+            is3D: !flatMode,
+          });
+          continue;
+        }
         ctx.beginPath();
         ctx.arc(b.x, b.y, drawR, 0, Math.PI * 2);
 
@@ -597,6 +635,7 @@ const BallpitLoaderCanvas: React.FC<{
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      window.visualViewport?.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerleave', onPointerLeave);
     };
@@ -646,16 +685,18 @@ const LiquidTankLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const resize = () => {
-      width = Math.max(320, window.innerWidth);
-      height = Math.max(320, window.innerHeight);
+      const pRect = canvas.parentElement?.getBoundingClientRect();
+      width = Math.max(320, Math.ceil(pRect?.width || window.innerWidth));
+      height = Math.max(320, Math.ceil(pRect?.height || window.innerHeight));
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
     };
     resize();
     window.addEventListener('resize', resize);
+    window.visualViewport?.addEventListener('resize', resize);
 
     const cols = 96;
     const disp = new Float32Array(cols);
@@ -807,6 +848,7 @@ const LiquidTankLoaderCanvas: React.FC<{ pct: number; palette: LoaderThemeColors
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      window.visualViewport?.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
     };
@@ -848,7 +890,11 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   const [pctState, setPct] = useState(0);
   const pct = previewOverride?.pct ?? pctState;
   const [displayPct, setDisplayPct] = useState(previewOverride?.pct ?? 0);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(() =>
+    !isAdminPreview &&
+    typeof window !== 'undefined' &&
+    Boolean((window as Window & { __portfolioLoaderReady?: boolean }).__portfolioLoaderReady)
+  );
   const [fadingOut, setFadingOut] = useState(false);
   const buoySpanRefA = useRef<HTMLSpanElement | null>(null);
   const buoySpanRefB = useRef<HTMLSpanElement | null>(null);
@@ -907,8 +953,16 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
         return Math.min(95, Number((prev + step).toFixed(2)));
       });
     }, 120);
-    return () => window.clearInterval(id);
-  }, [ready]);
+    // Hard safety net: never hang at 95 on slow mobile assets or new-tab subroutes
+    const failSafe = window.setTimeout(() => {
+      setPct(100);
+      setReady(true);
+    }, 5200);
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(failSafe);
+    };
+  }, [isAdminPreview, ready]);
 
   const displayPctRef = useRef(0);
   useEffect(() => {
@@ -1044,9 +1098,10 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   const twoDigitV1 = String(Math.min(99, Math.round(clampedFillPct))).padStart(2, '0');
   const v2BigNum = String(Math.max(0, Math.min(100, Math.round(clampedFillPct))));
 
-  const v1LighterBase = deriveLighterSecondaryThemeColor(palette.bg, palette.ink);
-  const v1BaseInk = readableInkFor(v1LighterBase, palette.bg, palette.ink);
-  const v1FillInk = readableInkFor(palette.bg, palette.ink, '#ffffff');
+  const effectiveBg = palette.loaderBgColor?.trim() || palette.bg;
+  const v1LighterBase = deriveLighterSecondaryThemeColor(effectiveBg, palette.ink);
+  const v1BaseInk = readableInkFor(v1LighterBase, effectiveBg, palette.ink);
+  const v1FillInk = readableInkFor(effectiveBg, palette.ink, '#ffffff');
 
   const loaderFontCss = resolveLoaderFontFamily(palette.loaderNumberFont);
   const resolvedPlacement: LoaderNumberPosition =
@@ -1056,7 +1111,7 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   const v2Mode: V2LoaderMode = palette.v2LoaderMode ?? 'liquid';
   const showLogoAnim = palette.loaderShowLogoAnimation ?? true;
   const waterBlurPx = palette.loaderWaterBlurPx ?? (showLogoAnim ? 1.8 : 0);
-  const numSizePx = palette.loaderNumberSizePx ?? 144;
+  const numSizePx = palette.loaderNumberSizePx ?? 216;
   const numRotation = palette.loaderNumberRotation ?? 0;
   const logoScale = palette.loaderLogoScale ?? 1;
   const logoRotation = palette.loaderLogoRotation ?? 0;
@@ -1065,14 +1120,14 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   const liquidDominantBg =
     v2Mode === 'liquid' && clampedFillPct > 48
       ? (palette.spherePalette?.[0] || palette.accent)
-      : palette.bg;
+      : effectiveBg;
   const v2TextInk =
     palette.loaderNumberColor?.trim() ||
     readableInkFor(liquidDominantBg, palette.ink, '#ffffff');
   const centerSampleBg =
     v2Mode === 'liquid' && clampedFillPct > 45
       ? (palette.spherePalette?.[0] || palette.accent)
-      : palette.bg;
+      : effectiveBg;
   const isDarkCenter = relativeLuminance(centerSampleBg) < 0.42;
 
   if (activeVariant === 'ballpit') {
@@ -1086,16 +1141,19 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
         style={{
           position: isAdminPreview ? 'absolute' : 'fixed',
           inset: 0,
+          width: '100%',
+          height: isAdminPreview ? '100%' : '100dvh',
+          minHeight: '100%',
           zIndex: isAdminPreview ? 20 : 99999,
           display: 'flex',
           padding: flushCorner
-            ? '4px 8px 2px 12px'
+            ? '4px clamp(12px, 1.8vw, 24px) clamp(10px, 1.8vh, 20px) 12px'
             : isFluidBuoyant
               ? '0 clamp(24px, 5vw, 56px)'
               : 'clamp(24px, 5vw, 56px)',
           alignItems: flushCorner || !isFluidBuoyant ? loaderFlex.alignItems : 'flex-start',
           justifyContent: loaderFlex.justifyContent,
-          background: palette.bg,
+          background: effectiveBg,
           color: v2TextInk,
           overflow: 'hidden',
           opacity: fadingOut ? 0 : 1,
@@ -1221,10 +1279,10 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
             transform: flushCorner && numRotation !== 0 ? `rotate(${numRotation}deg)` : undefined,
             fontFamily: loaderFontCss,
             fontSize: flushCorner
-              ? `clamp(${Math.round(numSizePx * 0.66)}px, ${Math.max(9, Math.round(numSizePx * 0.11))}vw, ${numSizePx}px)`
+              ? `clamp(${Math.max(64, Math.round(numSizePx * 0.34))}px, ${Math.min(20, Math.round(numSizePx * 0.14))}vw, ${numSizePx}px)`
               : 'clamp(72px, 16vw, 180px)',
             fontWeight: 700,
-            lineHeight: flushCorner ? 0.72 : 0.9,
+            lineHeight: flushCorner ? 0.84 : 0.9,
             letterSpacing: '-0.05em',
             fontVariantNumeric: 'tabular-nums',
             userSelect: 'none',
@@ -1256,6 +1314,9 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
+        width: '100%',
+        height: '100dvh',
+        minHeight: '100%',
         zIndex: 99999,
         background: v1LighterBase,
         overflow: 'hidden',
@@ -1273,7 +1334,7 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
           right: 0,
           bottom: 0,
           height: `${clampedFillPct}%`,
-          background: palette.bg,
+          background: effectiveBg,
         }}
       />
 

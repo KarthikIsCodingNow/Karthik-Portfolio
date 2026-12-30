@@ -137,15 +137,84 @@ export interface ArchivedSlideRecord {
   customSlide?: CustomSlideItem;
 }
 
+export interface AchievementItemV2 {
+  id: string;
+  text: string;
+  imageUrl?: string;
+  linkUrl?: string;
+  linkLabel?: string;
+}
+
 export const DEFAULT_SLIDE_ORDER_V2: string[] = [
   'bio',
   'experience',
   'projects',
   'academics',
   'credentials',
+  'skills',
   'resume',
   'contact',
   'manifesto',
+];
+
+export const DEFAULT_HERO_NAME_DRAWINGS_V2: string[] = [
+  '/doodles/name-neat.png',
+  '/doodles/name-bold.png',
+  '/doodles/signature.png',
+];
+
+export const DEFAULT_HANDDRAWN_BALL_SPRITES_V2: string[] = [
+  '/doodles/balls/ball-1.png',
+  '/doodles/balls/ball-2.png',
+  '/doodles/balls/ball-3.png',
+  '/doodles/balls/ball-4.png',
+  '/doodles/balls/ball-5.png',
+  '/doodles/balls/ball-6.png',
+  '/doodles/balls/ball-7.png',
+  '/doodles/balls/ball-8.png',
+  '/doodles/balls/ball-9.png',
+  '/doodles/balls/ball-10.png',
+];
+
+export const DEFAULT_HANDDRAWN_BALL_LOGOS_V2: string[] = [
+  '/doodles/ball-logos/java.png',
+  '/doodles/ball-logos/c.png',
+  '/doodles/ball-logos/cpp.png',
+  '/doodles/ball-logos/python.png',
+  '/doodles/ball-logos/react.png',
+  '/doodles/ball-logos/sql.png',
+  '/doodles/ball-logos/swift.png',
+];
+
+export const DEFAULT_ACHIEVEMENTS_V2: AchievementItemV2[] = [
+  {
+    id: 'ach-dbhps',
+    text: 'India book of records by completing all 8 levels of DBHPS at age 11',
+    imageUrl: '',
+    linkUrl: '',
+    linkLabel: '',
+  },
+  {
+    id: 'ach-martial-chess',
+    text: 'Competed in Chess & Karate at National Level (2nd in State Karate; 1st in AP Inter-School Taekwondo)',
+    imageUrl: '',
+    linkUrl: '',
+    linkLabel: '',
+  },
+  {
+    id: 'ach-olympiad',
+    text: 'Selected for International Olympiad & state-level quizzes',
+    imageUrl: '',
+    linkUrl: '',
+    linkLabel: '',
+  },
+  {
+    id: 'ach-marathon',
+    text: 'Completed 10K marathon at 8:12/km pace',
+    imageUrl: '',
+    linkUrl: '',
+    linkLabel: '',
+  },
 ];
 
 export interface SiteCustomizationConfigV2 {
@@ -161,6 +230,7 @@ export interface SiteCustomizationConfigV2 {
     ballSecondaryColor: string;
     ballAccentColor: string;
     tubColor: string;
+    loaderBgColor?: string;
   };
   typography: {
     displayFont: DisplayFontId;
@@ -209,6 +279,12 @@ export interface SiteCustomizationConfigV2 {
     systemsAndWeb: string;
     aiAndData: string;
     competitiveProgramming: string;
+    categoryLabels?: {
+      languages?: string;
+      fullStack?: string;
+      coreMl?: string;
+    };
+    achievements?: AchievementItemV2[];
   };
   layout: {
     enablePhysicsBalls: boolean;
@@ -234,6 +310,9 @@ export interface SiteCustomizationConfigV2 {
     slideFocusZoomPct: number;
     enableBackgroundSpheres: boolean;
     enableBallLogos: boolean;
+    useHanddrawnBalls?: boolean;
+    useHanddrawnBallLogos?: boolean;
+    ballCustomColors?: string[];
     spheresPhysicsMode: SpheresPhysicsMode;
     spheresRenderStyle: SpheresRenderStyle;
     v2LoaderMode?: V2LoaderMode;
@@ -310,6 +389,8 @@ export interface SiteCustomizationConfigV2 {
     };
     skillLogos: string[];
     bakedSkillLogos?: Record<string, string>;
+    heroNameDrawings?: string[];
+    customBallSprites?: string[];
     experienceImageUrl?: string;
     srmLogoUrl?: string;
     interLogoUrl?: string;
@@ -332,6 +413,7 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     ballSecondaryColor: '#056ff7',
     ballAccentColor: '#ff484c',
     tubColor: '#0e2249',
+    loaderBgColor: '',
   },
   typography: {
     displayFont: 'plus-jakarta',
@@ -362,7 +444,7 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     academicsEyebrow: 'Academics',
     academicsHeading: 'SRM University AP & foundational education',
     credentialsEyebrow: 'Credentials',
-    skillsEyebrow: 'Skills & Stack',
+    skillsEyebrow: 'Skills & Achievements',
     skillsHeading: 'Technical stack, tooling & achievements',
     footerHeadline:
       'Make it fast. Make it resilient. Make it intelligent. Make it end to end. Make it production-grade.',
@@ -388,6 +470,12 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
       'PyTorch, TensorFlow / TensorFlow.js, OpenCV, Computer Vision, Machine Learning, Prompt Design, Data Structures, Algorithms, UI/UX Design, Adobe After Effects',
     competitiveProgramming:
       'Competed in Chess & Karate at National Level (2nd in State Karate; 1st in AP Inter-School Taekwondo) | Completed all 8 levels of Hindi exams by age 11 (India Book of Records) | Selected for International Olympiad & state-level quizzes | Completed 10K marathon at 8:12/km pace',
+    categoryLabels: {
+      languages: 'Languages',
+      fullStack: 'Full Stack',
+      coreMl: 'Core + ML',
+    },
+    achievements: DEFAULT_ACHIEVEMENTS_V2,
   },
   layout: {
     enablePhysicsBalls: true,
@@ -413,13 +501,16 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     slideFocusZoomPct: 74,
     enableBackgroundSpheres: true,
     enableBallLogos: true,
+    useHanddrawnBalls: true,
+    useHanddrawnBallLogos: true,
+    ballCustomColors: [],
     spheresPhysicsMode: 'magnet',
     spheresRenderStyle: '3d',
     v2LoaderMode: 'liquid',
     loaderNumberPlacement: 'bottom-right',
     loaderShowLogoAnimation: true,
     loaderWaterBlurPx: 1.8,
-    loaderNumberSizePx: 144,
+    loaderNumberSizePx: 216,
     loaderNumberRotation: 0,
     loaderNumberColor: '',
     loaderLogoScale: 1,
@@ -489,8 +580,10 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     backgroundWallpaperUrl: '',
     resumePdfUrl: '',
     tubLogoUrl: '',
-    skillLogos: [],
+    skillLogos: [...DEFAULT_HANDDRAWN_BALL_LOGOS_V2],
     bakedSkillLogos: {},
+    heroNameDrawings: [...DEFAULT_HERO_NAME_DRAWINGS_V2],
+    customBallSprites: [...DEFAULT_HANDDRAWN_BALL_SPRITES_V2],
     experienceImageUrl: '',
     srmLogoUrl: '',
     interLogoUrl: '',
@@ -524,10 +617,13 @@ const safeAssetUrlSchema = z
   .max(500)
   .refine((val) => {
     if (val === '') return true;
-    if (/^\/media\/(certificates|projects|logos|site)\/[a-f0-9-]{36}\.(pdf|png|jpg|webp)$/.test(val)) {
+    if (/^\/media\/(certificates|projects|logos|site)\/[a-f0-9-]{36}\.(pdf|png|jpg|jpeg|webp|svg)$/.test(val)) {
       return true;
     }
-    if (/^\/textures\/v3_4\/(backgrounds|clouds)\/[a-z0-9_-]+\.(png|jpg|webp)$/.test(val)) {
+    if (/^\/textures\/v3_4\/(backgrounds|clouds)\/[a-z0-9_-]+\.(png|jpg|jpeg|webp)$/.test(val)) {
+      return true;
+    }
+    if (/^\/doodles\/([a-z0-9_-]+\/)*[a-z0-9_-]+\.(png|jpg|jpeg|webp|webm)$/.test(val)) {
       return true;
     }
     try {
@@ -648,6 +744,7 @@ export const customizationV2Schema = z.object({
     ballSecondaryColor: hexColorSchema,
     ballAccentColor: hexColorSchema,
     tubColor: hexColorSchema.default('#0e2249'),
+    loaderBgColor: hexColorSchema.or(z.literal('')).optional().default(''),
   }),
   typography: z.object({
     displayFont: z.enum([
@@ -716,6 +813,27 @@ export const customizationV2Schema = z.object({
     systemsAndWeb: z.string().trim().max(600),
     aiAndData: z.string().trim().max(600),
     competitiveProgramming: z.string().trim().max(600),
+    categoryLabels: z
+      .object({
+        languages: z.string().trim().max(40).optional().default('Languages'),
+        fullStack: z.string().trim().max(40).optional().default('Full Stack'),
+        coreMl: z.string().trim().max(40).optional().default('Core + ML'),
+      })
+      .optional()
+      .default({ languages: 'Languages', fullStack: 'Full Stack', coreMl: 'Core + ML' }),
+    achievements: z
+      .array(
+        z.object({
+          id: z.string().trim().min(1).max(64),
+          text: z.string().trim().min(1).max(500),
+          imageUrl: safeAssetUrlSchema.optional(),
+          linkUrl: safeExternalUrlSchema.optional(),
+          linkLabel: z.string().trim().max(80).optional(),
+        })
+      )
+      .max(24)
+      .optional()
+      .default([...DEFAULT_ACHIEVEMENTS_V2]),
   }),
   layout: z.object({
     enablePhysicsBalls: z.boolean(),
@@ -745,6 +863,9 @@ export const customizationV2Schema = z.object({
     slideFocusZoomPct: z.number().min(55).max(100).default(74),
     enableBackgroundSpheres: z.boolean().default(true),
     enableBallLogos: z.boolean().default(true),
+    useHanddrawnBalls: z.boolean().default(true),
+    useHanddrawnBallLogos: z.boolean().default(true),
+    ballCustomColors: z.array(hexColorSchema).max(12).optional().default([]),
     spheresPhysicsMode: z.enum(['magnet', 'ballpit', 'pogo']).default('magnet'),
     spheresRenderStyle: z.enum(['3d', '2d']).default('3d'),
     v2LoaderMode: z.enum(['liquid', 'balls-3d', 'balls-2d']).default('liquid'),
@@ -759,7 +880,7 @@ export const customizationV2Schema = z.object({
       .default('helvetica'),
     loaderShowLogoAnimation: z.boolean().default(true),
     loaderWaterBlurPx: z.number().min(0).max(20).default(1.8),
-    loaderNumberSizePx: z.number().min(32).max(260).default(144),
+    loaderNumberSizePx: z.number().min(32).max(360).default(216),
     loaderNumberRotation: z.number().min(-180).max(180).default(0),
     loaderNumberColor: hexColorSchema.or(z.literal('')).optional().default(''),
     loaderLogoScale: z.number().min(0.25).max(3).default(1),
@@ -847,8 +968,10 @@ export const customizationV2Schema = z.object({
     backgroundWallpaperUrl: safeAssetUrlSchema.default(''),
     resumePdfUrl: safeAssetUrlSchema,
     tubLogoUrl: safeAssetUrlSchema.default(''),
-    skillLogos: z.array(safeAssetUrlSchema).max(24).default([]),
+    skillLogos: z.array(safeAssetUrlSchema).max(24).default([...DEFAULT_HANDDRAWN_BALL_LOGOS_V2]),
     bakedSkillLogos: z.record(z.string().trim().max(500), safeAssetUrlSchema).default({}),
+    heroNameDrawings: z.array(safeAssetUrlSchema).max(16).optional().default([...DEFAULT_HERO_NAME_DRAWINGS_V2]),
+    customBallSprites: z.array(safeAssetUrlSchema).max(20).optional().default([...DEFAULT_HANDDRAWN_BALL_SPRITES_V2]),
     experienceImageUrl: safeAssetUrlSchema.default(''),
     srmLogoUrl: safeAssetUrlSchema.default(''),
     interLogoUrl: safeAssetUrlSchema.default(''),
@@ -895,7 +1018,16 @@ export function parseCustomizationV2Json(
     };
     const validated = customizationV2Schema.safeParse(merged);
     if (validated.success) {
-      return validated.data;
+      const cfg = validated.data;
+      const archivedIds = new Set((cfg.layout.archivedSlides ?? []).map((a) => a.id));
+      if (!cfg.layout.slideOrder.includes('skills') && !archivedIds.has('skills')) {
+        const contactIdx = cfg.layout.slideOrder.indexOf('contact');
+        const nextOrder = [...cfg.layout.slideOrder];
+        if (contactIdx >= 0) nextOrder.splice(contactIdx, 0, 'skills');
+        else nextOrder.push('skills');
+        cfg.layout.slideOrder = nextOrder;
+      }
+      return cfg;
     }
   } catch {
     // Fall back safely to V2 defaults

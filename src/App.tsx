@@ -102,6 +102,7 @@ export const App: React.FC = () => {
               ballPrimaryColor?: string;
               ballSecondaryColor?: string;
               ballAccentColor?: string;
+              loaderBgColor?: string;
             };
             layout?: {
               v2LoaderMode?: V2LoaderMode;
@@ -118,7 +119,11 @@ export const App: React.FC = () => {
               loaderLogoColor?: string;
               loaderLogoX?: number;
               loaderLogoY?: number;
+              useHanddrawnBalls?: boolean;
               spheresRenderStyle?: '2d' | '3d';
+            };
+            assets?: {
+              customBallSprites?: string[];
             };
           };
         };
@@ -151,14 +156,17 @@ export const App: React.FC = () => {
             loaderNumberFont: commonLoaderFont,
             loaderShowLogoAnimation: l?.loaderShowLogoAnimation ?? true,
             loaderWaterBlurPx: l?.loaderWaterBlurPx ?? 1.8,
-            loaderNumberSizePx: l?.loaderNumberSizePx ?? 144,
+            loaderNumberSizePx: l?.loaderNumberSizePx ?? 216,
             loaderNumberRotation: l?.loaderNumberRotation ?? 0,
             loaderNumberColor: l?.loaderNumberColor ?? '',
+            loaderBgColor: c.loaderBgColor ?? '',
             loaderLogoScale: l?.loaderLogoScale ?? 1,
             loaderLogoRotation: l?.loaderLogoRotation ?? 0,
             loaderLogoColor: l?.loaderLogoColor ?? '',
             loaderLogoX: l?.loaderLogoX ?? 50,
             loaderLogoY: l?.loaderLogoY ?? 48,
+            useHanddrawnBalls: l?.useHanddrawnBalls ?? true,
+            customBallSprites: json.customizationV2?.assets?.customBallSprites,
           });
         } else if (nextVer === 'v1' && json.customization?.primaryBg) {
           saveLoaderThemeCache({

@@ -8,6 +8,7 @@ import {
   type ScreenBallSample,
 } from '../lib/ballCursorBridge';
 import { drawLogoOnSphere, type LoadedSphereLogo } from '../lib/sphereLogoBake';
+import { drawHanddrawnBall, loadHanddrawnBallSprites } from '../lib/handdrawnBalls';
 import { playImpactHit } from '../../utils/soundHaptics';
 
 interface ShardParticle {
@@ -65,6 +66,8 @@ interface BackgroundSpheresCanvasProps {
   renderStyle: SpheresRenderStyle;
   enableSandClockProgress: boolean;
   enableBallLogos?: boolean;
+  useHanddrawnBalls?: boolean;
+  customBallSprites?: string[];
   skillLogos?: string[];
   bakedSkillLogos?: Record<string, string>;
   totalSlides: number;
@@ -131,6 +134,8 @@ export function BackgroundSpheresCanvas({
   renderStyle = '3d',
   enableSandClockProgress = true,
   enableBallLogos = false,
+  useHanddrawnBalls = true,
+  customBallSprites,
   skillLogos = [],
   bakedSkillLogos = {},
   totalSlides = 8,
@@ -152,6 +157,8 @@ export function BackgroundSpheresCanvas({
   const renderStyleRef = useRef<SpheresRenderStyle>(renderStyle);
   const sandClockRef = useRef(enableSandClockProgress);
   const enableLogosRef = useRef(enableBallLogos);
+  const useHanddrawnBallsRef = useRef(useHanddrawnBalls);
+  const ballSpritesRef = useRef<HTMLImageElement[]>([]);
   const loadedLogosRef = useRef<LoadedSphereLogo[]>([]);
   const totalSlidesRef = useRef(totalSlides);
   const scrollProgressMotionRef = useRef(scrollProgress);
@@ -173,6 +180,7 @@ export function BackgroundSpheresCanvas({
   renderStyleRef.current = renderStyle;
   sandClockRef.current = enableSandClockProgress;
   enableLogosRef.current = enableBallLogos;
+  useHanddrawnBallsRef.current = useHanddrawnBalls;
   totalSlidesRef.current = Math.max(2, totalSlides);
   scrollProgressMotionRef.current = scrollProgress;
   onBreakRef.current = onSphereBreak;
@@ -217,6 +225,17 @@ export function BackgroundSpheresCanvas({
       loadedLogosRef.current = [];
     };
   }, [skillLogosKey, bakedLogosKey]);
+
+  const ballSpritesKey = (customBallSprites ?? []).filter(Boolean).join('|');
+  useEffect(() => {
+    let active = true;
+    void loadHanddrawnBallSprites(customBallSprites).then((imgs) => {
+      if (active) ballSpritesRef.current = imgs;
+    });
+    return () => {
+      active = false;
+    };
+  }, [ballSpritesKey]);
 
   // Initial slide-1 burst when launching upward out of the 3D KG. tub
   useEffect(() => {
@@ -391,42 +410,70 @@ export function BackgroundSpheresCanvas({
         if (!introLockedRef.current) {
           snapshot.push({ x: b.x, y: b.y, r: drawR, color: hex });
         }
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, drawR, 0, Math.PI * 2);
 
-        if (!is3D) {
-          ctx.fillStyle = hex;
-          ctx.fill();
+        const hdSprites = ballSpritesRef.current;
+        const useHanddrawn =
+          !isCoarseRender &&
+          useHanddrawnBallsRef.current &&
+          hdSprites.length > 0 &&
+          drawR >= 10;
+
+        if (useHanddrawn) {
+          const sprite = hdSprites[b.id % hdSprites.length]!;
+          const logoEntry =
+            drawLogos && drawR >= 10
+              ? logos[b.logoIndex % logos.length]
+              : undefined;
+          drawHanddrawnBall({
+            ctx,
+            sprite,
+            hexColor: hex,
+            x: b.x,
+            y: b.y,
+            r: drawR,
+            spinAngle: b.spinAngle,
+            yawAngle: b.yawAngle,
+            is3D,
+            logoEntry,
+          });
         } else {
-          const rgb = parseHexToRgb(hex);
-          const grad = ctx.createRadialGradient(
-            b.x - drawR * 0.3,
-            b.y - drawR * 0.34,
-            drawR * 0.08,
-            b.x,
-            b.y,
-            drawR
-          );
-          grad.addColorStop(0, tintHex(rgb, 0.56));
-          grad.addColorStop(0.45, hex);
-          grad.addColorStop(1, shadeHex(rgb, 0.62));
-          ctx.fillStyle = grad;
-          ctx.fill();
-        }
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, drawR, 0, Math.PI * 2);
 
-        if (drawLogos && drawR >= 10) {
-          const logoEntry = logos[b.logoIndex % logos.length];
-          if (logoEntry) {
-            drawLogoOnSphere(
-              ctx,
-              logoEntry,
+          if (!is3D) {
+            ctx.fillStyle = hex;
+            ctx.fill();
+          } else {
+            const rgb = parseHexToRgb(hex);
+            const grad = ctx.createRadialGradient(
+              b.x - drawR * 0.3,
+              b.y - drawR * 0.34,
+              drawR * 0.08,
               b.x,
               b.y,
-              drawR,
-              is3D,
-              b.yawAngle,
-              b.spinAngle
+              drawR
             );
+            grad.addColorStop(0, tintHex(rgb, 0.56));
+            grad.addColorStop(0.45, hex);
+            grad.addColorStop(1, shadeHex(rgb, 0.62));
+            ctx.fillStyle = grad;
+            ctx.fill();
+          }
+
+          if (drawLogos && drawR >= 10) {
+            const logoEntry = logos[b.logoIndex % logos.length];
+            if (logoEntry) {
+              drawLogoOnSphere(
+                ctx,
+                logoEntry,
+                b.x,
+                b.y,
+                drawR,
+                is3D,
+                b.yawAngle,
+                b.spinAngle
+              );
+            }
           }
         }
       }

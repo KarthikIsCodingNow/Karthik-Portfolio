@@ -14,10 +14,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   BUILTIN_SLIDE_BITMAP_ICONS,
+  DEFAULT_ACHIEVEMENTS,
   DEFAULT_BUILTIN_SLIDE_DOODLES,
+  DEFAULT_HANDDRAWN_BALL_LOGOS,
+  DEFAULT_HANDDRAWN_BALL_SPRITES,
+  DEFAULT_HERO_NAME_DRAWINGS,
   DEFAULT_SLIDE_ORDER,
   DOODLE_ASSET_CATALOG,
   resolveBuiltinSlideDefaults,
+  type AchievementItem,
   type ArchivedSlideRecord,
   type BuiltinSlideId,
   type CustomSlideItem,
@@ -114,9 +119,10 @@ const SLIDE_LABELS: Record<SlideId, string> = {
   projects: '03. Projects',
   academics: '04. Academics',
   credentials: '05. Credentials',
-  resume: '06. Resume',
-  contact: '07. Contact',
-  manifesto: '08. Manifesto',
+  skills: '06. Skills & Achievements',
+  resume: '07. Resume',
+  contact: '08. Contact',
+  manifesto: '09. Manifesto',
 };
 
 function getAtPath(obj: unknown, path: string): unknown {
@@ -981,15 +987,18 @@ export function CustomizerView({
                         loaderNumberPlacement: draft.layout.loaderNumberPlacement ?? 'bottom-right',
                         loaderNumberFont: draft.layout.loaderNumberFont ?? 'helvetica',
                         loaderShowLogoAnimation: draft.layout.loaderShowLogoAnimation ?? true,
-                        loaderWaterBlurPx: draft.layout.loaderWaterBlurPx ?? 4.5,
-                        loaderNumberSizePx: draft.layout.loaderNumberSizePx ?? 90,
+                        loaderWaterBlurPx: draft.layout.loaderWaterBlurPx ?? 1.8,
+                        loaderNumberSizePx: draft.layout.loaderNumberSizePx ?? 216,
                         loaderNumberRotation: draft.layout.loaderNumberRotation ?? 0,
                         loaderNumberColor: draft.layout.loaderNumberColor ?? '',
+                        loaderBgColor: draft.colors.loaderBgColor ?? '',
                         loaderLogoScale: draft.layout.loaderLogoScale ?? 1,
                         loaderLogoRotation: draft.layout.loaderLogoRotation ?? 0,
                         loaderLogoColor: draft.layout.loaderLogoColor ?? '',
                         loaderLogoX: draft.layout.loaderLogoX ?? 50,
                         loaderLogoY: draft.layout.loaderLogoY ?? 48,
+                        useHanddrawnBalls: draft.layout.useHanddrawnBalls ?? true,
+                        customBallSprites: draft.assets.customBallSprites,
                       },
                       onMoveLogo: (nx, ny) =>
                         updateDraft({
@@ -1164,14 +1173,24 @@ export function CustomizerView({
                         type="color"
                         className="folio-color-wheel"
                         aria-label={entry.label}
-                        value={String(val ?? '#000000')}
+                        value={/^#[0-9a-fA-F]{6}$/.test(String(val ?? '')) ? String(val) : draft.colors.bgColor}
                         onChange={(e) => updateDraft(setAtPath(draft, entry.path, e.target.value))}
                       />
                       <input
                         className="admin-input mono"
+                        placeholder={entry.id === 'loaderBgColor' ? 'Blank = Theme BG' : ''}
                         value={String(val ?? '')}
                         onChange={(e) => updateDraft(setAtPath(draft, entry.path, e.target.value))}
                       />
+                      {(entry.id === 'loaderBgColor' || entry.id === 'loaderNumberColor' || entry.id === 'loaderLogoColor') && String(val ?? '').trim() !== '' && (
+                        <button
+                          type="button"
+                          className="mono-pill-btn"
+                          onClick={() => updateDraft(setAtPath(draft, entry.path, ''))}
+                        >
+                          Reset Auto
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -1249,6 +1268,385 @@ export function CustomizerView({
                           </div>
                         );
                       })()}
+
+                      {entry.id === 'heroBioLines' && (() => {
+                        const drawings = draft.assets.heroNameDrawings && draft.assets.heroNameDrawings.length > 0
+                          ? draft.assets.heroNameDrawings
+                          : DEFAULT_HERO_NAME_DRAWINGS;
+                        return (
+                          <div
+                            style={{
+                              marginTop: 6,
+                              padding: 10,
+                              borderRadius: 8,
+                              border: '1px dashed var(--gray8)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 8,
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                              <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray11)' }}>
+                                HERO NAME LINE-0 DRAWINGS ({drawings.length} IN LOOP → LANDS ON HEADLINE TEXT)
+                              </span>
+                              <button
+                                type="button"
+                                className="mono-pill-btn"
+                                onClick={() =>
+                                  updateDraft({
+                                    ...draft,
+                                    assets: { ...draft.assets, heroNameDrawings: [...DEFAULT_HERO_NAME_DRAWINGS] },
+                                  })
+                                }
+                              >
+                                Reset Default 3
+                              </button>
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                              {drawings.map((dUrl, dIdx) => (
+                                <div
+                                  key={`${dUrl}-${dIdx}`}
+                                  style={{
+                                    position: 'relative',
+                                    width: 112,
+                                    height: 44,
+                                    borderRadius: 8,
+                                    border: '1px solid var(--gray5)',
+                                    background: '#fff',
+                                    padding: 4,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                  }}
+                                >
+                                  <img src={dUrl} alt={`Drawing ${dIdx + 1}`} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                                  <button
+                                    type="button"
+                                    aria-label="Remove hero name drawing"
+                                    onClick={() => {
+                                      const next = drawings.filter((_, i) => i !== dIdx);
+                                      updateDraft({
+                                        ...draft,
+                                        assets: { ...draft.assets, heroNameDrawings: next },
+                                      });
+                                    }}
+                                    style={{
+                                      position: 'absolute',
+                                      top: -5,
+                                      right: -5,
+                                      width: 18,
+                                      height: 18,
+                                      borderRadius: 9999,
+                                      border: '1px solid var(--gray12)',
+                                      background: '#fff',
+                                      color: '#111',
+                                      fontSize: '11px',
+                                      lineHeight: 1,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                            <ClipboardFileZone
+                              accept="image/png,image/webp,image/jpeg"
+                              multiple
+                              onFiles={async (files) => {
+                                try {
+                                  const uploaded: string[] = [];
+                                  for (const file of files) {
+                                    const fd = new FormData();
+                                    fd.set('kind', 'heroNameDrawing');
+                                    fd.set('file', file);
+                                    const r = await apiRequest<{ url: string }>('/api/admin/v2/site-asset', {
+                                      method: 'POST',
+                                      body: fd,
+                                    });
+                                    uploaded.push(r.url);
+                                  }
+                                  updateDraft({
+                                    ...draft,
+                                    assets: {
+                                      ...draft.assets,
+                                      heroNameDrawings: [...drawings, ...uploaded],
+                                    },
+                                  });
+                                  onFeedback(`Added ${uploaded.length} hero name drawing(s).`);
+                                } catch (err) {
+                                  onFeedback(err instanceof Error ? err.message : 'Upload failed', true);
+                                }
+                              }}
+                              onError={(msg) => onFeedback(msg, true)}
+                            >
+                              <input
+                                type="file"
+                                multiple
+                                accept="image/png,image/webp,image/jpeg"
+                                onChange={async (e) => {
+                                  const files = Array.from(e.target.files ?? []);
+                                  e.target.value = '';
+                                  if (!files.length) return;
+                                  try {
+                                    const uploaded: string[] = [];
+                                    for (const file of files) {
+                                      const fd = new FormData();
+                                      fd.set('kind', 'heroNameDrawing');
+                                      fd.set('file', file);
+                                      const r = await apiRequest<{ url: string }>('/api/admin/v2/site-asset', {
+                                        method: 'POST',
+                                        body: fd,
+                                      });
+                                      uploaded.push(r.url);
+                                    }
+                                    updateDraft({
+                                      ...draft,
+                                      assets: {
+                                        ...draft.assets,
+                                        heroNameDrawings: [...drawings, ...uploaded],
+                                      },
+                                    });
+                                    onFeedback(`Added ${uploaded.length} hero name drawing(s).`);
+                                  } catch (err) {
+                                    onFeedback(err instanceof Error ? err.message : 'Upload failed', true);
+                                  }
+                                }}
+                              />
+                            </ClipboardFileZone>
+                          </div>
+                        );
+                      })()}
+
+                      {entry.id === 'competitiveProgramming' && (() => {
+                        const achList: AchievementItem[] =
+                          draft.skills.achievements && draft.skills.achievements.length > 0
+                            ? draft.skills.achievements
+                            : DEFAULT_ACHIEVEMENTS;
+                        const catLabels = draft.skills.categoryLabels ?? {
+                          languages: 'Languages',
+                          fullStack: 'Full Stack',
+                          coreMl: 'Core + ML',
+                        };
+                        const setAchievements = (next: AchievementItem[]) => {
+                          updateDraft({
+                            ...draft,
+                            skills: {
+                              ...draft.skills,
+                              achievements: next,
+                              competitiveProgramming: next.map((a) => a.text).filter(Boolean).join(' | '),
+                            },
+                          });
+                        };
+                        return (
+                          <div
+                            style={{
+                              marginTop: 8,
+                              padding: 12,
+                              borderRadius: 10,
+                              border: '1px solid var(--gray5)',
+                              background: 'var(--gray1)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 10,
+                            }}
+                          >
+                            <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray11)' }}>
+                              SKILLS DISC CATEGORY LABELS (POSITIONS 1, 2, 3)
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+                              <input
+                                className="admin-input"
+                                value={catLabels.languages ?? 'Languages'}
+                                placeholder="Languages"
+                                onChange={(e) =>
+                                  updateDraft({
+                                    ...draft,
+                                    skills: {
+                                      ...draft.skills,
+                                      categoryLabels: { ...catLabels, languages: e.target.value },
+                                    },
+                                  })
+                                }
+                              />
+                              <input
+                                className="admin-input"
+                                value={catLabels.fullStack ?? 'Full Stack'}
+                                placeholder="Full Stack"
+                                onChange={(e) =>
+                                  updateDraft({
+                                    ...draft,
+                                    skills: {
+                                      ...draft.skills,
+                                      categoryLabels: { ...catLabels, fullStack: e.target.value },
+                                    },
+                                  })
+                                }
+                              />
+                              <input
+                                className="admin-input"
+                                value={catLabels.coreMl ?? 'Core + ML'}
+                                placeholder="Core + ML"
+                                onChange={(e) =>
+                                  updateDraft({
+                                    ...draft,
+                                    skills: {
+                                      ...draft.skills,
+                                      categoryLabels: { ...catLabels, coreMl: e.target.value },
+                                    },
+                                  })
+                                }
+                              />
+                            </div>
+
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                              <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray11)' }}>
+                                ACHIEVEMENTS ITEMS (OPTIONAL IMAGE RIGHT &amp; OPTIONAL LINK BELOW)
+                              </span>
+                              <button
+                                type="button"
+                                className="mono-pill-btn primary"
+                                onClick={() =>
+                                  setAchievements([
+                                    ...achList,
+                                    { id: `ach-${Date.now().toString(36)}`, text: 'New Achievement', imageUrl: '', linkUrl: '', linkLabel: '' },
+                                  ])
+                                }
+                              >
+                                <Plus size={12} /> Add Achievement
+                              </button>
+                            </div>
+
+                            {achList.map((ach, idx) => (
+                              <div
+                                key={ach.id}
+                                style={{
+                                  padding: 10,
+                                  borderRadius: 8,
+                                  border: '1px solid var(--gray5)',
+                                  background: 'var(--color-surface)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 8,
+                                }}
+                              >
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                                  <span className="mono" style={{ fontSize: '0.7rem', fontWeight: 700 }}>
+                                    #{idx + 1}
+                                  </span>
+                                  <div style={{ display: 'flex', gap: 4 }}>
+                                    <button
+                                      type="button"
+                                      className="mono-pill-btn"
+                                      disabled={idx === 0}
+                                      onClick={() => {
+                                        const cp = [...achList];
+                                        [cp[idx - 1], cp[idx]] = [cp[idx]!, cp[idx - 1]!];
+                                        setAchievements(cp);
+                                      }}
+                                    >
+                                      ↑
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="mono-pill-btn"
+                                      disabled={idx === achList.length - 1}
+                                      onClick={() => {
+                                        const cp = [...achList];
+                                        [cp[idx + 1], cp[idx]] = [cp[idx]!, cp[idx + 1]!];
+                                        setAchievements(cp);
+                                      }}
+                                    >
+                                      ↓
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="mono-pill-btn"
+                                      onClick={() => setAchievements(achList.filter((_, i) => i !== idx))}
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
+                                </div>
+                                <textarea
+                                  rows={2}
+                                  className="admin-textarea"
+                                  value={ach.text}
+                                  onChange={(e) =>
+                                    setAchievements(
+                                      achList.map((a, i) => (i === idx ? { ...a, text: e.target.value } : a))
+                                    )
+                                  }
+                                />
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                                  <input
+                                    className="admin-input"
+                                    placeholder="Optional link URL (https://...)"
+                                    value={ach.linkUrl ?? ''}
+                                    onChange={(e) =>
+                                      setAchievements(
+                                        achList.map((a, i) => (i === idx ? { ...a, linkUrl: e.target.value } : a))
+                                      )
+                                    }
+                                  />
+                                  <input
+                                    className="admin-input"
+                                    placeholder="Optional link label"
+                                    value={ach.linkLabel ?? ''}
+                                    onChange={(e) =>
+                                      setAchievements(
+                                        achList.map((a, i) => (i === idx ? { ...a, linkLabel: e.target.value } : a))
+                                      )
+                                    }
+                                  />
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                                  <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    onChange={async (e) => {
+                                      const f = e.target.files?.[0];
+                                      e.target.value = '';
+                                      if (!f) return;
+                                      try {
+                                        const fd = new FormData();
+                                        fd.set('kind', 'achievementMedia');
+                                        fd.set('file', f);
+                                        const r = await apiRequest<{ url: string }>('/api/admin/v2/site-asset', {
+                                          method: 'POST',
+                                          body: fd,
+                                        });
+                                        setAchievements(
+                                          achList.map((a, i) => (i === idx ? { ...a, imageUrl: r.url } : a))
+                                        );
+                                        onFeedback('Uploaded achievement image.');
+                                      } catch (err) {
+                                        onFeedback(err instanceof Error ? err.message : 'Upload failed', true);
+                                      }
+                                    }}
+                                  />
+                                  {ach.imageUrl?.trim() && (
+                                    <>
+                                      <img src={ach.imageUrl} alt="" style={{ height: 34, width: 'auto', borderRadius: 4, border: '1px solid var(--gray5)' }} />
+                                      <button
+                                        type="button"
+                                        className="mono-pill-btn"
+                                        onClick={() =>
+                                          setAchievements(
+                                            achList.map((a, i) => (i === idx ? { ...a, imageUrl: '' } : a))
+                                          )
+                                        }
+                                      >
+                                        Clear Image
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
 
@@ -1262,6 +1660,176 @@ export function CustomizerView({
                         />
                         <span className="mono">{Boolean(val) ? 'ENABLED' : 'DISABLED'}</span>
                       </label>
+
+                      {entry.id === 'useHanddrawnBalls' && (() => {
+                        const themeColors = [
+                          draft.colors.ballPrimaryColor,
+                          draft.colors.ballSecondaryColor,
+                          draft.colors.ballAccentColor,
+                          draft.colors.accentColor,
+                        ];
+                        const activeColors =
+                          draft.layout.ballCustomColors && draft.layout.ballCustomColors.length > 0
+                            ? draft.layout.ballCustomColors
+                            : [];
+                        const ballSprites =
+                          draft.assets.customBallSprites && draft.assets.customBallSprites.length > 0
+                            ? draft.assets.customBallSprites
+                            : DEFAULT_HANDDRAWN_BALL_SPRITES;
+                        return (
+                          <div
+                            style={{
+                              padding: 10,
+                              border: '1px dashed var(--gray8)',
+                              borderRadius: 8,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 10,
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                              <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray11)' }}>
+                                BALL COLORS ({activeColors.length > 0 ? 'CUSTOM OVERRIDES' : 'FOLLOWING WEBSITE THEME'})
+                              </span>
+                              <div style={{ display: 'flex', gap: 6 }}>
+                                <button
+                                  type="button"
+                                  className="mono-pill-btn"
+                                  onClick={() =>
+                                    updateDraft({
+                                      ...draft,
+                                      layout: { ...draft.layout, ballCustomColors: [...themeColors] },
+                                    })
+                                  }
+                                >
+                                  Customize Colors
+                                </button>
+                                {activeColors.length > 0 && (
+                                  <button
+                                    type="button"
+                                    className="mono-pill-btn"
+                                    onClick={() =>
+                                      updateDraft({
+                                        ...draft,
+                                        layout: { ...draft.layout, ballCustomColors: [] },
+                                      })
+                                    }
+                                  >
+                                    Use Theme Colors
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            {activeColors.length > 0 && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                                {activeColors.map((hex, cIdx) => (
+                                  <div key={cIdx} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                    <input
+                                      type="color"
+                                      className="folio-color-wheel"
+                                      value={hex}
+                                      onChange={(e) => {
+                                        const next = activeColors.map((c, i) => (i === cIdx ? e.target.value : c));
+                                        updateDraft({ ...draft, layout: { ...draft.layout, ballCustomColors: next } });
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      aria-label="Remove color"
+                                      onClick={() => {
+                                        const next = activeColors.filter((_, i) => i !== cIdx);
+                                        updateDraft({ ...draft, layout: { ...draft.layout, ballCustomColors: next } });
+                                      }}
+                                      style={{ border: 'none', background: 'none', cursor: 'pointer', fontWeight: 700 }}
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  className="mono-pill-btn"
+                                  onClick={() =>
+                                    updateDraft({
+                                      ...draft,
+                                      layout: { ...draft.layout, ballCustomColors: [...activeColors, draft.colors.accentColor] },
+                                    })
+                                  }
+                                >
+                                  + Color
+                                </button>
+                              </div>
+                            )}
+
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                              <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray11)' }}>
+                                10 HAND-DRAWN GRAYSCALE BALL SPRITES ({ballSprites.length} ACTIVE)
+                              </span>
+                              <button
+                                type="button"
+                                className="mono-pill-btn"
+                                onClick={() =>
+                                  updateDraft({
+                                    ...draft,
+                                    assets: { ...draft.assets, customBallSprites: [...DEFAULT_HANDDRAWN_BALL_SPRITES] },
+                                  })
+                                }
+                              >
+                                Reset Default 10
+                              </button>
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                              {ballSprites.map((spUrl, sIdx) => (
+                                <div
+                                  key={`${spUrl}-${sIdx}`}
+                                  style={{
+                                    position: 'relative',
+                                    width: 44,
+                                    height: 44,
+                                    borderRadius: 9999,
+                                    border: '1px solid var(--gray5)',
+                                    background: '#f6f6f6',
+                                    padding: 4,
+                                    display: 'grid',
+                                    placeItems: 'center',
+                                  }}
+                                >
+                                  <img src={spUrl} alt={`Ball ${sIdx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                                  <button
+                                    type="button"
+                                    aria-label="Remove ball sprite"
+                                    onClick={() =>
+                                      updateDraft({
+                                        ...draft,
+                                        assets: {
+                                          ...draft.assets,
+                                          customBallSprites: ballSprites.filter((_, i) => i !== sIdx),
+                                        },
+                                      })
+                                    }
+                                    style={{
+                                      position: 'absolute',
+                                      top: -5,
+                                      right: -5,
+                                      width: 18,
+                                      height: 18,
+                                      borderRadius: 9999,
+                                      border: '1px solid var(--gray12)',
+                                      background: '#fff',
+                                      color: '#111',
+                                      fontSize: '11px',
+                                      lineHeight: 1,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {entry.id === 'enableBallLogos' && (
                         <div
@@ -1356,6 +1924,22 @@ export function CustomizerView({
                           )}
                           {(draft.assets.skillLogos ?? []).length > 0 && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="mono-pill-btn"
+                                disabled={saving}
+                                onClick={() =>
+                                  updateDraft({
+                                    ...draft,
+                                    assets: {
+                                      ...draft.assets,
+                                      skillLogos: [...DEFAULT_HANDDRAWN_BALL_LOGOS],
+                                    },
+                                  })
+                                }
+                              >
+                                Use 7 Hand-Drawn Logos
+                              </button>
                               <button
                                 type="button"
                                 className="mono-pill-btn"

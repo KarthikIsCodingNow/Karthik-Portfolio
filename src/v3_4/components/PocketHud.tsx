@@ -127,7 +127,7 @@ export const PocketHud: React.FC<PocketHudProps> = ({
               tubLogoUrl={tubLogoUrl}
               tubLogoText={tubLogoText || 'GK.'}
               darkSurface={nightMode}
-              sizePx={46}
+              sizePx={60}
               className="v2p-hud-logo-img"
             />
           </a>
@@ -510,7 +510,7 @@ function GbaTouchControls({
         />
       </div>
 
-      {/* Bottom-Right Jump/Fly + Diagonally North-West Interact Action Cluster */}
+      {/* Bottom-Right Low-Poly 2D Jump/Fly (Up Arrow) + Diagonally North-West Interact Action Cluster */}
       <div
         className="v34-gba-actions"
         onContextMenu={(e) => e.preventDefault()}
@@ -519,7 +519,7 @@ function GbaTouchControls({
           <button
             type="button"
             className="v34-gba-btn-interact"
-            aria-label={`Interact: ${interactLabel}`}
+            aria-label={interactLabel}
             onContextMenu={(e) => e.preventDefault()}
             onPointerDown={(e) => {
               e.preventDefault();
@@ -527,8 +527,9 @@ function GbaTouchControls({
               onInteract();
             }}
           >
-            <span className="v34-gba-btn-key">E</span>
-            <span className="v34-gba-btn-sub">{interactLabel}</span>
+            <span className="v34-gba-btn-sit">
+              {interactLabel.toLowerCase().includes('sit') ? 'Sit' : interactLabel.toLowerCase().includes('stand') ? 'Up' : '✦'}
+            </span>
           </button>
         )}
 
@@ -558,19 +559,18 @@ function GbaTouchControls({
           onLostPointerCapture={releaseFly}
         >
           <svg
-            width="22"
-            height="22"
+            width="28"
+            height="28"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2.6"
+            strokeWidth="2.8"
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
           >
             <path d="m18 15-6-6-6 6" />
           </svg>
-          <span className="v34-gba-btn-sub">FLY</span>
         </button>
       </div>
     </div>

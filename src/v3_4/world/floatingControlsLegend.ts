@@ -86,11 +86,11 @@ function makeFoamRingTexture(): THREE.CanvasTexture | null {
   const ctx = c.getContext('2d');
   if (!ctx) return null;
   ctx.clearRect(0, 0, 128, 128);
-  const g = ctx.createRadialGradient(64, 64, 24, 64, 64, 62);
-  g.addColorStop(0.0, 'rgba(255,255,255,0)');
-  g.addColorStop(0.55, 'rgba(255,255,255,0.44)');
-  g.addColorStop(0.75, 'rgba(255,255,255,0.72)');
-  g.addColorStop(1.0, 'rgba(255,255,255,0)');
+  const g = ctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+  g.addColorStop(0.0, 'rgba(255, 224, 138, 0.58)');
+  g.addColorStop(0.45, 'rgba(255, 214, 124, 0.42)');
+  g.addColorStop(0.74, 'rgba(255, 245, 210, 0.58)');
+  g.addColorStop(1.0, 'rgba(255, 232, 168, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(c);
@@ -176,9 +176,9 @@ export class FloatingControlsLegend {
     noodleRippleGeo.rotateX(-Math.PI * 0.5);
     this.geosToDispose.push(rippleGeo, wideRippleGeo, noodleRippleGeo);
 
-    // Gentle warm halogen ambient glow floating right over the keys
-    this.halogenLight = new THREE.PointLight(0xffcb74, 0.85, 6.2, 1.8);
-    this.halogenLight.position.set(0.35, 0.85, 0.45);
+    // Strong warm halogen ambient glow floating above the keys in both day & night
+    this.halogenLight = new THREE.PointLight(0xffcf70, 1.85, 8.6, 1.6);
+    this.halogenLight.position.set(0.35, 1.05, 0.45);
     this.group.add(this.halogenLight);
 
     const sp = cfg.spacing;
@@ -286,11 +286,11 @@ export class FloatingControlsLegend {
 
     for (const ks of keySpecs) {
       const mat = new THREE.MeshStandardMaterial({
-        color: 0xf9efd9,
-        roughness: 0.74,
+        color: 0xfff3d8,
+        roughness: 0.62,
         metalness: 0.04,
-        emissive: 0xffba54,
-        emissiveIntensity: 0.48, // catchy warm halogen glow
+        emissive: 0xffc152,
+        emissiveIntensity: 0.96, // strong inviting warm light source in both day & night
       });
 
       const pivot = new THREE.Group();
@@ -318,9 +318,10 @@ export class FloatingControlsLegend {
 
       const rippleMat = new THREE.MeshBasicMaterial({
         map: this.foamTex ?? undefined,
-        color: 0xffffff,
+        color: 0xffe08a,
         transparent: true,
-        opacity: 0.32,
+        opacity: 0.56,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const rippleMesh = new THREE.Mesh(ks.wide ? wideRippleGeo : rippleGeo, rippleMat);
@@ -345,7 +346,7 @@ export class FloatingControlsLegend {
         phase: ks.phase,
         rippleBoost: 0,
         driftDir: new THREE.Vector2((ks.lx + 0.3) / dl, (ks.lz + 0.4) / dl).normalize(),
-        baseEmissive: 0.48,
+        baseEmissive: 0.96,
       });
     }
   }
@@ -425,10 +426,10 @@ export class FloatingControlsLegend {
     const targetPress = unit.pressed ? 0.12 : 0.0;
     unit.pressDepth += (targetPress - unit.pressDepth) * Math.min(1, dt * 18);
 
-    // Catchy warm halogen pulse & stronger buoyant ocean bobble
-    const warmPulse = Math.sin(this.elapsed * 3.1 + unit.phase) * 0.14 + Math.cos(this.elapsed * 5.2 + unit.phase) * 0.05;
-    const baseGlow = unit.baseEmissive * (this.nightMode ? 1.85 : 1.05) + warmPulse;
-    const tgtEmissive = unit.pressed ? 1.65 : Math.max(0.24, baseGlow);
+    // Catchy warm halogen light-source pulse in both day & night modes
+    const warmPulse = Math.sin(this.elapsed * 3.1 + unit.phase) * 0.22 + Math.cos(this.elapsed * 5.2 + unit.phase) * 0.08;
+    const baseGlow = unit.baseEmissive * (this.nightMode ? 2.45 : 1.55) + warmPulse;
+    const tgtEmissive = unit.pressed ? 2.85 : Math.max(0.55, baseGlow);
     unit.mat.emissiveIntensity += (tgtEmissive - unit.mat.emissiveIntensity) * Math.min(1, dt * 14);
     unit.rippleBoost = Math.max(0, unit.rippleBoost - dt * 1.4);
 
@@ -472,7 +473,7 @@ export class FloatingControlsLegend {
       this.stepFloatingUnit(nd, safeDt, paused, driftFactor, vesselWorldPositions);
     }
 
-    const tgtHalogen = (this.nightMode ? 1.85 : 0.72) + (anyPressed ? 0.65 : Math.sin(this.elapsed * 2.5) * 0.08);
+    const tgtHalogen = (this.nightMode ? 2.75 : 1.75) + (anyPressed ? 0.95 : Math.sin(this.elapsed * 2.5) * 0.18);
     this.halogenLight.intensity += (tgtHalogen - this.halogenLight.intensity) * Math.min(1, safeDt * 10);
   }
 
