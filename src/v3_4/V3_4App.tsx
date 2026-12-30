@@ -788,7 +788,7 @@ export const V3_4App: React.FC = () => {
       30,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.5,
-      160
+      420
     );
     applyFixedWorldCameraFraming(camera, container.clientWidth, container.clientHeight);
 
