@@ -61,7 +61,7 @@ export function HeroNameSequence({
       } else {
         setStepIdx(frame);
       }
-    }, 185);
+    }, 125);
 
     return () => {
       cancelled = true;
@@ -82,7 +82,7 @@ export function HeroNameSequence({
       if (cancelled) return;
       hFrame += 1;
       setStepIdx(hFrame % loopLength);
-    }, 235);
+    }, 160);
     return () => {
       cancelled = true;
       window.clearInterval(interval);

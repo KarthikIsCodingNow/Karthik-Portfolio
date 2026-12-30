@@ -34,11 +34,18 @@ export interface LoaderThemeColors {
   loaderNumberRotation?: number;
   loaderNumberColor?: string;
   loaderBgColor?: string;
+  loaderLogoUrl?: string;
   loaderLogoScale?: number;
   loaderLogoRotation?: number;
   loaderLogoColor?: string;
   loaderLogoX?: number;
   loaderLogoY?: number;
+  loaderCaptionText?: string;
+  loaderCaptionPlacement?: LoaderNumberPosition;
+  loaderCaptionFont?: LoaderNumberFont;
+  loaderCaptionSizePx?: number;
+  loaderCaptionRotation?: number;
+  loaderCaptionColor?: string;
   useHanddrawnBalls?: boolean;
   customBallSprites?: string[];
 }
@@ -86,11 +93,18 @@ export function readLoaderThemeCache(): LoaderThemeColors {
           loaderNumberRotation: parsed.loaderNumberRotation,
           loaderNumberColor: parsed.loaderNumberColor,
           loaderBgColor: parsed.loaderBgColor,
+          loaderLogoUrl: parsed.loaderLogoUrl,
           loaderLogoScale: parsed.loaderLogoScale,
           loaderLogoRotation: parsed.loaderLogoRotation,
           loaderLogoColor: parsed.loaderLogoColor,
           loaderLogoX: parsed.loaderLogoX,
           loaderLogoY: parsed.loaderLogoY,
+          loaderCaptionText: parsed.loaderCaptionText,
+          loaderCaptionPlacement: parsed.loaderCaptionPlacement,
+          loaderCaptionFont: parsed.loaderCaptionFont,
+          loaderCaptionSizePx: parsed.loaderCaptionSizePx,
+          loaderCaptionRotation: parsed.loaderCaptionRotation,
+          loaderCaptionColor: parsed.loaderCaptionColor,
           useHanddrawnBalls: parsed.useHanddrawnBalls,
           customBallSprites: parsed.customBallSprites,
         };
@@ -279,18 +293,18 @@ function rgbaFromHex(hex: string, alpha: number): string {
 export function resolveLoaderFontFamily(font?: LoaderNumberFont): string {
   switch (font) {
     case 'space-mono':
-      return "'Space Mono', 'JetBrains Mono', monospace";
+      return "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Helvetica, Arial, sans-serif";
     case 'jetbrains-mono':
-      return "'JetBrains Mono', monospace";
+      return "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Helvetica, Arial, sans-serif";
     case 'archivo-black':
-      return "'Archivo Black', 'Helvetica Neue', sans-serif";
+      return "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Helvetica, Arial, sans-serif";
     case 'instrument-serif':
-      return "'Instrument Serif', Georgia, serif";
+      return "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Helvetica, Arial, sans-serif";
     case 'plus-jakarta':
-      return "'Plus Jakarta Sans', 'Helvetica Neue', sans-serif";
+      return "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Helvetica, Arial, sans-serif";
     case 'helvetica':
     default:
-      return "'Helvetica Neue', Helvetica, Arial, sans-serif";
+      return "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif";
   }
 }
 
@@ -1119,6 +1133,14 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
   const logoRotation = palette.loaderLogoRotation ?? 0;
   const logoX = palette.loaderLogoX ?? 50;
   const logoY = palette.loaderLogoY ?? 48;
+  const logoSrc = palette.loaderLogoUrl?.trim() || '/doodles/logo-animation.png';
+  const captionText =
+    palette.loaderCaptionText === undefined ? 'all elements are hand-drawn' : palette.loaderCaptionText.trim();
+  const captionFlex = resolveLoaderFlexAlignment(palette.loaderCaptionPlacement ?? 'bottom-center');
+  const captionFontCss = resolveLoaderFontFamily(palette.loaderCaptionFont ?? 'helvetica');
+  const captionSizePx = palette.loaderCaptionSizePx ?? 13;
+  const captionRotation = palette.loaderCaptionRotation ?? 0;
+  const captionColor = palette.loaderCaptionColor?.trim() || '';
   const liquidDominantBg =
     v2Mode === 'liquid' && clampedFillPct > 48
       ? (palette.spherePalette?.[0] || palette.accent)
@@ -1242,8 +1264,8 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
                   width: '100%',
                   height: '100%',
                   backgroundColor: palette.loaderLogoColor.trim(),
-                  WebkitMaskImage: 'url(/doodles/logo-animation.png)',
-                  maskImage: 'url(/doodles/logo-animation.png)',
+                  WebkitMaskImage: `url(${logoSrc})`,
+                  maskImage: `url(${logoSrc})`,
                   WebkitMaskSize: 'contain',
                   maskSize: 'contain',
                   WebkitMaskRepeat: 'no-repeat',
@@ -1254,7 +1276,7 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
               />
             ) : (
               <img
-                src="/doodles/logo-animation.png"
+                src={logoSrc}
                 alt="Loading animation"
                 draggable={false}
                 style={{
@@ -1267,6 +1289,40 @@ export const PortfolioLoaderScreen: React.FC<PortfolioLoaderScreenProps> = ({
                 }}
               />
             )}
+          </div>
+        )}
+
+        {captionText && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 5,
+              display: 'flex',
+              alignItems: captionFlex.alignItems,
+              justifyContent: captionFlex.justifyContent,
+              padding: isAdminPreview ? '12px 18px' : 'clamp(16px, 2.8vh, 30px) clamp(20px, 4vw, 48px)',
+              pointerEvents: 'none',
+            }}
+          >
+            <span
+              style={{
+                fontFamily: captionFontCss,
+                fontSize: isAdminPreview
+                  ? `${Math.max(9, Math.round(captionSizePx * 0.72))}px`
+                  : `${captionSizePx}px`,
+                fontWeight: 500,
+                letterSpacing: '0.02em',
+                color: captionColor || v2TextInk,
+                opacity: 0.78,
+                transform: captionRotation !== 0 ? `rotate(${captionRotation}deg)` : undefined,
+                userSelect: 'none',
+                textAlign: 'center',
+                transition: 'color 220ms ease',
+              }}
+            >
+              {captionText}
+            </span>
           </div>
         )}
 

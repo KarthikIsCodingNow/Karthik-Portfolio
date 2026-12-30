@@ -15,6 +15,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   BUILTIN_SLIDE_BITMAP_ICONS,
   DEFAULT_ACHIEVEMENTS,
+  DEFAULT_ANIMATION_PRESETS,
   DEFAULT_BUILTIN_SLIDE_DOODLES,
   DEFAULT_HANDDRAWN_BALL_LOGOS,
   DEFAULT_HANDDRAWN_BALL_SPRITES,
@@ -992,11 +993,18 @@ export function CustomizerView({
                         loaderNumberRotation: draft.layout.loaderNumberRotation ?? 0,
                         loaderNumberColor: draft.layout.loaderNumberColor ?? '',
                         loaderBgColor: draft.colors.loaderBgColor ?? '',
+                        loaderLogoUrl: draft.layout.loaderLogoUrl ?? '/doodles/logo-animation.png',
                         loaderLogoScale: draft.layout.loaderLogoScale ?? 1,
                         loaderLogoRotation: draft.layout.loaderLogoRotation ?? 0,
                         loaderLogoColor: draft.layout.loaderLogoColor ?? '',
                         loaderLogoX: draft.layout.loaderLogoX ?? 50,
                         loaderLogoY: draft.layout.loaderLogoY ?? 48,
+                        loaderCaptionText: draft.layout.loaderCaptionText ?? 'all elements are hand-drawn',
+                        loaderCaptionPlacement: draft.layout.loaderCaptionPlacement ?? 'bottom-center',
+                        loaderCaptionFont: draft.layout.loaderCaptionFont ?? 'helvetica',
+                        loaderCaptionSizePx: draft.layout.loaderCaptionSizePx ?? 13,
+                        loaderCaptionRotation: draft.layout.loaderCaptionRotation ?? 0,
+                        loaderCaptionColor: draft.layout.loaderCaptionColor ?? '',
                         useHanddrawnBalls: draft.layout.useHanddrawnBalls ?? true,
                         customBallSprites: draft.assets.customBallSprites,
                       },
@@ -1182,7 +1190,7 @@ export function CustomizerView({
                         value={String(val ?? '')}
                         onChange={(e) => updateDraft(setAtPath(draft, entry.path, e.target.value))}
                       />
-                      {(entry.id === 'loaderBgColor' || entry.id === 'loaderNumberColor' || entry.id === 'loaderLogoColor') && String(val ?? '').trim() !== '' && (
+                      {(entry.id === 'loaderBgColor' || entry.id === 'loaderNumberColor' || entry.id === 'loaderLogoColor' || entry.id === 'loaderCaptionColor') && String(val ?? '').trim() !== '' && (
                         <button
                           type="button"
                           className="mono-pill-btn"
@@ -1227,11 +1235,103 @@ export function CustomizerView({
                   )}
 
                   {entry.control === 'text' && (
-                    <input
-                      className="admin-input"
-                      value={String(val ?? '')}
-                      onChange={(e) => updateDraft(setAtPath(draft, entry.path, e.target.value))}
-                    />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <input
+                        className="admin-input"
+                        value={String(val ?? '')}
+                        onChange={(e) => updateDraft(setAtPath(draft, entry.path, e.target.value))}
+                      />
+                      {entry.id === 'loaderLogoUrl' && (() => {
+                        const customAnims = draft.assets.customAnimations ?? [];
+                        const allAnims = [...DEFAULT_ANIMATION_PRESETS, ...customAnims];
+                        return (
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 8,
+                              padding: 10,
+                              borderRadius: 10,
+                              border: '1px solid var(--gray4)',
+                              background: 'var(--gray2)',
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                              <span className="mono" style={{ fontSize: '0.66rem', fontWeight: 700 }}>
+                                ANIMATION LIBRARY (USE FOR LOGO, LOADER OR SLIDES)
+                              </span>
+                              <label className="mono-pill-btn" style={{ cursor: 'pointer', fontSize: '0.66rem', padding: '4px 10px' }}>
+                                <input
+                                  type="file"
+                                  accept="image/png,image/webp,image/gif"
+                                  style={{ display: 'none' }}
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (!file) return;
+                                    try {
+                                      const fd = new FormData();
+                                      fd.set('kind', 'animation');
+                                      fd.set('file', file);
+                                      const r = await apiRequest<{ url: string }>('/api/admin/v2/site-asset', {
+                                        method: 'POST',
+                                        body: fd,
+                                      });
+                                      const item = {
+                                        id: `anim-${Date.now().toString(36)}`,
+                                        label: file.name.replace(/\.[^.]+$/, ''),
+                                        url: r.url,
+                                      };
+                                      updateDraft({
+                                        ...draft,
+                                        layout: { ...draft.layout, loaderLogoUrl: r.url },
+                                        assets: {
+                                          ...draft.assets,
+                                          customAnimations: [...customAnims, item],
+                                        },
+                                      });
+                                      onFeedback(`Uploaded & selected "${item.label}" animation.`);
+                                    } catch (err) {
+                                      onFeedback(err instanceof Error ? err.message : 'Animation upload failed', true);
+                                    }
+                                  }}
+                                />
+                                + Upload Animation
+                              </label>
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))', gap: 6 }}>
+                              {allAnims.map((anim) => {
+                                const isActive = (draft.layout.loaderLogoUrl || '/doodles/logo-animation.png') === anim.url;
+                                return (
+                                  <button
+                                    key={anim.id}
+                                    type="button"
+                                    title={anim.label}
+                                    onClick={() => updateDraft(setAtPath(draft, 'layout.loaderLogoUrl', anim.url))}
+                                    style={{
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      padding: 6,
+                                      borderRadius: 8,
+                                      border: isActive ? '2px solid #2563eb' : '1px solid var(--gray4)',
+                                      background: isActive ? '#eff6ff' : '#ffffff',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    <img src={anim.url} alt={anim.label} style={{ width: 40, height: 40, objectFit: 'contain' }} />
+                                    <span className="mono" style={{ fontSize: '0.58rem', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                      {anim.label}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
                   )}
 
                   {entry.control === 'textarea' && (
@@ -2373,7 +2473,11 @@ export function CustomizerView({
                                           background: '#ffffff',
                                         }}
                                       >
-                                        {DOODLE_ASSET_CATALOG.map((item) => {
+                                        {[
+                                          ...DOODLE_ASSET_CATALOG,
+                                          ...DEFAULT_ANIMATION_PRESETS,
+                                          ...(draft.assets.customAnimations ?? []),
+                                        ].map((item) => {
                                           const active = meta.doodleUrl === item.url;
                                           return (
                                             <button

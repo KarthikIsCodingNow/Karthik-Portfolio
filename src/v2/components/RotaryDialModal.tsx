@@ -86,11 +86,21 @@ function DialHingedCard({
     return -90 * smooth;
   });
 
+  // Lift active upright card off the platter (+52px Z) and recess neighbor cards (-16px Z)
+  // so 3D depth sorting never lets adjacent cards slice through Validation / Read more buttons.
+  const cardLiftZ = useTransform(dialRotation, (rot) => {
+    const dist = Math.abs(shortestAngularDelta(baseAngle, rot));
+    if (dist >= activeZoneDeg) return -16;
+    const t = 1 - dist / activeZoneDeg;
+    const smooth = t * t * (3 - 2 * t);
+    return -16 + smooth * 68;
+  });
+
   const opacity = useTransform(dialRotation, (rot) => {
     const dist = Math.abs(shortestAngularDelta(baseAngle, rot));
     if (dist <= activeZoneDeg * 0.55) return 1;
-    if (dist >= 135) return 0.45;
-    return 0.55 + 0.45 * Math.max(0, 1 - dist / 135);
+    if (dist >= 108) return 0;
+    return 0.52 + 0.48 * Math.max(0, 1 - dist / 108);
   });
 
   const zIndex = useTransform(dialRotation, (rot) => {
@@ -111,6 +121,7 @@ function DialHingedCard({
         className={`rotary-hinged-card ${isActive ? 'active' : 'cue-card'}`}
         style={{
           rotateX: hingeRotateX,
+          z: cardLiftZ,
           opacity,
           zIndex,
         }}

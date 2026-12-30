@@ -355,6 +355,22 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
   max-width: 90%;
 }
 
+.folio-hero-subrole {
+  position: absolute;
+  z-index: 8;
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2.25vw, 1.95rem);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+  opacity: 0.78;
+  pointer-events: none;
+  user-select: none;
+  white-space: pre-wrap;
+  max-width: min(420px, 55vw);
+}
+
 .folio-hero-name-inline {
   position: relative;
   display: inline-block;
@@ -643,6 +659,67 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
   pointer-events: none;
 }
 
+.folio-manifesto-quote-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(8px, 1.3vw, 18px);
+  max-width: min(820px, 64vw);
+  pointer-events: none;
+  user-select: none;
+}
+
+.folio-manifesto-quote-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: clamp(8px, 1vw, 14px);
+  max-width: 100%;
+}
+
+.folio-manifesto-quote-prefix {
+  height: clamp(44px, 5.4vw, 76px);
+  width: auto;
+  max-width: 55%;
+  object-fit: contain;
+  display: block;
+}
+
+.folio-manifesto-quote-work {
+  height: clamp(48px, 5.9vw, 84px);
+  width: auto;
+  max-width: 44%;
+  object-fit: contain;
+  display: block;
+}
+
+@keyframes manifestoBeautifulTwinkle {
+  0%,
+  100% {
+    opacity: 0.92;
+    filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.36));
+  }
+}
+
+.folio-manifesto-beautiful-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  animation: manifestoBeautifulTwinkle 2.6s ease-in-out infinite;
+}
+
+.folio-manifesto-quote-beautiful {
+  height: clamp(46px, 5.6vw, 80px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+}
+
 .folio-manifesto-copy {
   margin: 0;
   font-family: var(--font-display);
@@ -662,16 +739,18 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  justify-content: flex-end;
-  gap: 14px;
+  justify-content: flex-start;
+  gap: 12px;
   margin-left: auto;
+  margin-top: -12px;
+  padding-bottom: 10px;
   flex-shrink: 0;
-  align-self: flex-end;
+  align-self: flex-start;
 }
 
 .folio-manifesto-logo-dock {
-  width: 96px;
-  height: 96px;
+  width: 126px;
+  height: 126px;
   flex-shrink: 0;
   pointer-events: none;
 }
@@ -2251,6 +2330,15 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
     max-width: 100%;
     max-height: 128px;
   }
+  .folio-manifesto-quote-lines {
+    max-width: 100%;
+    gap: 8px;
+  }
+  .folio-manifesto-quote-prefix,
+  .folio-manifesto-quote-work,
+  .folio-manifesto-quote-beautiful {
+    height: clamp(26px, 7.2vw, 38px);
+  }
   .folio-manifesto-copy {
     font-size: clamp(19px, 5vw, 24px);
     max-width: 100%;
@@ -2262,11 +2350,13 @@ html.portfolio-v2:has(main[data-sheet='index'])::-webkit-scrollbar {
     justify-content: space-between;
     width: 100%;
     margin-left: 0;
+    margin-top: 0;
+    padding-bottom: 0;
     gap: 12px;
   }
   .folio-manifesto-logo-dock {
-    width: 64px;
-    height: 64px;
+    width: 78px;
+    height: 78px;
   }
   .folio-manifesto-signature {
     height: 32px;
@@ -2981,15 +3071,19 @@ html.has-viscous-cursor * {
   top: 20px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(520px, calc(100vw - 32px));
+  width: min(440px, calc(100vw - 240px));
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 12px;
   z-index: 9510;
 }
 
 .bossfight-exit-btn {
+  position: fixed;
+  top: 20px;
+  left: 22px;
+  z-index: 9520;
   flex-shrink: 0;
   padding: 6px 12px;
   border: 2px solid rgba(244, 244, 245, 0.45);
@@ -3224,9 +3318,9 @@ html.has-viscous-cursor * {
 .skills-disc-stage {
   position: relative;
   display: grid;
-  grid-template-columns: 248px 1fr;
+  grid-template-columns: 274px 1fr;
   align-items: center;
-  gap: 24px;
+  gap: 38px;
   min-height: clamp(320px, 54vh, 430px);
   padding: 18px 20px 18px 0;
   border-radius: 16px;
@@ -3237,7 +3331,7 @@ html.has-viscous-cursor * {
 
 .skills-disc-left-anchor {
   position: relative;
-  width: 244px;
+  width: 266px;
   height: 340px;
   display: flex;
   align-items: center;
@@ -3264,7 +3358,9 @@ html.has-viscous-cursor * {
   width: 148px;
   appearance: none;
   border: none;
-  background: transparent;
+  background: color-mix(in srgb, var(--color-surface) 74%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   padding: 6px 12px;
   border-radius: 999px;
   text-align: right;
@@ -3273,11 +3369,11 @@ html.has-viscous-cursor * {
   font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--color-ink-muted);
-  opacity: 0.56;
+  opacity: 0.62;
   white-space: nowrap;
   cursor: pointer;
   transform-origin: -74px center;
-  transition: color 200ms ease, opacity 200ms ease, background-color 200ms ease, font-weight 200ms ease;
+  transition: color 200ms ease, opacity 200ms ease, background-color 200ms ease, font-weight 200ms ease, box-shadow 200ms ease;
 }
 
 .skills-disc-etched-label:hover {

@@ -85,7 +85,7 @@ export const ResumeSheetPreview: React.FC<ResumeSheetPreviewProps> = ({
       className="vm-latex-preview-sheet"
       aria-label="A4 resume preview sheet"
       style={{
-        fontFamily: "'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+        fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif",
         fontSize: '11.2px',
         lineHeight: 1.5,
         color: '#1f2937',

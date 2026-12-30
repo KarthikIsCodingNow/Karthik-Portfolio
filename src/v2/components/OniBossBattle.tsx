@@ -1,7 +1,12 @@
 import { motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { hammerRuntime } from '../lib/ballCursorBridge';
-import { buildProceduralFallbackSprite, loadProcessedBossSprite, type ProcessedSprite } from '../lib/bossSprites';
+import {
+  buildProceduralFallbackSprite,
+  getCachedBossSprite,
+  loadProcessedBossSprite,
+  type ProcessedSprite,
+} from '../lib/bossSprites';
 import { playImpactHit, playSuccessChime } from '../../utils/soundHaptics';
 
 interface OniBossBattleProps {
@@ -157,14 +162,14 @@ export function OniBossBattle({
     let alive = true;
     if (!spritesRef.current) {
       spritesRef.current = {
-        default: buildProceduralFallbackSprite(SPRITE_URLS.default),
-        shooting: buildProceduralFallbackSprite(SPRITE_URLS.shooting),
-        damaged: buildProceduralFallbackSprite(SPRITE_URLS.damaged),
-        death: buildProceduralFallbackSprite(SPRITE_URLS.death),
-        orb: buildProceduralFallbackSprite(SPRITE_URLS.orb),
-        orbDeflected: buildProceduralFallbackSprite(SPRITE_URLS.orbDeflected),
-        heartFull: buildProceduralFallbackSprite(SPRITE_URLS.heartFull),
-        heartEmpty: buildProceduralFallbackSprite(SPRITE_URLS.heartEmpty),
+        default: getCachedBossSprite(SPRITE_URLS.default) ?? buildProceduralFallbackSprite(SPRITE_URLS.default),
+        shooting: getCachedBossSprite(SPRITE_URLS.shooting) ?? buildProceduralFallbackSprite(SPRITE_URLS.shooting),
+        damaged: getCachedBossSprite(SPRITE_URLS.damaged) ?? buildProceduralFallbackSprite(SPRITE_URLS.damaged),
+        death: getCachedBossSprite(SPRITE_URLS.death) ?? buildProceduralFallbackSprite(SPRITE_URLS.death),
+        orb: getCachedBossSprite(SPRITE_URLS.orb) ?? buildProceduralFallbackSprite(SPRITE_URLS.orb),
+        orbDeflected: getCachedBossSprite(SPRITE_URLS.orbDeflected) ?? buildProceduralFallbackSprite(SPRITE_URLS.orbDeflected),
+        heartFull: getCachedBossSprite(SPRITE_URLS.heartFull) ?? buildProceduralFallbackSprite(SPRITE_URLS.heartFull),
+        heartEmpty: getCachedBossSprite(SPRITE_URLS.heartEmpty) ?? buildProceduralFallbackSprite(SPRITE_URLS.heartEmpty),
       };
     }
     Promise.all([
@@ -600,7 +605,8 @@ export function OniBossBattle({
       // Draw Oni Sprite (hidden during celebration once evaporated)
       if (pack && g.phase !== 'celebration') {
         const sp = pack[g.bossSprite];
-        const targetH = Math.min(220, height * 0.31);
+        // All 4 Oni sprites are normalized to uniform 640x640 ear-to-ear canvases
+        const targetH = Math.min(310, height * 0.43);
         const drawW = Math.round((sp.width / sp.height) * targetH);
         const drawH = Math.round(targetH);
 
@@ -736,28 +742,30 @@ export function OniBossBattle({
         }}
       />
 
-      {/* Minimal 16-bit Boss HP HUD + Exit Fail-Safe */}
+      {/* Exit Fail-Safe fixed top-left, separated from center HP HUD */}
       {phase !== 'celebration' && (
+        <button
+          type="button"
+          className="bossfight-exit-btn"
+          onClick={() => onExitRef.current()}
+          aria-label="Exit boss battle"
+        >
+          EXIT · ESC
+        </button>
+      )}
+
+      {/* Minimal 16-bit Boss HP HUD */}
+      {phase !== 'celebration' && (phase === 'anger' || phase === 'battle') && (
         <div className="bossfight-top-hud">
-          {(phase === 'anger' || phase === 'battle') && (
-            <div className="bossfight-hp-wrap">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="bossfight-hud-label">ONI</span>
-                <span className="bossfight-hud-label">{bossHp}</span>
-              </div>
-              <div className="bossfight-pixel-hp-frame">
-                <div className="bossfight-pixel-hp-fill" style={{ width: `${bossHp}%` }} />
-              </div>
+          <div className="bossfight-hp-wrap">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="bossfight-hud-label">ONI</span>
+              <span className="bossfight-hud-label">{bossHp}</span>
             </div>
-          )}
-          <button
-            type="button"
-            className="bossfight-exit-btn"
-            onClick={() => onExitRef.current()}
-            aria-label="Exit boss battle"
-          >
-            EXIT · ESC
-          </button>
+            <div className="bossfight-pixel-hp-frame">
+              <div className="bossfight-pixel-hp-fill" style={{ width: `${bossHp}%` }} />
+            </div>
+          </div>
         </div>
       )}
 

@@ -7,30 +7,36 @@ import {
 
 export { CUSTOMIZER_CATALOG, DEFAULT_SITE_CUSTOMIZATION, THEME_PRESETS };
 
+const UNIFIED_SF_STACK =
+  "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif";
+
 export function getV2CustomizationCssVars(config: SiteCustomizationConfig): Record<string, string> {
   const { colors, typography } = config;
   const displayMap: Record<string, string> = {
-    'plus-jakarta': "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-    inter: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+    'sf-pro': UNIFIED_SF_STACK,
+    'plus-jakarta': UNIFIED_SF_STACK,
+    inter: UNIFIED_SF_STACK,
     'instrument-serif': "'Instrument Serif', Georgia, serif",
     'cormorant-garamond': "'Cormorant Garamond', Georgia, serif",
     'archivo-black': "'Archivo Black', Impact, sans-serif",
-    'space-mono': "'Space Mono', ui-monospace, monospace",
-    'jetbrains-mono': "'JetBrains Mono', Menlo, monospace",
+    'space-mono': UNIFIED_SF_STACK,
+    'jetbrains-mono': UNIFIED_SF_STACK,
   };
   const monoMap: Record<string, string> = {
-    'jetbrains-mono': "'JetBrains Mono', Menlo, monospace",
-    'space-mono': "'Space Mono', ui-monospace, monospace",
-    'ibm-plex-mono': "'IBM Plex Mono', ui-monospace, monospace",
+    'sf-pro': UNIFIED_SF_STACK,
+    'jetbrains-mono': UNIFIED_SF_STACK,
+    'space-mono': UNIFIED_SF_STACK,
+    'ibm-plex-mono': UNIFIED_SF_STACK,
   };
 
-  const displayFont = displayMap[typography.displayFont] ?? displayMap['plus-jakarta'];
-  const monoFont = monoMap[typography.monoFont] ?? monoMap['jetbrains-mono'];
+  const displayFont = displayMap[typography.displayFont] ?? UNIFIED_SF_STACK;
+  const monoFont = monoMap[typography.monoFont] ?? UNIFIED_SF_STACK;
   const bossMap: Record<string, string> = {
+    'sf-pro': UNIFIED_SF_STACK,
     'site-display': displayFont,
     'site-mono': monoFont,
-    'instrument-serif': "'Instrument Serif', Georgia, serif",
-    'space-mono': "'Space Mono', ui-monospace, monospace",
+    'instrument-serif': displayFont,
+    'space-mono': displayFont,
   };
 
   return {
@@ -46,18 +52,16 @@ export function getV2CustomizationCssVars(config: SiteCustomizationConfig): Reco
     '--font-display': displayFont,
     '--font-body': displayFont,
     '--font-mono': monoFont,
-    '--font-boss': bossMap[typography.bossFont ?? 'site-display'] ?? displayFont,
+    '--font-boss': bossMap[typography.bossFont ?? 'sf-pro'] ?? displayFont,
     '--bio-font-size': `${typography.heroScaleRem}rem`,
     '--subpage-gutter': `${typography.gridGutterPx}px`,
-    '--site-wallpaper-opacity': String(config.layout.wallpaperOpacity ?? 0.48),
   };
 }
 
 export function applyCustomizationTokens(config: SiteCustomizationConfig): void {
   const root = document.documentElement;
   const vars = getV2CustomizationCssVars(config);
-  for (const [prop, val] of Object.entries(vars)) {
-    root.style.setProperty(prop, val);
+  for (const [k, v] of Object.entries(vars)) {
+    root.style.setProperty(k, v);
   }
-  window.dispatchEvent(new CustomEvent('portfolio:customization-updated', { detail: config }));
 }

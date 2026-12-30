@@ -32,6 +32,7 @@ export type ThemePresetId =
 export type WeatherModeId = 'fall' | 'snow' | 'rain' | 'cherry-blossom' | 'fireflies';
 
 export type DisplayFontId =
+  | 'sf-pro'
   | 'plus-jakarta'
   | 'instrument-serif'
   | 'inter'
@@ -39,8 +40,8 @@ export type DisplayFontId =
   | 'archivo-black'
   | 'space-mono'
   | 'jetbrains-mono';
-export type MonoFontId = 'jetbrains-mono' | 'space-mono' | 'ibm-plex-mono';
-export type BossFontId = 'site-display' | 'site-mono' | 'instrument-serif' | 'space-mono';
+export type MonoFontId = 'sf-pro' | 'jetbrains-mono' | 'space-mono' | 'ibm-plex-mono';
+export type BossFontId = 'sf-pro' | 'site-display' | 'site-mono' | 'instrument-serif' | 'space-mono';
 export type TubLogoFontId =
   | 'sf-rounded'
   | 'plus-jakarta'
@@ -93,7 +94,20 @@ export interface AchievementItem {
 export const DEFAULT_HERO_NAME_DRAWINGS: string[] = [
   '/doodles/name-neat.png',
   '/doodles/name-bold.png',
+  '/doodles/name-3.png',
+  '/doodles/name-4.png',
+  '/doodles/name-5.png',
+  '/doodles/name-6.png',
+  '/doodles/name-7.png',
+  '/doodles/name-8.png',
   '/doodles/signature.png',
+];
+
+export const DEFAULT_ANIMATION_PRESETS: Array<{ id: string; label: string; url: string }> = [
+  { id: 'logo-2-0', label: 'GK Smooth 2.0 (90fps Loop)', url: '/doodles/logo-smooth-2.0.png' },
+  { id: 'logo-anim', label: 'GK Current Logo Anim', url: '/doodles/logo-animation.png' },
+  { id: 'quote-work', label: 'Manifesto "work." Kinetic', url: '/doodles/quote-work.png' },
+  { id: 'quote-beautiful', label: 'Manifesto "beautiful" Twinkle', url: '/doodles/quote-beautiful.png' },
 ];
 
 export const DEFAULT_HANDDRAWN_BALL_SPRITES: string[] = [
@@ -212,11 +226,20 @@ export const DOODLE_ASSET_CATALOG: readonly DoodleCatalogItem[] = [
   { id: 'last-slide-quote', label: 'Work / Beautiful Quote', url: '/doodles/last-slide-quote.png', category: 'slides' },
   { id: 'beautiful', label: 'Beautiful Script', url: '/doodles/beautiful.png', category: 'slides' },
   { id: 'logo-box', label: 'GK. Framed Box', url: '/doodles/logo-box.png', category: 'identity' },
-  { id: 'logo-animation', label: 'GK Animated Logo', url: '/doodles/logo-animation.png', category: 'identity' },
+  { id: 'logo-animation', label: 'GK Animated Logo (2.0)', url: '/doodles/logo-animation.png', category: 'identity' },
+  { id: 'logo-smooth-2', label: 'GK Smooth 2.0 Anim', url: '/doodles/logo-smooth-2.0.png', category: 'identity' },
   { id: 'me', label: 'me (Red Script)', url: '/doodles/me.png', category: 'identity' },
   { id: 'arrow', label: 'Arrow (Red Curved)', url: '/doodles/arrow.png', category: 'identity' },
   { id: 'name-neat', label: 'Name (Neat)', url: '/doodles/name-neat.png', category: 'identity' },
   { id: 'name-bold', label: 'Name (Bold)', url: '/doodles/name-bold.png', category: 'identity' },
+  { id: 'name-3', label: 'Name (Calligraphy)', url: '/doodles/name-3.png', category: 'identity' },
+  { id: 'name-4', label: 'Name (Geometric Caps)', url: '/doodles/name-4.png', category: 'identity' },
+  { id: 'name-5', label: 'Name (Flow Cursive)', url: '/doodles/name-5.png', category: 'identity' },
+  { id: 'name-6', label: 'Name (Clean Caps)', url: '/doodles/name-6.png', category: 'identity' },
+  { id: 'name-7', label: 'Name (Connected)', url: '/doodles/name-7.png', category: 'identity' },
+  { id: 'name-8', label: 'Name (Grey Brush)', url: '/doodles/name-8.png', category: 'identity' },
+  { id: 'quote-work', label: 'Work Kinetic APNG', url: '/doodles/quote-work.png', category: 'slides' },
+  { id: 'quote-beautiful', label: 'Beautiful Twinkle APNG', url: '/doodles/quote-beautiful.png', category: 'slides' },
   { id: 'signature', label: 'Signature Script', url: '/doodles/signature.png', category: 'identity' },
   { id: 'name-signature', label: 'Name + Signature Stack', url: '/doodles/name-signature.png', category: 'identity' },
   { id: 'github', label: 'GitHub Kitty', url: '/doodles/github.png', category: 'contact' },
@@ -539,11 +562,23 @@ export interface SiteCustomizationConfig {
     loaderNumberSizePx?: number;
     loaderNumberRotation?: number;
     loaderNumberColor?: string;
+    loaderLogoUrl?: string;
     loaderLogoScale?: number;
     loaderLogoRotation?: number;
     loaderLogoColor?: string;
     loaderLogoX?: number;
     loaderLogoY?: number;
+    loaderCaptionText?: string;
+    loaderCaptionPlacement?: LoaderNumberPosition;
+    loaderCaptionFont?: LoaderNumberFont;
+    loaderCaptionSizePx?: number;
+    loaderCaptionRotation?: number;
+    loaderCaptionColor?: string;
+    heroSubText?: string;
+    heroSubX?: number;
+    heroSubY?: number;
+    heroSubScale?: number;
+    heroSubAlign?: 'left' | 'center' | 'right';
     useHanddrawnTheme?: boolean;
     soundButtonStyle?: 'circled' | 'icon' | 'minimal';
     soundButtonScale?: number;
@@ -605,6 +640,7 @@ export interface SiteCustomizationConfig {
     skillLogos: string[];
     bakedSkillLogos?: Record<string, string>;
     heroNameDrawings?: string[];
+    customAnimations?: Array<{ id: string; label: string; url: string }>;
     customBallSprites?: string[];
     experienceImageUrl?: string;
     srmLogoUrl?: string;
@@ -1089,9 +1125,9 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
   themePreset: 'studio-gallery',
   colors: { ...THEME_PRESETS['studio-gallery'].colors, loaderBgColor: '' },
   typography: {
-    displayFont: 'plus-jakarta',
-    monoFont: 'jetbrains-mono',
-    bossFont: 'site-display',
+    displayFont: 'sf-pro',
+    monoFont: 'sf-pro',
+    bossFont: 'sf-pro',
     tubLogoFont: 'sf-rounded',
     heroScaleRem: 5.3,
     gridGutterPx: 32,
@@ -1188,11 +1224,23 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     loaderNumberSizePx: 216,
     loaderNumberRotation: 0,
     loaderNumberColor: '',
+    loaderLogoUrl: '/doodles/logo-animation.png',
     loaderLogoScale: 1,
     loaderLogoRotation: 0,
     loaderLogoColor: '',
     loaderLogoX: 50,
     loaderLogoY: 48,
+    loaderCaptionText: 'all elements are hand-drawn',
+    loaderCaptionPlacement: 'bottom-center',
+    loaderCaptionFont: 'helvetica',
+    loaderCaptionSizePx: 16,
+    loaderCaptionRotation: 0,
+    loaderCaptionColor: '',
+    heroSubText: 'CS Undergrad',
+    heroSubX: 4.8,
+    heroSubY: 36,
+    heroSubScale: 1,
+    heroSubAlign: 'left',
     useHanddrawnTheme: true,
     soundButtonStyle: 'circled',
     soundButtonScale: 1,
@@ -1216,10 +1264,10 @@ export const DEFAULT_SITE_CUSTOMIZATION: SiteCustomizationConfig = {
     portraitOutline: 'thin',
     portraitOutlineColor: '',
     objectListMode: 'flat-circle',
-    dialRadiusProjects: 270,
-    dialRadiusCredentials: 310,
+    dialRadiusProjects: 290,
+    dialRadiusCredentials: 340,
     dialRadiusAcademics: 220,
-    dialCardForwardZ: 150,
+    dialCardForwardZ: 155,
     heroTextAlign: 'left',
     scrollAnimationMode: 'normal',
     v3SkinOverlay: { hat: true, jacket: true, sleeves: true, pants: true },
@@ -1543,6 +1591,7 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     control: 'select',
     previewKind: 'font-display',
     options: [
+      { value: 'sf-pro', label: 'San Francisco / Helvetica Neue (Unified)' },
       { value: 'plus-jakarta', label: 'Plus Jakarta Sans (Modern Neo-Grotesque)' },
       { value: 'inter', label: 'Inter (Clean Swiss UI)' },
       { value: 'instrument-serif', label: 'Instrument Serif (Editorial Condensed)' },
@@ -1562,6 +1611,7 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     control: 'select',
     previewKind: 'font-mono',
     options: [
+      { value: 'sf-pro', label: 'San Francisco / Helvetica Neue (Unified)' },
       { value: 'jetbrains-mono', label: 'JetBrains Mono' },
       { value: 'space-mono', label: 'Space Mono (Retro Geometric)' },
       { value: 'ibm-plex-mono', label: 'IBM Plex Mono (Precision Engineering)' },
@@ -1831,6 +1881,97 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     control: 'color',
     previewKind: 'color-ink',
     keywords: ['loader', 'logo', 'color', 'tint', 'animation'],
+  },
+  {
+    id: 'loaderLogoUrl',
+    category: 'layout',
+    label: 'Logo / Loading Animation Asset',
+    description: 'Select a preset or uploaded APNG / animated PNG / GIF / WebP for the floating GK logo and loading centerpiece.',
+    path: 'layout.loaderLogoUrl',
+    control: 'text',
+    previewKind: 'tub-3d',
+    keywords: ['loader', 'logo animation', 'animation', 'apng', 'upload', 'gif', 'smooth 2.0'],
+  },
+  {
+    id: 'loaderCaptionText',
+    category: 'copy',
+    label: 'Loading Screen Dialogue ("all elements are hand-drawn")',
+    description: 'Editable small caption displayed on the initial loading screen (clear to hide).',
+    path: 'layout.loaderCaptionText',
+    control: 'text',
+    previewKind: 'text',
+    keywords: ['all elements are hand-drawn', 'loader caption', 'dialogue', 'loading text', 'subtitle'],
+  },
+  {
+    id: 'loaderCaptionPlacement',
+    category: 'layout',
+    label: 'Loading Dialogue Position',
+    description: 'Where the loading dialogue appears on screen (default Bottom Center).',
+    path: 'layout.loaderCaptionPlacement',
+    control: 'select',
+    previewKind: 'spheres',
+    options: [
+      { value: 'bottom-center', label: 'Lower Middle (Bottom Center)' },
+      { value: 'bottom-left', label: 'Bottom Left' },
+      { value: 'bottom-right', label: 'Bottom Right' },
+      { value: 'top-left', label: 'Top Left' },
+      { value: 'top-right', label: 'Top Right' },
+      { value: 'center', label: 'Center' },
+    ],
+    keywords: ['loader caption', 'position', 'placement', 'dialogue', 'loading text'],
+  },
+  {
+    id: 'loaderCaptionFont',
+    category: 'typography',
+    label: 'Loading Dialogue Font',
+    description: 'Typography family used by the loading screen dialogue.',
+    path: 'layout.loaderCaptionFont',
+    control: 'select',
+    previewKind: 'font-scale',
+    options: [
+      { value: 'helvetica', label: 'San Francisco / Helvetica' },
+      { value: 'plus-jakarta', label: 'San Francisco / UI Clean' },
+      { value: 'space-mono', label: 'SF / Monospace Style' },
+    ],
+    keywords: ['loader caption', 'font', 'dialogue', 'typography'],
+  },
+  {
+    id: 'loaderCaptionSizePx',
+    category: 'layout',
+    label: 'Loading Dialogue Size (px)',
+    description: 'Font size of the loading screen dialogue.',
+    path: 'layout.loaderCaptionSizePx',
+    control: 'range',
+    previewKind: 'font-scale',
+    min: 9,
+    max: 36,
+    step: 1,
+    unit: 'px',
+    keywords: ['loader caption', 'size', 'font size', 'dialogue'],
+  },
+  {
+    id: 'loaderCaptionRotation',
+    category: 'layout',
+    label: 'Loading Dialogue Rotation (deg)',
+    description: 'Tilt angle of the loading screen dialogue.',
+    path: 'layout.loaderCaptionRotation',
+    control: 'range',
+    previewKind: 'font-scale',
+    min: -45,
+    max: 45,
+    step: 1,
+    unit: '°',
+    keywords: ['loader caption', 'rotation', 'angle', 'dialogue'],
+  },
+  {
+    id: 'loaderCaptionColor',
+    category: 'colors',
+    label: 'Loading Dialogue Color (Blank = Auto)',
+    description: 'Optional color override for the loading screen dialogue.',
+    path: 'layout.loaderCaptionColor',
+    control: 'color',
+    previewKind: 'color-ink',
+    keywords: ['loader caption', 'color', 'dialogue', 'tint'],
   },
   {
     id: 'useHanddrawnTheme',
@@ -2250,6 +2391,73 @@ export const CUSTOMIZER_CATALOG: CustomizerCatalogEntry[] = [
     control: 'textarea',
     previewKind: 'text',
     keywords: ['hero text', 'bio text', 'initial slide', 'edit hero', 'lines', 'headline', 'intro copy', 'bio lines'],
+  },
+  {
+    id: 'heroSubText',
+    category: 'copy',
+    label: 'Hero Slide Sub-Role ("CS Undergrad")',
+    description: 'Independent text below your name so hover name animations never wobble it.',
+    path: 'layout.heroSubText',
+    control: 'text',
+    previewKind: 'text',
+    keywords: ['cs undergrad', 'hero sub', 'subtitle', 'subrole', 'slide 1', 'headline'],
+  },
+  {
+    id: 'heroSubX',
+    category: 'layout',
+    label: 'Hero Sub-Role Left Margin (%)',
+    description: 'Horizontal offset inside Slide 1 for "CS Undergrad" (default 4.8% left-aligned).',
+    path: 'layout.heroSubX',
+    control: 'range',
+    previewKind: 'font-scale',
+    min: 2,
+    max: 75,
+    step: 0.4,
+    unit: '%',
+    keywords: ['cs undergrad', 'x', 'left', 'margin', 'position', 'hero sub'],
+  },
+  {
+    id: 'heroSubY',
+    category: 'layout',
+    label: 'Hero Sub-Role Top Position (%)',
+    description: 'Vertical offset inside Slide 1 for "CS Undergrad" (default 36%).',
+    path: 'layout.heroSubY',
+    control: 'range',
+    previewKind: 'font-scale',
+    min: 10,
+    max: 82,
+    step: 0.5,
+    unit: '%',
+    keywords: ['cs undergrad', 'y', 'top', 'position', 'hero sub'],
+  },
+  {
+    id: 'heroSubScale',
+    category: 'layout',
+    label: 'Hero Sub-Role Scale',
+    description: 'Scale multiplier for "CS Undergrad" on Slide 1.',
+    path: 'layout.heroSubScale',
+    control: 'range',
+    previewKind: 'font-scale',
+    min: 0.5,
+    max: 2,
+    step: 0.05,
+    unit: 'x',
+    keywords: ['cs undergrad', 'scale', 'size', 'hero sub'],
+  },
+  {
+    id: 'heroSubAlign',
+    category: 'layout',
+    label: 'Hero Sub-Role Alignment',
+    description: 'Text alignment of "CS Undergrad" on Slide 1.',
+    path: 'layout.heroSubAlign',
+    control: 'select',
+    previewKind: 'text',
+    options: [
+      { value: 'left', label: 'Left Aligned' },
+      { value: 'center', label: 'Center' },
+      { value: 'right', label: 'Right Aligned' },
+    ],
+    keywords: ['cs undergrad', 'align', 'left', 'hero sub'],
   },
   {
     id: 'practiceEyebrow',

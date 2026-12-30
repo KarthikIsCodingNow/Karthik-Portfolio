@@ -2026,7 +2026,8 @@ export function buildAdminRouter(db: DbClient, config: AppConfig) {
         kind === 'slideDoodle' ||
         kind === 'heroNameDrawing' ||
         kind === 'achievementMedia' ||
-        kind === 'customBallSprite'
+        kind === 'customBallSprite' ||
+        kind === 'animation'
       ) {
         if (!req.file) {
           res.status(400).json({ error: 'File upload is required.' });

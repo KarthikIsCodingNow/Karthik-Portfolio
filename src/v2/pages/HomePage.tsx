@@ -29,6 +29,7 @@ import { BackgroundSpheresCanvas } from '../components/BackgroundSpheresCanvas';
 import { LinkedInBrandIcon } from '../components/BrandIcons';
 import { HammerCursorOverlay } from '../components/HammerCursorOverlay';
 import { HeroNameSequence } from '../../components/HeroNameSequence';
+import { preloadBossSprites } from '../lib/bossSprites';
 import { Minimap } from '../components/Minimap';
 import { OniBossBattle } from '../components/OniBossBattle';
 import { PixelBitmapIcon } from '../components/PixelBitmapIcon';
@@ -1145,6 +1146,9 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
         detail: hammerActive || bossFightOpen || bossBlackout,
       })
     );
+    if (hammerActive) {
+      preloadBossSprites();
+    }
   }, [hammerActive, bossFightOpen, bossBlackout]);
 
   useEffect(() => {
@@ -1774,11 +1778,18 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
       loaderNumberRotation: customization.layout.loaderNumberRotation ?? 0,
       loaderNumberColor: customization.layout.loaderNumberColor ?? '',
       loaderBgColor: customization.colors.loaderBgColor ?? '',
+      loaderLogoUrl: customization.layout.loaderLogoUrl ?? '/doodles/logo-animation.png',
       loaderLogoScale: customization.layout.loaderLogoScale ?? 1,
       loaderLogoRotation: customization.layout.loaderLogoRotation ?? 0,
       loaderLogoColor: customization.layout.loaderLogoColor ?? '',
       loaderLogoX: customization.layout.loaderLogoX ?? 50,
       loaderLogoY: customization.layout.loaderLogoY ?? 48,
+      loaderCaptionText: customization.layout.loaderCaptionText ?? 'all elements are hand-drawn',
+      loaderCaptionPlacement: customization.layout.loaderCaptionPlacement ?? 'bottom-center',
+      loaderCaptionFont: customization.layout.loaderCaptionFont ?? 'helvetica',
+      loaderCaptionSizePx: customization.layout.loaderCaptionSizePx ?? 13,
+      loaderCaptionRotation: customization.layout.loaderCaptionRotation ?? 0,
+      loaderCaptionColor: customization.layout.loaderCaptionColor ?? '',
       useHanddrawnBalls: customization.layout.useHanddrawnBalls ?? true,
       customBallSprites: customization.assets.customBallSprites,
     };
@@ -2112,7 +2123,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                     className="folio-bio-lines"
                     style={{ textAlign: customization.layout.heroTextAlign ?? 'left' }}
                   >
-                    {effectiveBioLines.map((line, i) => (
+                    {effectiveBioLines.slice(0, customization.layout.heroSubText !== undefined ? 1 : effectiveBioLines.length > 2 ? effectiveBioLines.length : 1).map((line, i) => (
                       <ClipReveal
                         key={line}
                         delay={i * 0.08}
@@ -2134,6 +2145,35 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                   </h1>
                 )}
               </div>
+
+              {!meta?.hideTitle &&
+                (() => {
+                  const subText =
+                    customization.layout.heroSubText !== undefined
+                      ? customization.layout.heroSubText.trim()
+                      : effectiveBioLines.length <= 2
+                        ? effectiveBioLines[1] || 'CS Undergrad'
+                        : '';
+                  if (!subText) return null;
+                  const subX = customization.layout.heroSubX ?? 4.8;
+                  const subY = customization.layout.heroSubY ?? 36;
+                  const subScale = customization.layout.heroSubScale ?? 1;
+                  const subAlign = customization.layout.heroSubAlign ?? 'left';
+                  return (
+                    <div
+                      className="folio-hero-subrole"
+                      style={{
+                        left: `${subX}%`,
+                        top: `${subY}%`,
+                        textAlign: subAlign,
+                        transform: subScale !== 1 ? `scale(${subScale})` : undefined,
+                        transformOrigin: `${subAlign} top`,
+                      }}
+                    >
+                      {subText}
+                    </div>
+                  );
+                })()}
 
               {!isBannerEmbedded &&
                 !isCompactMobile &&
@@ -2717,17 +2757,59 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                     </div>
                   )}
                   {!meta?.hideDescription && usingHanddrawnCenterpiece && !isDoodleEditable && (
-                    <img
-                      src={meta?.doodleUrl || '/doodles/last-slide-quote.png'}
-                      alt="First make it work, then make it beautiful"
-                      draggable={false}
-                      className="folio-manifesto-quote-doodle"
-                      style={
-                        isHexDark(meta?.bgColor?.trim() || customization.colors.accentColor)
-                          ? { filter: 'invert(1) contrast(1.08)' }
-                          : undefined
-                      }
-                    />
+                    !meta?.doodleUrl || meta.doodleUrl === '/doodles/last-slide-quote.png' ? (
+                      <div
+                        className="folio-manifesto-quote-lines"
+                        style={
+                          isHexDark(meta?.bgColor?.trim() || customization.colors.accentColor)
+                            ? { filter: 'invert(1) contrast(1.08)' }
+                            : undefined
+                        }
+                      >
+                        <div className="folio-manifesto-quote-line">
+                          <img
+                            src="/doodles/quote-first-make-it.png"
+                            alt="First make it"
+                            draggable={false}
+                            className="folio-manifesto-quote-prefix"
+                          />
+                          <img
+                            src="/doodles/quote-work.png"
+                            alt="work,"
+                            draggable={false}
+                            className="folio-manifesto-quote-work"
+                          />
+                        </div>
+                        <div className="folio-manifesto-quote-line">
+                          <img
+                            src="/doodles/quote-then-make-it.png"
+                            alt="then make it"
+                            draggable={false}
+                            className="folio-manifesto-quote-prefix"
+                          />
+                          <span className="folio-manifesto-beautiful-wrap">
+                            <img
+                              src="/doodles/quote-beautiful.png"
+                              alt="beautiful"
+                              draggable={false}
+                              className="folio-manifesto-quote-beautiful"
+                            />
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <img
+                        src={meta.doodleUrl}
+                        alt="First make it work, then make it beautiful"
+                        draggable={false}
+                        className="folio-manifesto-quote-doodle"
+                        style={
+                          isHexDark(meta?.bgColor?.trim() || customization.colors.accentColor)
+                            ? { filter: 'invert(1) contrast(1.08)' }
+                            : undefined
+                        }
+                      />
+                    )
                   )}
                   {!meta?.hideDescription && !usingHanddrawnCenterpiece && (
                     <p className="folio-manifesto-copy">
@@ -2896,8 +2978,9 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                     className="finale-easter-taunt"
                     style={{
                       fontFamily: 'var(--font-mono)',
-                      fontSize: '12.5px',
-                      opacity: 0.86,
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      opacity: 0.94,
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '10px',
@@ -2929,7 +3012,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                         </a>
                       </>
                     ) : !foundHammer ? (
-                      'P.S. Seems like you missed an easter egg peeking around the edges.'
+                      'P.S. Try breaking some balls with the hammer ;D'
                     ) : (
                       'P.S. You found the hammer — finish shattering the spheres to awaken what sleeps below.'
                     )}
@@ -3264,6 +3347,8 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
               tubLogoUrl={customization.assets.tubLogoUrl || ''}
               tubLogoText={customization.copy.tubLogoText || 'GK.'}
               darkSurface={logoDarkSurface}
+              alwaysAnimate={dockedOnManifesto}
+              animatedUrl={customization.layout.loaderLogoUrl || '/doodles/logo-animation.png'}
               sizePx={destSize}
             />
           </motion.button>
@@ -3464,7 +3549,7 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
             maxWidth: '340px',
             padding: '16px 18px',
             borderRadius: '18px',
-            border: '2px solid var(--color-ink)',
+            border: 'none',
             background: 'var(--color-surface)',
             color: 'var(--color-ink)',
             boxShadow: '0 14px 36px rgba(0, 0, 0, 0.22)',
@@ -3474,9 +3559,9 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-            <span className="mono" style={{ fontSize: '11px', opacity: 0.72 }}>
-              BOSS CLEARED · EASTER EGG
-            </span>
+            <div style={{ fontWeight: 700, fontSize: '1rem' }}>
+              Seems like you like games too!
+            </div>
             <button
               type="button"
               aria-label="Dismiss interactive portfolio prompt"
@@ -3489,13 +3574,11 @@ export function HomePage({ previewProps }: { previewProps?: V2HomePreviewProps }
                 fontSize: '16px',
                 color: 'var(--color-ink)',
                 lineHeight: 1,
+                flexShrink: 0,
               }}
             >
               ×
             </button>
-          </div>
-          <div style={{ fontWeight: 700, fontSize: '1rem' }}>
-            Seems like you like games too!
           </div>
           <a
             href="/skies"

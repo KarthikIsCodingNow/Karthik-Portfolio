@@ -34,6 +34,7 @@ export type ThemePresetId =
 
 export type WeatherModeId = 'fall' | 'snow' | 'rain' | 'cherry-blossom' | 'fireflies';
 export type DisplayFontId =
+  | 'sf-pro'
   | 'plus-jakarta'
   | 'instrument-serif'
   | 'inter'
@@ -41,9 +42,10 @@ export type DisplayFontId =
   | 'archivo-black'
   | 'space-mono'
   | 'jetbrains-mono';
-export type MonoFontId = 'jetbrains-mono' | 'space-mono' | 'ibm-plex-mono';
-export type BossFontId = 'site-display' | 'site-mono' | 'instrument-serif' | 'space-mono';
+export type MonoFontId = 'sf-pro' | 'jetbrains-mono' | 'space-mono' | 'ibm-plex-mono';
+export type BossFontId = 'sf-pro' | 'site-display' | 'site-mono' | 'instrument-serif' | 'space-mono';
 export type TubLogoFontId =
+  | 'sf-pro'
   | 'sf-rounded'
   | 'plus-jakarta'
   | 'instrument-serif'
@@ -160,6 +162,12 @@ export const DEFAULT_SLIDE_ORDER_V2: string[] = [
 export const DEFAULT_HERO_NAME_DRAWINGS_V2: string[] = [
   '/doodles/name-neat.png',
   '/doodles/name-bold.png',
+  '/doodles/name-3.png',
+  '/doodles/name-4.png',
+  '/doodles/name-5.png',
+  '/doodles/name-6.png',
+  '/doodles/name-7.png',
+  '/doodles/name-8.png',
   '/doodles/signature.png',
 ];
 
@@ -324,11 +332,23 @@ export interface SiteCustomizationConfigV2 {
     loaderNumberSizePx?: number;
     loaderNumberRotation?: number;
     loaderNumberColor?: string;
+    loaderLogoUrl?: string;
     loaderLogoScale?: number;
     loaderLogoRotation?: number;
     loaderLogoColor?: string;
     loaderLogoX?: number;
     loaderLogoY?: number;
+    loaderCaptionText?: string;
+    loaderCaptionPlacement?: LoaderNumberPosition;
+    loaderCaptionFont?: LoaderNumberFont;
+    loaderCaptionSizePx?: number;
+    loaderCaptionRotation?: number;
+    loaderCaptionColor?: string;
+    heroSubText?: string;
+    heroSubX?: number;
+    heroSubY?: number;
+    heroSubScale?: number;
+    heroSubAlign?: 'left' | 'center' | 'right';
     useHanddrawnTheme?: boolean;
     soundButtonStyle?: 'circled' | 'icon' | 'minimal';
     soundButtonScale?: number;
@@ -390,6 +410,7 @@ export interface SiteCustomizationConfigV2 {
     skillLogos: string[];
     bakedSkillLogos?: Record<string, string>;
     heroNameDrawings?: string[];
+    customAnimations?: Array<{ id: string; label: string; url: string }>;
     customBallSprites?: string[];
     experienceImageUrl?: string;
     srmLogoUrl?: string;
@@ -416,10 +437,10 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     loaderBgColor: '',
   },
   typography: {
-    displayFont: 'plus-jakarta',
-    monoFont: 'jetbrains-mono',
-    bossFont: 'site-display',
-    tubLogoFont: 'sf-rounded',
+    displayFont: 'sf-pro',
+    monoFont: 'sf-pro',
+    bossFont: 'sf-pro',
+    tubLogoFont: 'sf-pro',
     heroScaleRem: 5.3,
     gridGutterPx: 32,
   },
@@ -513,11 +534,23 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     loaderNumberSizePx: 216,
     loaderNumberRotation: 0,
     loaderNumberColor: '',
+    loaderLogoUrl: '/doodles/logo-animation.png',
     loaderLogoScale: 1,
     loaderLogoRotation: 0,
     loaderLogoColor: '',
     loaderLogoX: 50,
     loaderLogoY: 48,
+    loaderCaptionText: 'all elements are hand-drawn',
+    loaderCaptionPlacement: 'bottom-center',
+    loaderCaptionFont: 'helvetica',
+    loaderCaptionSizePx: 14,
+    loaderCaptionRotation: 0,
+    loaderCaptionColor: '',
+    heroSubText: 'CS Undergrad',
+    heroSubX: 4.8,
+    heroSubY: 36,
+    heroSubScale: 1,
+    heroSubAlign: 'left',
     useHanddrawnTheme: true,
     soundButtonStyle: 'circled',
     soundButtonScale: 1,
@@ -541,10 +574,10 @@ export const DEFAULT_SITE_CUSTOMIZATION_V2: SiteCustomizationConfigV2 = {
     portraitOutline: 'thin',
     portraitOutlineColor: '',
     objectListMode: 'flat-circle',
-    dialRadiusProjects: 128,
-    dialRadiusCredentials: 152,
+    dialRadiusProjects: 290,
+    dialRadiusCredentials: 340,
     dialRadiusAcademics: 128,
-    dialCardForwardZ: 130,
+    dialCardForwardZ: 155,
     heroTextAlign: 'left',
     scrollAnimationMode: 'normal',
     loaderNumberPosition: 'center',
@@ -747,19 +780,23 @@ export const customizationV2Schema = z.object({
     loaderBgColor: hexColorSchema.or(z.literal('')).optional().default(''),
   }),
   typography: z.object({
-    displayFont: z.enum([
-      'plus-jakarta',
-      'instrument-serif',
-      'inter',
-      'cormorant-garamond',
-      'archivo-black',
-      'space-mono',
-      'jetbrains-mono',
-    ]),
-    monoFont: z.enum(['jetbrains-mono', 'space-mono', 'ibm-plex-mono']),
-    bossFont: z.enum(['site-display', 'site-mono', 'instrument-serif', 'space-mono']).default('site-display'),
+    displayFont: z
+      .enum([
+        'sf-pro',
+        'plus-jakarta',
+        'instrument-serif',
+        'inter',
+        'cormorant-garamond',
+        'archivo-black',
+        'space-mono',
+        'jetbrains-mono',
+      ])
+      .default('sf-pro'),
+    monoFont: z.enum(['sf-pro', 'jetbrains-mono', 'space-mono', 'ibm-plex-mono']).default('sf-pro'),
+    bossFont: z.enum(['sf-pro', 'site-display', 'site-mono', 'instrument-serif', 'space-mono']).default('sf-pro'),
     tubLogoFont: z
       .enum([
+        'sf-pro',
         'sf-rounded',
         'plus-jakarta',
         'instrument-serif',
@@ -770,7 +807,7 @@ export const customizationV2Schema = z.object({
         'jetbrains-mono',
         'ibm-plex-mono',
       ])
-      .default('sf-rounded'),
+      .default('sf-pro'),
     heroScaleRem: z.number().min(3.5).max(14),
     gridGutterPx: z.number().int().min(12).max(96),
   }),
@@ -883,11 +920,27 @@ export const customizationV2Schema = z.object({
     loaderNumberSizePx: z.number().min(32).max(360).default(216),
     loaderNumberRotation: z.number().min(-180).max(180).default(0),
     loaderNumberColor: hexColorSchema.or(z.literal('')).optional().default(''),
+    loaderLogoUrl: safeAssetUrlSchema.default('/doodles/logo-animation.png'),
     loaderLogoScale: z.number().min(0.25).max(3).default(1),
     loaderLogoRotation: z.number().min(-180).max(180).default(0),
     loaderLogoColor: hexColorSchema.or(z.literal('')).optional().default(''),
     loaderLogoX: z.number().min(5).max(95).default(50),
     loaderLogoY: z.number().min(5).max(95).default(48),
+    loaderCaptionText: z.string().trim().max(180).default('all elements are hand-drawn'),
+    loaderCaptionPlacement: z
+      .enum(['center', 'top-left', 'top-right', 'bottom-left', 'bottom-right', 'bottom-center'])
+      .default('bottom-center'),
+    loaderCaptionFont: z
+      .enum(['helvetica', 'space-mono', 'jetbrains-mono', 'archivo-black', 'instrument-serif', 'plus-jakarta'])
+      .default('helvetica'),
+    loaderCaptionSizePx: z.number().min(8).max(48).default(14),
+    loaderCaptionRotation: z.number().min(-180).max(180).default(0),
+    loaderCaptionColor: hexColorSchema.or(z.literal('')).optional().default(''),
+    heroSubText: z.string().trim().max(120).default('CS Undergrad'),
+    heroSubX: z.number().min(0).max(90).default(4.8),
+    heroSubY: z.number().min(0).max(90).default(36),
+    heroSubScale: z.number().min(0.4).max(2.5).default(1),
+    heroSubAlign: z.enum(['left', 'center', 'right']).default('left'),
     useHanddrawnTheme: z.boolean().default(true),
     soundButtonStyle: z.enum(['circled', 'icon', 'minimal']).default('circled'),
     soundButtonScale: z.number().min(0.5).max(2.2).default(1),
@@ -933,10 +986,10 @@ export const customizationV2Schema = z.object({
     portraitOutline: z.enum(['none', 'thin', 'bold', 'glow']).default('thin'),
     portraitOutlineColor: hexColorSchema.or(z.literal('')).default(''),
     objectListMode: z.enum(['flat-circle', 'cylinder', 'list']).default('flat-circle'),
-    dialRadiusProjects: z.number().min(100).max(620).default(240),
-    dialRadiusCredentials: z.number().min(100).max(620).default(280),
+    dialRadiusProjects: z.number().min(100).max(620).default(290),
+    dialRadiusCredentials: z.number().min(100).max(620).default(340),
     dialRadiusAcademics: z.number().min(100).max(620).default(220),
-    dialCardForwardZ: z.number().min(0).max(260).default(130),
+    dialCardForwardZ: z.number().min(0).max(260).default(155),
     heroTextAlign: z.enum(['left', 'center', 'right']).default('left'),
     scrollAnimationMode: z.enum(['normal', 'rubber-band', 'inertia-glide', 'snap-detent']).default('normal'),
   }),
@@ -971,6 +1024,17 @@ export const customizationV2Schema = z.object({
     skillLogos: z.array(safeAssetUrlSchema).max(24).default([...DEFAULT_HANDDRAWN_BALL_LOGOS_V2]),
     bakedSkillLogos: z.record(z.string().trim().max(500), safeAssetUrlSchema).default({}),
     heroNameDrawings: z.array(safeAssetUrlSchema).max(16).optional().default([...DEFAULT_HERO_NAME_DRAWINGS_V2]),
+    customAnimations: z
+      .array(
+        z.object({
+          id: z.string().trim().min(1).max(64),
+          label: z.string().trim().min(1).max(80),
+          url: safeAssetUrlSchema,
+        })
+      )
+      .max(24)
+      .optional()
+      .default([]),
     customBallSprites: z.array(safeAssetUrlSchema).max(20).optional().default([...DEFAULT_HANDDRAWN_BALL_SPRITES_V2]),
     experienceImageUrl: safeAssetUrlSchema.default(''),
     srmLogoUrl: safeAssetUrlSchema.default(''),

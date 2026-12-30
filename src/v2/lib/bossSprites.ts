@@ -77,7 +77,20 @@ export function stripOuterWhiteMatte(img: HTMLImageElement, whiteThreshold = 242
 }
 
 const spriteCache = new Map<string, Promise<ProcessedSprite>>();
+const resolvedSpriteCache = new Map<string, ProcessedSprite>();
 const outlinedUrlCache = new Map<string, string>();
+let bossPreloadStarted = false;
+
+export const BOSSFIGHT_SPRITE_URLS = [
+  '/bossfight/01_default.png',
+  '/bossfight/02_shooting.png',
+  '/bossfight/03_damaged.png',
+  '/bossfight/04_death.png',
+  '/bossfight/orb_16bit.png',
+  '/bossfight/orb_16bit_deflected.png',
+  '/bossfight/heart_full.png',
+  '/bossfight/heart_empty.png',
+] as const;
 
 export function buildProceduralFallbackSprite(url: string): ProcessedSprite {
   const c = document.createElement('canvas');
@@ -130,6 +143,18 @@ export function buildProceduralFallbackSprite(url: string): ProcessedSprite {
   return { canvas: c, dataUrl: c.toDataURL('image/png'), width: 48, height: 48 };
 }
 
+export function getCachedBossSprite(url: string): ProcessedSprite | null {
+  return resolvedSpriteCache.get(url) ?? null;
+}
+
+export function preloadBossSprites(): void {
+  if (bossPreloadStarted || typeof window === 'undefined') return;
+  bossPreloadStarted = true;
+  for (const url of BOSSFIGHT_SPRITE_URLS) {
+    void loadProcessedBossSprite(url);
+  }
+}
+
 export function loadProcessedBossSprite(url: string): Promise<ProcessedSprite> {
   const existing = spriteCache.get(url);
   if (existing) return existing;
@@ -139,14 +164,20 @@ export function loadProcessedBossSprite(url: string): Promise<ProcessedSprite> {
     img.onload = () => {
       if (img.naturalWidth <= 2 || img.naturalHeight <= 2) {
         spriteCache.delete(url);
-        resolve(buildProceduralFallbackSprite(url));
+        const fb = buildProceduralFallbackSprite(url);
+        resolvedSpriteCache.set(url, fb);
+        resolve(fb);
         return;
       }
-      resolve(stripOuterWhiteMatte(img));
+      const processed = stripOuterWhiteMatte(img);
+      resolvedSpriteCache.set(url, processed);
+      resolve(processed);
     };
     img.onerror = () => {
       spriteCache.delete(url);
-      resolve(buildProceduralFallbackSprite(url));
+      const fb = buildProceduralFallbackSprite(url);
+      resolvedSpriteCache.set(url, fb);
+      resolve(fb);
     };
     img.src = url;
   });

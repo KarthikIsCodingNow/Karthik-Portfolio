@@ -11,7 +11,7 @@ function splitStackItems(raw: string): string[] {
     .filter(Boolean);
 }
 
-const DISC_STEP_DEG = 38;
+const DISC_STEP_DEG = 45;
 
 export function SkillsAchievementsModal({
   skills,
@@ -59,6 +59,8 @@ export function SkillsAchievementsModal({
   const activeIdxRef = useRef(0);
   const discSpring = useSpring(0, { stiffness: 320, damping: 28, mass: 0.9 });
   const scrollCooldownUntilRef = useRef(0);
+  const finalNotchSettledAtRef = useRef(0);
+  const wheelAccumRef = useRef(0);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -70,6 +72,9 @@ export function SkillsAchievementsModal({
         // Reset top stage position whenever stepping between disc topics
         if (bodyScrollRef.current && bodyScrollRef.current.scrollTop > 0) {
           bodyScrollRef.current.scrollTop = 0;
+        }
+        if (clamped === 2) {
+          finalNotchSettledAtRef.current = performance.now() + 140;
         }
       }
       activeIdxRef.current = clamped;
@@ -108,7 +113,7 @@ export function SkillsAchievementsModal({
   }, [onClose, selectPosition]);
 
   // Strictly isolate wheel events from background slides:
-  // Scroll 1: 0 -> 1, Scroll 2: 1 -> 2, and ONLY once settled on final notch (2) does scroll move down to Achievements.
+  // Scroll 1: 0 -> 1 (-45deg), Scroll 2: 1 -> 2 (-90deg), and then cleanly scroll down into Achievements.
   useEffect(() => {
     const rootEl = backdropRef.current;
     if (!rootEl) return;
@@ -118,7 +123,7 @@ export function SkillsAchievementsModal({
       e.stopPropagation();
 
       const dy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      if (Math.abs(dy) < 3) return;
+      if (Math.abs(dy) < 2) return;
 
       const scroller = bodyScrollRef.current;
       const scrollTop = scroller?.scrollTop ?? 0;
@@ -128,29 +133,36 @@ export function SkillsAchievementsModal({
       if (dy > 0) {
         if (currIdx < 2) {
           if (now < scrollCooldownUntilRef.current) return;
-          scrollCooldownUntilRef.current = now + 280;
+          wheelAccumRef.current = Math.max(0, wheelAccumRef.current) + dy;
+          if (wheelAccumRef.current < 26) return;
+          wheelAccumRef.current = 0;
+          scrollCooldownUntilRef.current = now + 210;
           selectPosition(currIdx + 1);
           return;
         }
-        // Only unlock downward scroll to Achievements once final notch has settled
-        if (now < scrollCooldownUntilRef.current) return;
+        if (now < finalNotchSettledAtRef.current) return;
+        wheelAccumRef.current = 0;
         if (scroller) {
           scroller.scrollTop = Math.min(
-            scroller.scrollHeight - scroller.clientHeight,
+            Math.max(0, scroller.scrollHeight - scroller.clientHeight),
             scrollTop + dy
           );
         }
       } else {
         if (scrollTop > 4 && scroller) {
+          wheelAccumRef.current = 0;
           scroller.scrollTop = Math.max(0, scrollTop + dy);
           if (scroller.scrollTop <= 4) {
-            scrollCooldownUntilRef.current = now + 220;
+            scrollCooldownUntilRef.current = now + 150;
           }
           return;
         }
         if (currIdx > 0) {
           if (now < scrollCooldownUntilRef.current) return;
-          scrollCooldownUntilRef.current = now + 280;
+          wheelAccumRef.current = Math.min(0, wheelAccumRef.current) + dy;
+          if (wheelAccumRef.current > -26) return;
+          wheelAccumRef.current = 0;
+          scrollCooldownUntilRef.current = now + 210;
           selectPosition(currIdx - 1);
         }
       }

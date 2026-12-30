@@ -5,25 +5,30 @@ interface AnimatedLogoBadgeProps {
   tubLogoText?: string;
   useDoodleLogo?: boolean;
   darkSurface?: boolean;
+  alwaysAnimate?: boolean;
+  animatedUrl?: string;
   sizePx?: number;
   className?: string;
   style?: CSSProperties;
 }
 
 /**
- * Displays the static crisp GK hand-drawn monogram at rest and seamlessly plays
- * the 72-frame GK -> stick-figure APNG animation when hovered or focused.
+ * Displays the static crisp GK hand-drawn monogram at rest and plays
+ * the smooth 90-frame GK -> stick-figure APNG animation on hover (or always when requested).
  */
 export function AnimatedLogoBadge({
   tubLogoUrl = '',
   tubLogoText = 'GK.',
   useDoodleLogo = true,
   darkSurface = false,
+  alwaysAnimate = false,
+  animatedUrl = '/doodles/logo-animation.png',
   sizePx = 54,
   className = '',
   style,
 }: AnimatedLogoBadgeProps) {
   const [hovered, setHovered] = useState(false);
+  const playing = alwaysAnimate || hovered;
 
   if (!useDoodleLogo && tubLogoUrl?.trim()) {
     return (
@@ -45,14 +50,14 @@ export function AnimatedLogoBadge({
         onBlur={() => setHovered(false)}
       >
         <img
-          src={hovered ? '/doodles/logo-animation.png' : tubLogoUrl}
+          src={playing ? animatedUrl : tubLogoUrl}
           alt={tubLogoText || 'GK.'}
           draggable={false}
           style={{
             width: '100%',
             height: '100%',
             objectFit: 'contain',
-            filter: hovered && darkSurface ? 'invert(1) contrast(1.08)' : undefined,
+            filter: playing && darkSurface ? 'invert(1) contrast(1.08)' : undefined,
           }}
         />
       </span>
@@ -78,7 +83,7 @@ export function AnimatedLogoBadge({
       onBlur={() => setHovered(false)}
     >
       <img
-        src={hovered ? '/doodles/logo-animation.png' : '/doodles/logo-static.png'}
+        src={playing ? animatedUrl : '/doodles/logo-static.png'}
         alt={tubLogoText || 'GK.'}
         draggable={false}
         style={{

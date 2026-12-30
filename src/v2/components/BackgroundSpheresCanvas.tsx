@@ -9,6 +9,7 @@ import {
 } from '../lib/ballCursorBridge';
 import { drawLogoOnSphere, type LoadedSphereLogo } from '../lib/sphereLogoBake';
 import { drawHanddrawnBall, loadHanddrawnBallSprites } from '../lib/handdrawnBalls';
+import { preloadBossSprites } from '../lib/bossSprites';
 import { playImpactHit } from '../../utils/soundHaptics';
 
 interface ShardParticle {
@@ -666,6 +667,9 @@ export function BackgroundSpheresCanvas({
             }
             spheres.splice(i, 1);
             brokenCountRef.current += 1;
+            if (brokenCountRef.current >= 1) {
+              preloadBossSprites();
+            }
             playImpactHit(true, false);
 
             const neededToTrigger = Math.max(6, Math.ceil(peakBallCountRef.current * 0.72));
