@@ -217,7 +217,6 @@ export class FloatingControlsLegend {
       pivot.add(rippleMesh);
       this.group.add(pivot);
 
-      const dl = Math.hypot(lx, lz) || 1;
       this.noodles.push({
         pivot,
         bodyMesh: letterGrp,
@@ -233,7 +232,7 @@ export class FloatingControlsLegend {
         pressed: false,
         phase: li * 0.62,
         rippleBoost: 0,
-        driftDir: new THREE.Vector2((lx - 0.15) / dl, (lz - 0.6) / dl).normalize(),
+        driftDir: new THREE.Vector2((li - 3.5) * 0.24, -0.58 - (li % 2) * 0.14).normalize(),
         baseEmissive: 0.42,
       });
     }
@@ -472,6 +471,38 @@ export class FloatingControlsLegend {
     for (const nd of this.noodles) {
       this.stepFloatingUnit(nd, safeDt, paused, driftFactor, vesselWorldPositions);
     }
+
+    // Keep floating keys and CONTROLS letters from bunching or overlapping after drift/vessel nudges
+    const enforceMinSpacing = (units: readonly FloatingBodyUnit[], minDist: number) => {
+      for (let i = 0; i < units.length; i += 1) {
+        const a = units[i];
+        const ax = a.homeLocalPos.x + a.offsetXZ.x;
+        const az = a.homeLocalPos.y + a.offsetXZ.y;
+        for (let j = i + 1; j < units.length; j += 1) {
+          const b = units[j];
+          const bx = b.homeLocalPos.x + b.offsetXZ.x;
+          const bz = b.homeLocalPos.y + b.offsetXZ.y;
+          const dx = bx - ax;
+          const dz = bz - az;
+          const dist = Math.hypot(dx, dz);
+          if (dist < minDist && dist > 0.0001) {
+            const push = (minDist - dist) * 0.5;
+            const nx = dx / dist;
+            const nz = dz / dist;
+            a.offsetXZ.x -= nx * push;
+            a.offsetXZ.y -= nz * push;
+            b.offsetXZ.x += nx * push;
+            b.offsetXZ.y += nz * push;
+            a.pivot.position.x = a.homeLocalPos.x + a.offsetXZ.x;
+            a.pivot.position.z = a.homeLocalPos.y + a.offsetXZ.y;
+            b.pivot.position.x = b.homeLocalPos.x + b.offsetXZ.x;
+            b.pivot.position.z = b.homeLocalPos.y + b.offsetXZ.y;
+          }
+        }
+      }
+    };
+    enforceMinSpacing(this.noodles, 0.36);
+    enforceMinSpacing(Array.from(this.keys.values()), 0.58);
 
     const tgtHalogen = (this.nightMode ? 2.75 : 1.75) + (anyPressed ? 0.95 : Math.sin(this.elapsed * 2.5) * 0.18);
     this.halogenLight.intensity += (tgtHalogen - this.halogenLight.intensity) * Math.min(1, safeDt * 10);

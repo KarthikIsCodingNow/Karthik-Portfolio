@@ -325,8 +325,8 @@ export function buildPocketWorldScene(
     depthTest: false,
     fog: false,
   });
-  const horizonMistMesh = new THREE.Mesh(new THREE.PlaneGeometry(220, 36), horizonMistMat);
-  horizonMistMesh.position.set(0, OCEAN_Y + 3.6, -26);
+  const horizonMistMesh = new THREE.Mesh(new THREE.PlaneGeometry(220, 46), horizonMistMat);
+  horizonMistMesh.position.set(0, OCEAN_Y + 5.2, -30);
   horizonMistMesh.rotation.x = -0.22;
   horizonMistMesh.renderOrder = 6;
   scene.add(horizonMistMesh);
@@ -366,7 +366,7 @@ export function buildPocketWorldScene(
       `varying vec3 vOceanWPos;\n` +
       shader.fragmentShader.replace(
         '#include <dithering_fragment>',
-        `float horizonAlpha = smoothstep(-52.0, -14.0, vOceanWPos.z);
+        `float horizonAlpha = smoothstep(-86.0, -2.0, vOceanWPos.z);
         gl_FragColor.a *= horizonAlpha;
         #include <dithering_fragment>`
       );

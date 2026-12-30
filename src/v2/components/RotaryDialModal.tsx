@@ -158,7 +158,10 @@ function DialHingedCard({
           )}
         </div>
 
-        <div className="playing-card-actions">
+        <div
+          className="playing-card-actions"
+          style={isActive ? undefined : { opacity: 0, pointerEvents: 'none' }}
+        >
           {item.linkUrl ? (
             <a
               href={item.linkUrl}
